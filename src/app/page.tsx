@@ -1,0 +1,468 @@
+"use client";
+
+import { useCallback, useEffect, useRef, useState } from "react";
+import { longDay } from "./components/format";
+import { AttachmentChips, SavedFiles } from "./components/attachments";
+import { IconCopy, IconFile, IconMenu, IconPlus, IconSend, IconStop, IconUser } from "./components/icons";
+import { Markdown } from "./components/markdown";
+import { MessageDetails, labelFor } from "./components/message-details";
+import { ModelPicker } from "./components/model-picker";
+import { Sidebar } from "./components/sidebar";
+import { Toasts, useToasts } from "./components/toasts";
+import {
+  PROVIDER_LABEL, markFor, parseList, type AttachmentInfo, type ChatState, type Message, type OfficeInfo,
+  type ProviderCatalog, type Selection, type WrittenFile,
+} from "./components/types";
+
+const POLL_MS = 2000;
+const EXAMPLES = [
+  "Kadıköy'deki 3+1 daire için sahibinden ilanı yaz",
+  "Bu ilan için kısa bir Instagram paylaşımı hazırla",
+  "Müşteriye fiyat güncellemesi için nazik bir mesaj yaz",
+];
+
+async function post(url: string, body: unknown = {}) {
+  const response = await fetch(url, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify(body),
+  });
+  return { ok: response.ok, body: await response.json() };
+}
+
+export default function ChatPage() {
+  const [state, setState] = useState<ChatState | null>(null);
+  const [catalog, setCatalog] = useState<ProviderCatalog[] | null>(null);
+  const [text, setText] = useState("");
+  const [sending, setSending] = useState(false);
+  const [elapsed, setElapsed] = useState(0);
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [office, setOffice] = useState<OfficeInfo | null>(null);
+  const [pending, setPending] = useState<AttachmentInfo[]>([]);
+  const [uploading, setUploading] = useState(0);
+  const [dragging, setDragging] = useState(false);
+  const fileRef = useRef<HTMLInputElement>(null);
+  const dragDepth = useRef(0);
+  const { toasts, notify, close } = useToasts();
+  const listRef = useRef<HTMLDivElement>(null);
+  const inputRef = useRef<HTMLTextAreaElement>(null);
+
+  const busy = sending || state?.busy === true;
+  const busyHere = sending || (state !== null && state.busy && state.runningSessionId === state.sessionId);
+  const label = state ? PROVIDER_LABEL[state.selection.provider] ?? state.selection.provider : "Yapay zeka";
+
+  const show = useCallback((next: ChatState) => {
+    setState(next);
+    const url = `/?session=${next.sessionId}`;
+    if (window.location.pathname + window.location.search !== url) window.history.replaceState(null, "", url);
+  }, []);
+
+  const load = useCallback(async (session?: number) => {
+    try {
+      const query = session ? `?session=${session}` : "";
+      const response = await fetch(`/api/chat${query}`, { cache: "no-store" });
+      if (response.ok) show(await response.json());
+    } catch {
+      // The server may be restarting; the next poll tries again.
+    }
+  }, [show]);
+
+  const loadModels = useCallback(async (fresh = false) => {
+    try {
+      const response = await fetch(`/api/models${fresh ? "?fresh=1" : ""}`, { cache: "no-store" });
+      const body = await response.json();
+      if (response.ok) setCatalog(body.providers);
+    } catch {
+      // The menu shows "Modeller okunuyor…" and tries again when reopened.
+    }
+  }, []);
+
+  const newChat = useCallback(async () => {
+    setMenuOpen(false);
+    try {
+      const { ok, body } = await post("/api/chat/new");
+      if (ok) show(body);
+      else notify(body.error ?? "Yeni sohbet açılamadı.");
+    } catch {
+      notify("Uygulamaya ulaşılamadı.", "action");
+    }
+    setText("");
+    inputRef.current?.focus();
+  }, [show, notify]);
+
+  // /?session=12 opens that chat; /?yeni=1 (from the settings screen) opens a new one.
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    if (params.get("yeni") === "1") newChat();
+    else {
+      const fromUrl = Number(params.get("session"));
+      load(Number.isInteger(fromUrl) && fromUrl > 0 ? fromUrl : undefined);
+    }
+    loadModels();
+    fetch("/api/office", { cache: "no-store" }).then((r) => r.json()).then(setOffice).catch(() => {});
+  }, [load, loadModels, newChat]);
+
+  // Uploads belong to one chat; switching chats starts with an empty list.
+  useEffect(() => setPending([]), [state?.sessionId]);
+
+  // Ctrl+Shift+O opens a new chat, as in ChatGPT and Claude.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.ctrlKey && e.shiftKey && e.key.toLowerCase() === "o") {
+        e.preventDefault();
+        newChat();
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [newChat]);
+
+  // After a refresh during an answer, keep checking until it is finished.
+  useEffect(() => {
+    if (!state?.busy || sending) return;
+    const timer = setInterval(() => load(state.sessionId), POLL_MS);
+    return () => clearInterval(timer);
+  }, [state?.busy, state?.sessionId, sending, load]);
+
+  useEffect(() => {
+    if (!busy) return;
+    setElapsed(0);
+    const timer = setInterval(() => setElapsed((s) => s + 1), 1000);
+    return () => clearInterval(timer);
+  }, [busy]);
+
+  useEffect(() => {
+    listRef.current?.scrollTo({ top: listRef.current.scrollHeight, behavior: "smooth" });
+  }, [state?.messages.length, state?.sessionId, sending]);
+
+  // The box grows with the text, up to a third of the screen.
+  useEffect(() => {
+    const el = inputRef.current;
+    if (!el) return;
+    el.style.height = "auto";
+    el.style.height = `${Math.min(el.scrollHeight, window.innerHeight * 0.35)}px`;
+  }, [text]);
+
+  function select(id: number) {
+    setMenuOpen(false);
+    load(id);
+  }
+
+  async function run(url: string, body: object, optimistic?: string) {
+    if (!state || busy) return;
+    const sessionId = state.sessionId;
+    setSending(true);
+    if (optimistic !== undefined) {
+      setText("");
+      // Show the question at once; the server's copy replaces it with the answer.
+      setState((s) => s && {
+        ...s,
+        messages: [...s.messages, {
+          id: -1, role: "user", content: optimistic, status: "done", provider: null, model: null, effort: null,
+          created_at: new Date().toISOString(), duration_ms: null, usage_json: null, error_kind: null, finished_at: null,
+          attachments_json: pending.length ? JSON.stringify(pending) : null, files_json: null,
+        }],
+      });
+    }
+    try {
+      const { ok, body: answer } = await post(url, { ...body, session: sessionId });
+      if (ok && optimistic !== undefined) setPending([]);
+      if (!ok) {
+        notify(answer.error ?? "Mesaj gönderilemedi.");
+        if (optimistic !== undefined) setText(optimistic);
+        await load(sessionId);
+        return;
+      }
+      show(answer);
+      const last: Message | undefined = answer.messages.at(-1);
+      if (last?.status === "cancelled") notify("Durduruldu.");
+      if (last?.status === "failed" && last.content.includes("Canberk")) notify(last.content, "action");
+    } catch {
+      notify("Uygulamaya ulaşılamadı. Sayfayı yenileyip tekrar deneyin.", "action");
+      if (optimistic !== undefined) setText(optimistic);
+    } finally {
+      setSending(false);
+      inputRef.current?.focus();
+    }
+  }
+
+  const send = (raw = text) => {
+    const message = raw.trim();
+    if (message && uploading === 0) run("/api/chat", { text: message, attachments: pending.map((a) => a.id) }, message);
+  };
+
+  async function stop() {
+    try {
+      await fetch("/api/chat/stop", { method: "POST" });
+    } catch {
+      notify("Durdurma isteği gönderilemedi.");
+    }
+    if (!sending) await load(state?.sessionId);
+  }
+
+  async function copy(content: string) {
+    try {
+      await navigator.clipboard.writeText(content);
+      notify("Metin kopyalandı. İstediğiniz yere yapıştırabilirsiniz.");
+    } catch {
+      notify("Metin kopyalanamadı.");
+    }
+  }
+
+  async function upload(files: File[]) {
+    if (!state || files.length === 0) return;
+    if (!state.writable) {
+      notify("Eski günlerin sohbetlerine dosya eklenemez. Yeni bir sohbet açın.");
+      return;
+    }
+    const form = new FormData();
+    form.append("session", String(state.sessionId));
+    for (const f of files) form.append("file", f);
+    setUploading((n) => n + files.length);
+    try {
+      const response = await fetch("/api/uploads", { method: "POST", body: form });
+      const body = await response.json();
+      if (!response.ok) notify(body.error ?? "Dosya eklenemedi.");
+      else setPending((p) => [...p, ...body.files]);
+    } catch {
+      notify("Dosya eklenemedi. Uygulamaya ulaşılamadı.", "action");
+    } finally {
+      setUploading((n) => n - files.length);
+      inputRef.current?.focus();
+    }
+  }
+
+  async function chooseCustomer(customer: string) {
+    if (!state) return;
+    try {
+      const { ok, body } = await post("/api/chat/customer", { session: state.sessionId, customer });
+      if (ok) show(body);
+      else notify(body.error ?? "Müşteri seçilemedi.");
+    } catch {
+      notify("Uygulamaya ulaşılamadı.", "action");
+    }
+  }
+
+  async function openFile(file: WrittenFile) {
+    try {
+      const { ok, body } = await post("/api/files/open", { path: file.path });
+      if (!ok) notify(body.error ?? "Klasör açılamadı.");
+    } catch {
+      notify("Uygulamaya ulaşılamadı.", "action");
+    }
+  }
+
+  const dropHandlers = {
+    onDragEnter: (e: React.DragEvent) => {
+      if (!e.dataTransfer.types.includes("Files")) return;
+      e.preventDefault();
+      dragDepth.current++;
+      setDragging(true);
+    },
+    onDragOver: (e: React.DragEvent) => {
+      if (e.dataTransfer.types.includes("Files")) e.preventDefault();
+    },
+    onDragLeave: () => {
+      dragDepth.current = Math.max(0, dragDepth.current - 1);
+      if (dragDepth.current === 0) setDragging(false);
+    },
+    onDrop: (e: React.DragEvent) => {
+      e.preventDefault();
+      dragDepth.current = 0;
+      setDragging(false);
+      upload([...e.dataTransfer.files]);
+    },
+  };
+
+  async function choose(next: Selection) {
+    try {
+      const { ok, body } = await post("/api/models", next);
+      if (!ok) {
+        notify(body.error ?? "Model değiştirilemedi.");
+        return;
+      }
+      setState((s) => s && { ...s, selection: body.selection });
+    } catch {
+      notify("Uygulamaya ulaşılamadı.", "action");
+    }
+  }
+
+  const readOnly = state !== null && !state.writable;
+  const messages = state?.messages.filter((m) => !(m.role === "assistant" && m.status === "running")) ?? [];
+  const empty = state !== null && messages.length === 0 && !busyHere;
+
+  return (
+    <div className="shell">
+      <Sidebar
+        sessions={state?.sessions ?? []}
+        currentId={state?.sessionId ?? null}
+        today={state?.today ?? null}
+        page="chat"
+        open={menuOpen}
+        onSelect={select}
+        onNew={newChat}
+        onClose={() => setMenuOpen(false)}
+      />
+
+      <div className="main" {...(state?.writable ? dropHandlers : {})}>
+        {dragging && (
+          <div className="drop-overlay" aria-hidden>
+            <div><IconFile /> Dosyaları buraya bırakın</div>
+          </div>
+        )}
+        <header className="topbar">
+          <button className="icon-button menu-button" onClick={() => setMenuOpen(true)} aria-label="Sohbetler">
+            <IconMenu />
+          </button>
+          <div className="title-block">
+            <h1 title={state?.title ?? ""}>{state?.title ?? "Yeni sohbet"}</h1>
+            {state && (
+              <div className="subline">
+                <span className="muted">{longDay(state.day)}{readOnly ? " · yalnızca okunur" : ""}</span>
+                {office && (
+                  <label className="customer-pick" title={office.exists ? office.root : `Ofis klasörü bulunamadı: ${office.root}`}>
+                    <IconUser />
+                    <select
+                      value={state.customer ?? ""}
+                      disabled={readOnly || !office.exists}
+                      onChange={(e) => chooseCustomer(e.target.value)}
+                      aria-label="Bu sohbetin müşterisi"
+                    >
+                      <option value="">{office.exists ? "Genel (müşteri seçilmedi)" : "Ofis klasörü bulunamadı"}</option>
+                      {state.customer && !office.customers.includes(state.customer) && <option value={state.customer}>{state.customer}</option>}
+                      {office.customers.map((c) => <option key={c} value={c}>{c}</option>)}
+                    </select>
+                  </label>
+                )}
+              </div>
+            )}
+          </div>
+          <button className="icon-button new-top" onClick={newChat} aria-label="Yeni sohbet" title="Yeni sohbet (Ctrl+Shift+O)">
+            <IconPlus />
+          </button>
+          <ModelPicker
+            selection={state?.selection ?? null}
+            catalog={catalog}
+            busy={busy}
+            elapsed={elapsed}
+            onChoose={choose}
+            onRefresh={() => loadModels(true)}
+          />
+        </header>
+
+        {readOnly && (
+          <div className="readonly-bar">
+            <span>Bu sohbet {longDay(state.day)} gününe ait ve yalnızca okunabilir.</span>
+            <button className="ghost" onClick={newChat}><IconPlus /> Yeni sohbet aç</button>
+          </div>
+        )}
+
+        <main className="thread" ref={listRef}>
+          <div className="thread-inner">
+            {empty && (
+              <div className="welcome">
+                <h2>Merhaba, bugün ne hazırlayalım?</h2>
+                <p className="muted">Bir ilan metni, sosyal medya paylaşımı ya da müşteriye mesaj yazdırabilirsiniz. Eksik bilgi olursa asistan size sorar.</p>
+                {!readOnly && (
+                  <div className="examples">
+                    {EXAMPLES.map((e) => (
+                      <button key={e} className="example" onClick={() => { setText(e); inputRef.current?.focus(); }}>{e}</button>
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
+
+            {messages.map((m) =>
+              m.role === "user" ? (
+                <div key={m.id} className="row user">
+                  <div className="user-col">
+                    <AttachmentChips files={parseList<AttachmentInfo>(m.attachments_json)} />
+                    <div className="bubble">{m.content}</div>
+                  </div>
+                </div>
+              ) : (
+                <div key={m.id} className={`row assistant ${m.status}`}>
+                  <span className={`avatar ai-${m.provider ?? "none"}`} aria-hidden>{markFor(m.provider, labelFor(m, label))}</span>
+                  <div className="answer">
+                    <div className="answer-text">
+                      {m.status === "done" ? <Markdown text={m.content} /> : m.content}
+                    </div>
+                    <SavedFiles files={parseList<WrittenFile>(m.files_json)} onOpen={openFile} />
+                    <div className="answer-foot">
+                      {m.status === "done" && (
+                        <button className="chip" onClick={() => copy(m.content)}><IconCopy /> Kopyala</button>
+                      )}
+                      <MessageDetails message={m} label={labelFor(m, label)} />
+                    </div>
+                  </div>
+                </div>
+              ),
+            )}
+
+            {busyHere && !readOnly && (
+              <div className="row assistant">
+                <span className={`avatar ai-${state?.selection.provider}`} aria-hidden>{markFor(state?.selection.provider, label)}</span>
+                <div className="answer typing" aria-label="Cevap hazırlanıyor">
+                  <span /><span /><span />
+                </div>
+              </div>
+            )}
+          </div>
+        </main>
+
+        {!readOnly && (
+          <footer className="composer">
+            <AttachmentChips files={pending} onRemove={(id) => setPending((p) => p.filter((a) => a.id !== id))} />
+            <div className="composer-box">
+              <input
+                ref={fileRef}
+                type="file"
+                multiple
+                hidden
+                onChange={(e) => { upload([...(e.target.files ?? [])]); e.target.value = ""; }}
+              />
+              <button
+                className="icon-button attach"
+                onClick={() => fileRef.current?.click()}
+                disabled={uploading > 0}
+                aria-label="Dosya ekle"
+                title="Dosya ekle (ya da dosyaları buraya sürükleyin)"
+              >
+                <IconPlus />
+              </button>
+              <textarea
+                ref={inputRef}
+                value={text}
+                onChange={(e) => setText(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
+                    e.preventDefault();
+                    send();
+                  }
+                }}
+                placeholder={`${label} için mesajınızı yazın…`}
+                aria-label="Mesaj"
+                rows={2}
+              />
+              {busy ? (
+                <button className="danger big" onClick={stop}><IconStop /> Durdur</button>
+              ) : (
+                <button className="primary big" onClick={() => send()} disabled={!text.trim() || uploading > 0}><IconSend /> Gönder</button>
+              )}
+            </div>
+            <p className="hint">
+              {uploading > 0
+                ? "Dosyalar ekleniyor…"
+                : busy && !busyHere
+                  ? "Başka bir sohbette cevap hazırlanıyor; bitince buradan devam edebilirsiniz."
+                  : "Enter ile gönderin, yeni satır için Shift + Enter. Dosya eklemek için + tuşu ya da sürükleyip bırakın."}
+            </p>
+          </footer>
+        )}
+      </div>
+
+      <Toasts toasts={toasts} close={close} />
+    </div>
+  );
+}

@@ -1,0 +1,189 @@
+{
+  "order": [
+    "agy",
+    "codex",
+    "grok"
+  ],
+  "accounts": {
+    "agy": {
+      "label": "Gemini",
+      "cli": "Antigravity CLI",
+      "command": "agy",
+      "status": [
+        "login",
+        "--status"
+      ],
+      "usage": [
+        "usage",
+        "--json"
+      ],
+      "login": [
+        "login"
+      ],
+      "logout": [
+        "logout"
+      ]
+    },
+    "codex": {
+      "label": "ChatGPT",
+      "cli": "Codex CLI",
+      "command": "codex",
+      "status": [
+        "login",
+        "status"
+      ],
+      "authFile": ".codex/auth.json",
+      "login": [
+        "login"
+      ],
+      "logout": [
+        "logout"
+      ]
+    },
+    "grok": {
+      "label": "Grok",
+      "cli": "Grok Build",
+      "command": "grok",
+      "authFile": ".grok/auth.json",
+      "login": [
+        "login",
+        "--oauth"
+      ],
+      "logout": [
+        "logout"
+      ]
+    }
+  },
+  "history": {
+    "maxMessages": 12,
+    "maxChars": 12000
+  },
+  "providers": {
+    "agy": {
+      "label": "Gemini",
+      "command": "agy",
+      "defaultModel": "gemini-helium",
+      "defaultEffort": "medium",
+      "timeoutMs": 300000,
+      "args": [
+        "--input-format",
+        "stream-json",
+        "--output-format",
+        "stream-json",
+        "--settings",
+        "{dir}\\agy-settings.json",
+        "--disable-slash-commands",
+        "--model",
+        "{model}",
+        "--print-timeout",
+        "5m"
+      ],
+      "files": {
+        "agy-settings.json": {
+          "allowNonWorkspaceAccess": false,
+          "permissions": {
+            "allow": [],
+            "ask": [],
+            "deny": [
+              "command(*)",
+              "write_file(*)",
+              "edit_file(*)",
+              "read_url(*)"
+            ]
+          }
+        }
+      },
+      "readsFiles": true
+    },
+    "codex": {
+      "label": "ChatGPT",
+      "command": "codex",
+      "defaultModel": "gpt-5.6-luna",
+      "defaultEffort": "medium",
+      "timeoutMs": 180000,
+      "args": [
+        "exec",
+        "--json",
+        "--skip-git-repo-check",
+        "--sandbox",
+        "read-only",
+        "--ephemeral",
+        "--ignore-user-config",
+        "--ignore-rules",
+        "--web-search",
+        "disabled",
+        "--no-subagents",
+        "--disable",
+        "shell_tool",
+        "--disable",
+        "unified_exec",
+        "--disable",
+        "apps",
+        "--disable",
+        "plugins",
+        "--disable",
+        "view_image",
+        "--disable",
+        "image_generation",
+        "--disable",
+        "browser_use",
+        "--disable",
+        "browser_use_external",
+        "--disable",
+        "computer_use",
+        "--disable",
+        "in_app_browser",
+        "--disable",
+        "goals",
+        "--disable",
+        "hooks",
+        "--disable",
+        "tool_suggest",
+        "-m",
+        "{model}",
+        "--effort",
+        "{effort}",
+        "-"
+      ],
+      "readsFiles": false
+    },
+    "grok": {
+      "label": "Grok",
+      "command": "grok",
+      "defaultModel": "grok-4.7",
+      "defaultEffort": "high",
+      "timeoutMs": 300000,
+      "args": [
+        "-p",
+        "--output-format",
+        "json",
+        "--no-auto-update",
+        "--no-subagents",
+        "--no-memory",
+        "--no-plan",
+        "--disable-web-search",
+        "--permission-mode",
+        "dontAsk",
+        "--tools",
+        "read_file,list_dir",
+        "--deny",
+        "Bash",
+        "--deny",
+        "Edit",
+        "--deny",
+        "Write",
+        "--deny",
+        "MCPTool",
+        "--deny",
+        "WebFetch",
+        "--max-turns",
+        "12",
+        "-m",
+        "{model}",
+        "--effort",
+        "{effort}"
+      ],
+      "readsFiles": true
+    }
+  }
+}

@@ -1,0 +1,112 @@
+// What the API returns, as the screens use it.
+
+export interface Message {
+  id: number;
+  role: "user" | "assistant" | "notice";
+  content: string;
+  status: "queued" | "running" | "done" | "cancelled" | "failed";
+  provider: string | null;
+  model: string | null;
+  effort: string | null;
+  created_at: string;
+  duration_ms: number | null;
+  usage_json: string | null;
+  error_kind: string | null;
+  finished_at: string | null;
+  attachments_json: string | null;
+  files_json: string | null;
+}
+
+export interface AttachmentInfo {
+  id: string;
+  name: string;
+  size: number;
+}
+
+export interface WrittenFile {
+  name: string;
+  path: string;
+  bytes: number;
+}
+
+export function parseList<T>(json: string | null): T[] {
+  try {
+    return json ? (JSON.parse(json) as T[]) : [];
+  } catch {
+    return [];
+  }
+}
+
+export interface OfficeInfo {
+  root: string;
+  exists: boolean;
+  customers: string[];
+}
+
+export interface SessionSummary {
+  id: number;
+  day: string;
+  title: string | null;
+  customer: string | null;
+  updated_at: string;
+  message_count: number;
+}
+
+export interface Selection {
+  provider: string;
+  model: string;
+  effort: string;
+}
+
+export interface ChatState {
+  sessionId: number;
+  day: string;
+  today: string;
+  title: string | null;
+  customer: string | null;
+  writable: boolean;
+  selection: Selection;
+  busy: boolean;
+  runningSessionId: number | null;
+  messages: Message[];
+  sessions: SessionSummary[];
+}
+
+export interface ModelOption {
+  id: string;
+  label: string;
+  description?: string;
+  efforts: string[];
+  defaultEffort: string;
+}
+
+export interface ProviderCatalog {
+  id: string;
+  label: string;
+  cli: string;
+  installed: boolean;
+  models: ModelOption[];
+}
+
+export const EFFORT_LABEL: Record<string, string> = {
+  minimal: "En az",
+  low: "Düşük",
+  medium: "Orta",
+  high: "Yüksek",
+  xhigh: "Çok yüksek",
+  max: "En yüksek",
+};
+
+export const effortLabel = (e: string | null | undefined) => (e ? EFFORT_LABEL[e] ?? e : "–");
+
+export const PROVIDER_LABEL: Record<string, string> = { agy: "Gemini", codex: "ChatGPT", grok: "Grok" };
+
+/** One letter per AI for avatars. Grok is "Q" so it is not confused with Gemini's "G". */
+export const PROVIDER_MARK: Record<string, string> = { agy: "G", codex: "C", grok: "Q" };
+export const markFor = (id: string | null | undefined, label = "?") => (id && PROVIDER_MARK[id]) || label.slice(0, 1);
+
+export const CLI_NAME: Record<string, string> = {
+  agy: "Antigravity CLI (agy)",
+  codex: "Codex CLI (codex)",
+  grok: "Grok Build (grok)",
+};

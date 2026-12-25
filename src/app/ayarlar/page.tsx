@@ -1,0 +1,248 @@
+"use client";
+
+import { useCallback, useEffect, useRef, useState } from "react";
+import { dateTime } from "../components/format";
+import { IconMenu, IconRefresh } from "../components/icons";
+import { Sidebar, type SessionSummary } from "../components/sidebar";
+import { ThemeSwitch } from "../components/theme";
+import { markFor, type OfficeInfo } from "../components/types";
+import { Toasts, useToasts } from "../components/toasts";
+
+interface Account {
+  id: string;
+  label: string;
+  cli: string;
+  installed: boolean;
+  version?: string;
+  signedIn: boolean | null;
+  account?: string;
+  method?: string;
+  plan?: string;
+  quota?: { remaining: number; resetsAt?: string };
+  inUse: boolean;
+  model?: string;
+  detail?: string;
+}
+
+interface AppInfo {
+  dataDir: string;
+  order: string[];
+  version: string;
+}
+
+const LOGIN_POLL_MS = 4000;
+const LOGIN_WATCH_MS = 3 * 60_000;
+
+function statusOf(a: Account): { text: string; tone: "ok" | "bad" | "off" } {
+  if (!a.installed) return { text: "Bu bilgisayarda kurulu değil", tone: "off" };
+  if (a.signedIn === true) return { text: "Giriş yapılmış", tone: "ok" };
+  if (a.signedIn === false) return { text: "Giriş gerekli", tone: "bad" };
+  return { text: "Durum okunamadı", tone: "off" };
+}
+
+export default function SettingsPage() {
+  const [accounts, setAccounts] = useState<Account[] | null>(null);
+  const [app, setApp] = useState<AppInfo | null>(null);
+  const [sessions, setSessions] = useState<SessionSummary[]>([]);
+  const [today, setToday] = useState<string | null>(null);
+  const [office, setOffice] = useState<OfficeInfo | null>(null);
+  const [loading, setLoading] = useState(false);
+  const [working, setWorking] = useState<string | null>(null);
+  const [confirm, setConfirm] = useState<Account | null>(null);
+  const [menuOpen, setMenuOpen] = useState(false);
+  const watchUntil = useRef(0);
+  const { toasts, notify, close } = useToasts();
+
+  const load = useCallback(async () => {
+    setLoading(true);
+    try {
+      const response = await fetch("/api/accounts", { cache: "no-store" });
+      const body = await response.json();
+      setAccounts(body.accounts);
+      setApp(body.app);
+    } catch {
+      notify("Hesap bilgileri okunamadı.");
+    } finally {
+      setLoading(false);
+    }
+  }, [notify]);
+
+  useEffect(() => {
+    load();
+    fetch("/api/chat", { cache: "no-store" })
+      .then((r) => r.json())
+      .then((s) => { setSessions(s.sessions ?? []); setToday(s.today ?? null); })
+      .catch(() => {});
+    fetch("/api/office", { cache: "no-store" }).then((r) => r.json()).then(setOffice).catch(() => {});
+  }, [load]);
+
+  // After "Giriş yap", re-check for a while so the card turns green by itself.
+  useEffect(() => {
+    const timer = setInterval(() => {
+      if (Date.now() < watchUntil.current) load();
+    }, LOGIN_POLL_MS);
+    return () => clearInterval(timer);
+  }, [load]);
+
+  async function act(account: Account, action: "login" | "logout") {
+    setWorking(account.id);
+    try {
+      const response = await fetch("/api/accounts", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ id: account.id, action }),
+      });
+      const body = await response.json();
+      if (!response.ok || body.ok === false) {
+        notify(body.error ?? `${account.label} için işlem yapılamadı.`, "action");
+      } else if (action === "login") {
+        watchUntil.current = Date.now() + LOGIN_WATCH_MS;
+        notify(`${account.label} için bir giriş penceresi açıldı. Tarayıcıda girişi tamamlayın; bu sayfa kendini yeniler.`, "action");
+      } else {
+        notify(`${account.label} hesabından çıkış yapıldı.`);
+        await load();
+      }
+    } catch {
+      notify("Uygulamaya ulaşılamadı.", "action");
+    } finally {
+      setWorking(null);
+    }
+  }
+
+  return (
+    <div className="shell">
+      <Sidebar sessions={sessions} currentId={null} today={today} page="settings" open={menuOpen} onClose={() => setMenuOpen(false)} />
+
+      <div className="main">
+        <header className="topbar">
+          <button className="icon-button menu-button" onClick={() => setMenuOpen(true)} aria-label="Menü">
+            <IconMenu />
+          </button>
+          <div className="title-block">
+            <h1>Ayarlar</h1>
+            <p className="muted">Yapay zeka hesapları ve uygulama bilgileri</p>
+          </div>
+          <button className="ghost" onClick={load} disabled={loading}>
+            <IconRefresh /> {loading ? "Kontrol ediliyor…" : "Yenile"}
+          </button>
+        </header>
+
+        <main className="settings">
+          <section>
+            <h2 className="section-title">Görünüm</h2>
+            <p className="muted section-lead">Açık, koyu ya da bilgisayarın ayarına göre.</p>
+            <ThemeSwitch />
+          </section>
+
+          {office && (
+            <section>
+              <h2 className="section-title">Ofis klasörü</h2>
+              <p className="muted section-lead">
+                Yapay zekalar bu klasörü yalnızca okur; hiçbir dosyayı silemez ya da değiştiremez. Hazırladıkları
+                dosyaları uygulama, ilgili müşterinin <strong>yapay-zeka</strong> klasörüne tarih ve saatle kaydeder.
+              </p>
+              <dl className="facts wide-facts">
+                <div><dt>Konum</dt><dd className="path">{office.root}</dd></div>
+                <div>
+                  <dt>Durum</dt>
+                  <dd className={office.exists ? "" : "danger-text"}>
+                    {office.exists ? `Bulundu · ${office.customers.length} müşteri` : "Bulunamadı. Lütfen Canberk'e haber verin."}
+                  </dd>
+                </div>
+              </dl>
+            </section>
+          )}
+
+          <section>
+            <h2 className="section-title">Yapay zeka hesapları</h2>
+            <p className="muted section-lead">
+              Her yapay zeka kendi hesabıyla çalışır. Hangisinin kullanılacağını sohbet ekranında sağ üstten seçersiniz. Giriş yaparken bir pencere ve tarayıcı açılır;
+              şifrenizi uygulama görmez ve saklamaz.
+            </p>
+            {!accounts && <p className="muted">Hesaplar kontrol ediliyor…</p>}
+            <div className="cards">
+              {accounts?.map((a) => {
+                const s = statusOf(a);
+                return (
+                  <article key={a.id} className={`card tone-${s.tone}`}>
+                    <header className="card-head">
+                      <span className={`ai-mark ai-${a.id}`} aria-hidden>{markFor(a.id, a.label)}</span>
+                      <div>
+                        <h3>{a.label}</h3>
+                        <p className="muted small">{a.cli}</p>
+                      </div>
+                      {a.inUse && <span className="badge">Kullanımda</span>}
+                    </header>
+
+                    <p className={`state state-${s.tone}`}><span className="dot" aria-hidden /> {s.text}</p>
+
+                    <dl className="facts">
+                      <div><dt>Hesap</dt><dd>{a.account ?? "–"}</dd></div>
+                      <div><dt>Giriş yöntemi</dt><dd>{a.method ?? "–"}</dd></div>
+                      {a.plan && <div><dt>Plan</dt><dd>{a.plan === "free" ? "Ücretsiz" : a.plan}</dd></div>}
+                      {a.model && <div><dt>Seçili model</dt><dd className="path">{a.model}</dd></div>}
+                      <div><dt>Sürüm</dt><dd>{a.version ?? "–"}</dd></div>
+                      {a.detail && <div><dt>Not</dt><dd>{a.detail}</dd></div>}
+                    </dl>
+
+                    {a.quota && (
+                      <div className="quota">
+                        <div className="quota-row">
+                          <span>Haftalık hak</span>
+                          <strong>%{Math.round(a.quota.remaining * 100)} kaldı</strong>
+                        </div>
+                        <div className="bar"><span style={{ width: `${Math.round(a.quota.remaining * 100)}%` }} /></div>
+                        {a.quota.resetsAt && <p className="muted small">Yenilenme: {dateTime(a.quota.resetsAt)}</p>}
+                      </div>
+                    )}
+
+                    {a.installed && (
+                      <div className="card-actions">
+                        <button className="primary" disabled={working === a.id} onClick={() => act(a, "login")}>
+                          {a.signedIn ? "Hesap değiştir" : "Giriş yap"}
+                        </button>
+                        {a.signedIn && (
+                          <button className="ghost danger-text" disabled={working === a.id} onClick={() => setConfirm(a)}>
+                            Çıkış yap
+                          </button>
+                        )}
+                      </div>
+                    )}
+                  </article>
+                );
+              })}
+            </div>
+          </section>
+
+          {app && (
+            <section>
+              <h2 className="section-title">Uygulama</h2>
+              <dl className="facts wide-facts">
+                <div><dt>Yapay zekalar</dt><dd>{app.order.join(", ")}</dd></div>
+                <div><dt>Veri klasörü</dt><dd className="path">{app.dataDir}</dd></div>
+                {app.version && <div><dt>Sürüm</dt><dd>{app.version}</dd></div>}
+              </dl>
+            </section>
+          )}
+        </main>
+      </div>
+
+      {confirm && (
+        <div className="dialog-scrim" role="dialog" aria-modal aria-labelledby="confirm-title">
+          <div className="dialog">
+            <h2 id="confirm-title">{confirm.label} hesabından çıkılsın mı?</h2>
+            <p>Çıkış yaparsanız {confirm.label} tekrar giriş yapılana kadar kullanılamaz.</p>
+            <div className="dialog-actions">
+              <button className="ghost" onClick={() => setConfirm(null)}>Vazgeç</button>
+              <button className="danger" onClick={() => { const a = confirm; setConfirm(null); act(a, "logout"); }}>
+                Çıkış yap
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      <Toasts toasts={toasts} close={close} />
+    </div>
+  );
+}

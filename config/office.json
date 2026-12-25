@@ -1,0 +1,29 @@
+{
+  "root": "{home}\\Desktop\\emlak-ofisim",
+  "customersDir": "MÜŞTERİLER",
+  "outputDir": "yapay-zeka",
+  "outputExtensions": ["md", "txt", "csv", "html", "json"],
+  "treeMaxEntries": 400,
+  "inlineTextMaxChars": 40000,
+  "uploadMaxBytes": 524288000,
+  "denyRead": [
+    "{home}\\.codex",
+    "{home}\\.grok",
+    "{home}\\.gemini",
+    "{home}\\.ssh",
+    "{home}\\.aws",
+    "{home}\\.azure",
+    "{home}\\.git-credentials",
+    "{home}\\AppData\\Local\\Google",
+    "{home}\\AppData\\Local\\Microsoft\\Edge",
+    "{home}\\AppData\\Local\\BraveSoftware",
+    "{home}\\AppData\\Roaming\\Mozilla",
+    "{home}\\AppData\\Roaming\\Opera Software",
+    "{home}\\AppData\\Local\\Microsoft\\Credentials",
+    "{home}\\AppData\\Roaming\\Microsoft\\Credentials",
+    "{home}\\AppData\\Roaming\\Microsoft\\Protect",
+    "{data}\\data",
+    "{data}\\logs",
+    "{data}\\backups"
+  ]
+}
