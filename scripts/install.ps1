@@ -49,9 +49,27 @@ if ($Problems.Count -gt 0) {
   exit 1
 }
 
+Step "Açık uygulama"
+# A running copy keeps native modules (better-sqlite3, Next's compiler) locked: npm ci would then
+# stop half way and leave node_modules broken. Only our own server is stopped.
+$port = (Get-Content (Join-Path $Root "config\app.json") -Raw | ConvertFrom-Json).port
+if ($env:EMLAK_PORT) { $port = [int]$env:EMLAK_PORT }
+$running = $null
+try { $running = Invoke-RestMethod "http://127.0.0.1:$port/api/health" -TimeoutSec 3 } catch {}
+if ($running -and $running.app -eq "emlak-asistani") {
+  & taskkill.exe /PID $running.pid /T /F | Out-Null
+  Start-Sleep -Seconds 2
+  Ok "Açık olan Emlak Asistanı kapatıldı (kurulumdan sonra simgeyle açın)"
+} elseif (Get-NetTCPConnection -LocalPort $port -State Listen -ErrorAction SilentlyContinue) {
+  Write-Host "  $port portunu başka bir program kullanıyor. Kapatıp kurulumu tekrar çalıştırın." -ForegroundColor Red
+  exit 1
+} else {
+  Ok "Açık değil"
+}
+
 Step "Paketler kuruluyor (birkaç dakika sürebilir)"
 & npm ci --no-audit --no-fund
-if ($LASTEXITCODE -ne 0) { Write-Host "Paketler kurulamadı. İnterneti kontrol edip tekrar deneyin." -ForegroundColor Red; exit 1 }
+if ($LASTEXITCODE -ne 0) { Write-Host "Paketler kurulamadı. Uygulama ya da bir terminal açıksa kapatın, interneti kontrol edip kur.cmd'yi tekrar çalıştırın." -ForegroundColor Red; exit 1 }
 Ok "Paketler kuruldu"
 
 Step "Uygulama derleniyor"
