@@ -171,6 +171,13 @@ button:disabled { opacity: 0.45; cursor: not-allowed; }
 .thread-inner { max-width: 880px; margin: 0 auto; padding: 32px clamp(16px, 3vw, 36px) 24px; display: flex; flex-direction: column; gap: 26px; }
 .row { display: flex; gap: 14px; }
 .row.user { justify-content: flex-end; }
+/* "Gemini'nin hakkı doldu, ChatGPT ile devam ediyoruz": a quiet note in the middle of the thread. */
+.row.notice { justify-content: center; }
+.notice-pill {
+  max-width: 90%; padding: 8px 16px; border-radius: 999px; text-align: center;
+  background: var(--panel-2); color: var(--muted); border: 1px solid var(--line); font-size: 16px;
+}
+.row.assistant.queued .answer-text { color: var(--amber); }
 .bubble {
   max-width: min(640px, 85%); padding: 14px 18px; border-radius: 18px 18px 4px 18px;
   background: var(--slate); color: var(--slate-ink); white-space: pre-wrap; overflow-wrap: anywhere;

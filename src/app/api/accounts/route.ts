@@ -11,10 +11,15 @@ export const dynamic = "force-dynamic";
 export async function GET(request: Request) {
   if (!isLocalRequest("GET", request.headers)) return forbidden();
   const config = loadConfig();
-  const selection = getChat().selection();
-  const model = providerFor(config, selection.provider).modelId(selection);
+  // In automatic mode the first AI in the order that still has allowance is the one in use.
+  const chat = getChat();
+  const selection = chat.selection();
+  const firstFree = chat.state().providers.find((p) => !p.exhausted)?.id ?? config.order[0];
+  const inUse = selection.mode === "manual"
+    ? { provider: selection.provider, model: `${providerFor(config, selection.provider).modelId(selection)} · ${selection.effort}` }
+    : { provider: firstFree, model: "Otomatik" };
   return Response.json({
-    accounts: await accountStatuses({ provider: selection.provider, model: `${model} · ${selection.effort}` }),
+    accounts: await accountStatuses(inUse),
     app: { dataDir: dataRoot(), order: config.order, version: process.env.npm_package_version ?? "" },
   });
 }

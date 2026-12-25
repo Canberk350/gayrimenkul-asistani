@@ -1,5 +1,61 @@
 # İlerleme
 
+## Faz 2: Modeller arası geçiş (onay bekliyor, 26 Aralık 2026)
+
+**Yapıldı**
+- Seçim artık iki türlü (`src/lib/routing.ts`): **Otomatik** (varsayılan) ya da elle seçilen model. Otomatik modda sıra `config/providers.json` → `order` (agy, codex, grok). Her sağlayıcının hafif ve güçlü modeli `tiers` altında. Eski elle seçimler elle seçim olarak okunuyor.
+- Hafif/güçlü kuralı (`routing`, config'te): 400 karakterden uzun mesaj, dosya eki ya da anahtar kelime (ilan, rapor, video, dosya, sosyal medya, instagram...) varsa güçlü model, yoksa hafif model.
+- Hata türleri: kota, geçici hız sınırı (429), giriş gerekli, ağ, zaman aşımı, kurulu değil, cevapsız, bilinmeyen (`providers/classify.ts`). Kota kalıpları genişletildi; 429 tek başına hâlâ geçici.
+- **Yalnızca kota hatası** sağlayıcıyı "bitti" yapıyor (`provider_status` tablosu). Sıfırlanma zamanı hata metninden okunuyor (ISO saat, "try again in 2 hours", "on Jan 3"); okunamazsa agy için `agy usage --json` soruluyor; o da yoksa sağlayıcı config'teki süre kadar (180 dk) dinlendiriliyor. Ağ, hız sınırı ve giriş hatalarında geçiş yok, sade mesajla duruyor.
+- Kota dolunca aynı soru sıradakine gidiyor. Sohbette ortada sade bir not çıkıyor ve bildirim gösteriliyor: "Gemini'nin hakkı 1 Ocak'a kadar doldu, ChatGPT ile devam ediyoruz." (aynı gün ise "bugünlük hakkı doldu", bilinmiyorsa "şimdilik doldu").
+- Yarım işin körü körüne tekrarlanmaması: sohbet cevabı başarıya kadar hiçbir yan etki yapmıyor (dosyalar yalnızca başarılı cevapta yazılıyor). Bu yüzden aynı soruyu sıradakine vermek güvenli. Yeni yapay zekaya olay özeti gidiyor: kaydedilen dosyalar ("tekrar yazma"), müşteri seçimi, geçişler.
+- **Gizli durum JSON'u** (`src/lib/state.ts`): `config/role.md` her cevabın sonuna bir ```` ```durum ```` bloğu istiyor (konu, ilan bilgileri, dosyalar, yarım iş, notlar). Uygulama bloğu cevaptan her durumda çıkarıyor (bozuk olsa da), bilinen anahtarları ve boyutları denetliyor (`stateMaxChars` 3000), geçerliyse `sessions.state_json`'a yazıyor. Bozuksa son geçerli durum kalıyor ve `state.invalid` olayı yazılıyor. Ekrana, veritabanındaki mesaja ve sohbet geçmişine hiç girmiyor.
+- **Bağlam aktarımı:** rol + ofis bağlamı + durum JSON'u + olay özeti (en çok 15 olay) + son mesajlar (12 mesaj / 12.000 karakter) + yeni mesaj. Sağlayıcı değiştiyse "devralıyorsun, tamamlanmış işi baştan yapma" notu ekleniyor. CLI ara çıktıları gönderilmiyor. Sınırlar config'te (`history`).
+- **Hepsi bitince:** istek "bekliyor" olarak kaydediliyor: "Bütün yapay zekaların kullanım hakkı şimdilik doldu. İsteğiniz kaydedildi. İlk hak bugün 14:00 yenileniyor; o zaman "Tekrar dene"ye basabilirsiniz." Son mesajın altında **Tekrar dene** düğmesi var. Hepsi bitmişken yeni mesaj hiçbir CLI'ı çalıştırmadan aynı şekilde kaydediliyor.
+- Model menüsü: en üstte "Otomatik (önerilen)". Hakkı dolan yapay zekanın yanında "Hakkı doldu, 1 Ocak 13:00 yenilenir". Sağ üst rozet otomatik modda "Otomatik · şu an Gemini" gösteriyor; cevap hazırlanırken o an cevap veren yapay zekanın adı ve simgesi görünüyor. Ayarlar ekranında "kullanımda" işareti otomatik modda ilk uygun yapay zekada.
+- Sahte CLI: `tests/fake-cli.mjs quota` kota dolmuş gibi hata verip çıkıyor ("weekly limit. Resets at 2027-01-01T10:00:00Z"). `EMLAK_FAKE_QUOTA=agy` (ya da `agy,codex`) ortam değişkeni config'te o sağlayıcının yerine bu sahte CLI'ı koyuyor. Gerçek CLI'lara ve hesaplara dokunmuyor; değişken yoksa hiçbir şey değişmiyor.
+- 82 otomatik test (23 yeni). Kotada geçiş ve bildirim metni, yeni modelin evi bilmesi, sıfırlanma sonrası geri dönüş, ağ/hız/giriş hatasında geçiş olmaması, hepsi bitince kaydetme ve Tekrar dene, `agy usage` ile sıfırlanma zamanı, bozuk durumda son geçerlinin korunması, hafif/güçlü seçimi. Ayrıca sahte CLI gerçek süreç olarak gerçek agy adaptörüyle çalıştırılıp geçiş test edildi (`tests/switch-fake-cli.test.ts`).
+
+**Gerçek deneme (3211 portu, sahte ofis, ayrı veri klasörü)**
+1. Gerçek Gemini (gemini-helium-low, 8 sn): "Bornova Kazımdirik'te 3+1… 140 m², 5. kat, 5.000.000 TL, not al." Cevap temiz geldi. Gizli durum geçerliydi ve kaydedildi (konum, oda, m², kat, fiyat), ekranda görünmedi.
+2. Sunucu `EMLAK_FAKE_QUOTA=agy` ile yeniden başlatıldı: "Bu ev için kısa bir Instagram paylaşım metni yaz." Sonuç: "Gemini'nin hakkı 1 Ocak'a kadar doldu, ChatGPT ile devam ediyoruz." notu çıktı. Gerçek ChatGPT (gpt-6-luna, güçlü model, 12 sn) metni Bornova Kazımdirik, 3+1, 140 m², 5. kat ve 5.000.000 TL ile yazdı. Menüde Gemini "Hakkı doldu, 1 Ocak 13:00 yenilenir" görünüyordu.
+3. Gerçek kotalardan toplam iki kısa mesaj harcandı. Hiçbir kota bilerek bitirilmedi.
+
+**Gerçek ofiste deneme (Canberk'in isteği, 26 Aralık 2026 gece)**
+- Gerçek emlak-ofisim, ayrı veri klasörü, Otomatik mod; ikisini de Gemini (güçlü model, high) yaptı.
+- **Pazarlama raporu** (önceki PDF raporları olan bir müşteri, 91 sn): rol dosyasına uydu, PDF'leri okudu (el yazısı tutar dahil), başka mülke ait görünen bir yer gösterme belgesini fark etti, portal rakamlarını uydurmadı, WhatsApp özeti ekledi. Dosya müşterinin `yapay-zeka/` klasörüne kaydedildi. Eksik: `PAZARLAMA RAPORLARI/<müşteri>/` içindeki önceki raporları göremedi (klasör ağacı yalnızca müşteri klasöründen gidiyor, listeleme aracı kapalı).
+- **Video** (Reels isteği, 71 sn): videoyu kesemeyeceğini ve izleyemediğini dürüstçe söyledi, süresini (46,9 sn) okudu, saniye planı + alt yazılar + açıklama + etiket dosyası yazdı, fiyatı sormak için durdu. Gerçek düzenleme Faz 5.
+- Denemeden önce ve sonra 398 kaynak dosyanın sha256'sı karşılaştırıldı: hepsi aynı; yalnızca iki yeni dosya eklendi.
+- Yarınki babayla deneme listesi: `docs/test-listesi.md`.
+
+**Geçişi elle nasıl denersin**
+1. `npm run build` (gerekirse).
+2. PowerShell'de sahte kotayla başlat. Gerçek veriye dokunmamak için ayrı veri klasörü kullan:
+   ```powershell
+   $env:EMLAK_DATA_DIR = "$env:TEMP\emlak-deneme"
+   $env:EMLAK_FAKE_QUOTA = "agy"
+   # İstersen gerçek ofis yerine bir kopyası: $env:EMLAK_OFFICE_DIR = "C:\deneme-ofis"
+   npx next start -p 3211 -H 127.0.0.1
+   ```
+3. `http://127.0.0.1:3211` aç. Menüde "Otomatik" seçili olsun. Bir ev anlatan mesaj yaz (ör. "Bornova'da 3+1, 140 m², 5 milyon TL, Instagram metni yaz").
+4. Beklenen: ortada "Gemini'nin hakkı 1 Ocak'a kadar doldu, ChatGPT ile devam ediyoruz." notu ve bildirim; cevabı ChatGPT verir (simge C). Menüde Gemini'nin yanında "Hakkı doldu…" yazar.
+5. Yeni modelin evi bildiğini görmek için: önce değişkensiz başlatıp Gemini ile evi anlat, sunucuyu kapat, sonra değişkenle aynı `EMLAK_DATA_DIR` ile başlatıp "Bu ev için ilan yaz" de.
+6. Hepsi bitti durumu için: `$env:EMLAK_FAKE_QUOTA = "agy,codex,grok"`. Beklenen: üç not ve "İsteğiniz kaydedildi… Tekrar dene".
+7. Ağ hatası: interneti kesip değişkensiz mesaj gönder. Beklenen: "İnternet bağlantısı yok…" ve menüde hiçbir yapay zeka "hakkı doldu" olmaz.
+8. Sıfırlamak için deneme klasörünü sil (`Remove-Item -Recurse $env:TEMP\emlak-deneme`). Sahte kota 1 Ocak 2027'ye kadar "dolu" kalır.
+
+**Kararlar**
+- Elle seçilen modelin hakkı dolarsa da sıradakine geçiliyor (seçim elle kalıyor, hakkı yenilenince yine o kullanılıyor).
+- Giriş hatası `provider_status`'a `login_required` diye yazılıyor ama sağlayıcıyı sıradan çıkarmıyor.
+- Durum JSON'u Türkçe anahtarlı (`konu`, `ilan`, `dosyalar`, `yarim_is`, `notlar`). Faz 4'te ilan tablosu gelince `ilan` alanı oradan beslenebilir.
+
+**Bilinen sorunlar ve doğrulanmayanlar**
+- Gerçek bir kota bitiş metni hâlâ görülmedi (bilerek bitirmiyoruz). Kalıplar ve sıfırlanma okuması tahmine dayalı; gerçek metin gelince loglardan (`provider.failed`) bakılıp düzeltilmeli.
+- Modeller durum bloğunu bazen unutabilir; o zaman son geçerli durum kalır, bağlamı son mesajlar taşır.
+- Arayüzdeki not ve "Tekrar dene" düğmesi ekran görüntüsüyle kontrol edilmedi; API ve testlerle doğrulandı.
+- `npm run build` 3210'daki çalışan sunucunun `.next` klasörünü yeniledi; Faz 2'yi görmek için o sunucu yeniden başlatılmalı.
+- codex'e her mesajda müşteri dosyaları da gittiği için geçişte prompt büyüyebilir (üst sınır `inlineTextMaxChars`).
+
 ## Faz 1: Sohbet ekranı, elle model seçimi (bitti, 26 Aralık 2026)
 
 **Yapıldı** (GitHub `Canberk350/gayrimenkul-asistani`, `main` dalı)

@@ -86,10 +86,10 @@ PROGRESS.md'yi güncelle, geçişi elle nasıl deneyeceğimi yaz ve dur.
 ```
 
 **Bitti sayılır:**
-- [ ] Sahte kota hatasında sohbet diğer modelde devam ediyor
-- [ ] Yeni model hangi evden bahsedildiğini biliyor
-- [ ] Ağ hatası sağlayıcıyı "bitti" yapmıyor
-- [ ] Gizli JSON ekranda hiç görünmüyor
+- [x] Sahte kota hatasında sohbet diğer modelde devam ediyor
+- [x] Yeni model hangi evden bahsedildiğini biliyor
+- [x] Ağ hatası sağlayıcıyı "bitti" yapmıyor
+- [x] Gizli JSON ekranda hiç görünmüyor
 
 ---
 

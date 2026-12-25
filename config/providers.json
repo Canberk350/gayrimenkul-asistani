@@ -4,6 +4,38 @@
     "codex",
     "grok"
   ],
+  "routing": {
+    "_comment": "Hafif/güçlü model seçimi (PROMPT.md 4.4). Bu kurallardan biri tutarsa güçlü model kullanılır.",
+    "strongMinChars": 400,
+    "strongWithAttachments": true,
+    "strongWithCustomer": false,
+    "strongKeywords": [
+      "ilan",
+      "rapor",
+      "video",
+      "dosya",
+      "analiz",
+      "sosyal medya",
+      "instagram",
+      "linkedin",
+      "youtube",
+      "reklam",
+      "sözleşme",
+      "evrak",
+      "fotoğraf",
+      "pazarlama"
+    ]
+  },
+  "switching": {
+    "_comment": "Sıfırlanma zamanı bilinmeyen bir kota hatasından sonra o sağlayıcı bu kadar dakika denenmez.",
+    "unknownResetRetryMinutes": 180
+  },
+  "history": {
+    "maxMessages": 12,
+    "maxChars": 12000,
+    "eventSummaryMax": 15,
+    "stateMaxChars": 3000
+  },
   "accounts": {
     "agy": {
       "label": "Gemini",
@@ -54,16 +86,10 @@
       ]
     }
   },
-  "history": {
-    "maxMessages": 12,
-    "maxChars": 12000
-  },
   "providers": {
     "agy": {
       "label": "Gemini",
       "command": "agy",
-      "defaultModel": "gemini-helium",
-      "defaultEffort": "medium",
       "timeoutMs": 300000,
       "args": [
         "--input-format",
@@ -93,13 +119,21 @@
           }
         }
       },
-      "readsFiles": true
+      "readsFiles": true,
+      "tiers": {
+        "light": {
+          "model": "gemini-helium",
+          "effort": "low"
+        },
+        "strong": {
+          "model": "gemini-helium",
+          "effort": "high"
+        }
+      }
     },
     "codex": {
       "label": "ChatGPT",
       "command": "codex",
-      "defaultModel": "gpt-5.6-luna",
-      "defaultEffort": "medium",
       "timeoutMs": 180000,
       "args": [
         "exec",
@@ -145,13 +179,21 @@
         "{effort}",
         "-"
       ],
-      "readsFiles": false
+      "readsFiles": false,
+      "tiers": {
+        "light": {
+          "model": "gpt-6-luna",
+          "effort": "low"
+        },
+        "strong": {
+          "model": "gpt-6-luna",
+          "effort": "high"
+        }
+      }
     },
     "grok": {
       "label": "Grok",
       "command": "grok",
-      "defaultModel": "grok-4.7",
-      "defaultEffort": "high",
       "timeoutMs": 300000,
       "args": [
         "-p",
@@ -183,7 +225,17 @@
         "--effort",
         "{effort}"
       ],
-      "readsFiles": true
+      "readsFiles": true,
+      "tiers": {
+        "light": {
+          "model": "grok-4.7",
+          "effort": "low"
+        },
+        "strong": {
+          "model": "grok-4.7",
+          "effort": "high"
+        }
+      }
     }
   }
 }

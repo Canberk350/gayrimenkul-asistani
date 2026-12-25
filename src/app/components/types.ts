@@ -52,10 +52,17 @@ export interface SessionSummary {
   message_count: number;
 }
 
-export interface Selection {
-  provider: string;
-  model: string;
-  effort: string;
+/** "auto" follows the config order and light/strong rules; "manual" starts with the user's pick. */
+export type Selection =
+  | { mode: "auto" }
+  | { mode: "manual"; provider: string; model: string; effort: string };
+
+export interface ProviderInfo {
+  id: string;
+  label: string;
+  exhausted: boolean;
+  resetsAt: string | null;
+  note: string | null;
 }
 
 export interface ChatState {
@@ -66,6 +73,7 @@ export interface ChatState {
   customer: string | null;
   writable: boolean;
   selection: Selection;
+  providers: ProviderInfo[];
   busy: boolean;
   runningSessionId: number | null;
   messages: Message[];
@@ -110,3 +118,13 @@ export const CLI_NAME: Record<string, string> = {
   codex: "Codex CLI (codex)",
   grok: "Grok Build (grok)",
 };
+
+/** The AI that answers now: the running answer's, the manual pick, or the first with allowance left. */
+export function activeProvider(state: ChatState | null): string | null {
+  if (!state) return null;
+  const running = state.messages.findLast((m) => m.role === "assistant" && m.status === "running");
+  if (running?.provider) return running.provider;
+  const sel = state.selection;
+  if (sel.mode === "manual" && !state.providers.find((p) => p.id === sel.provider)?.exhausted) return sel.provider;
+  return state.providers.find((p) => !p.exhausted)?.id ?? null;
+}

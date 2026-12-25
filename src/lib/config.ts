@@ -7,9 +7,8 @@ import { projectRoot } from "./paths";
 export interface ProviderConfig {
   label: string;
   command: string;
-  /** Used until the user picks something else in the model menu. */
-  defaultModel: string;
-  defaultEffort: string;
+  /** Models used in automatic mode: light for short messages, strong for files and long work. */
+  tiers: Record<Tier, { model: string; effort: string }>;
   timeoutMs: number;
   /** {model}, {effort} and {dir} (the CLI's own working folder) are filled in. */
   args: string[];
@@ -30,16 +29,35 @@ export interface AccountConfig {
   logout: string[];
 }
 
+export type Tier = "light" | "strong";
+
+export interface RoutingConfig {
+  strongMinChars: number;
+  strongWithAttachments: boolean;
+  strongWithCustomer: boolean;
+  strongKeywords: string[];
+}
+
 export interface AppConfig {
   order: string[];
+  routing: RoutingConfig;
+  switching: { unknownResetRetryMinutes: number };
   accounts: Record<string, AccountConfig>;
-  history: { maxMessages: number; maxChars: number };
+  history: { maxMessages: number; maxChars: number; eventSummaryMax: number; stateMaxChars: number };
   providers: Record<string, ProviderConfig>;
 }
 
 export function loadConfig(): AppConfig {
   const file = path.join(projectRoot, "config", "providers.json");
-  return JSON.parse(readFileSync(file, "utf8")) as AppConfig;
+  const config = JSON.parse(readFileSync(file, "utf8")) as AppConfig;
+  // For trying the switch by hand (PROGRESS.md): EMLAK_FAKE_QUOTA=agy (or agy,codex) replaces
+  // those AIs with tests/fake-cli.mjs, which only ever reports a used-up allowance. It runs
+  // nothing else and reads nothing; the real CLIs and accounts are not touched.
+  for (const id of (process.env.EMLAK_FAKE_QUOTA ?? "").split(",").map((s) => s.trim()).filter(Boolean)) {
+    const p = config.providers[id];
+    if (p) config.providers[id] = { ...p, command: "node", args: [path.join(projectRoot, "tests", "fake-cli.mjs"), "quota"] };
+  }
+  return config;
 }
 
 export function loadRole(): string {

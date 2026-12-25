@@ -108,6 +108,21 @@ async function readOne(id: string, config: AccountConfig, selected: { provider: 
   return status;
 }
 
+/** agy's own reset time after a quota error (`agy usage --json`); null if it cannot tell. */
+export async function agyResetTime(): Promise<string | null> {
+  const config = loadConfig().accounts.agy;
+  const file = config && findCommand(config.command);
+  if (!file || !config.usage) return null;
+  try {
+    const usage = await runProcess(file, config.usage, QUICK);
+    const bucket = JSON.parse(usage.stdout).command.data.groups[0].buckets[0];
+    return typeof bucket.reset_time === "string" && !Number.isNaN(Date.parse(bucket.reset_time))
+      ? new Date(bucket.reset_time).toISOString() : null;
+  } catch {
+    return null;
+  }
+}
+
 /** `selected` is the model the chat uses now: its account is marked as in use. */
 export async function accountStatuses(selected: { provider: string; model: string }): Promise<AccountStatus[]> {
   const config = loadConfig();

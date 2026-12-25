@@ -4,23 +4,30 @@ import path from "node:path";
 import type { AppConfig } from "./config";
 import { loadConfig, loadRole } from "./config";
 import { getDb, type Db } from "./db";
+import { agyResetTime } from "./accounts";
 import {
-  addEvent, addMessage, createChat, currentChat, failStaleRunning, finishMessage, getSession, getSetting,
-  isWritable, listSessions, localDay, sessionMessages, setCustomer, setSetting,
+  addEvent, addMessage, createChat, currentChat, failStaleRunning, finishMessage, getProviderStatuses, getSession,
+  getSessionState, getSetting, isWritable, listSessions, localDay, sessionEvents, sessionMessages, setCustomer,
+  setProviderStatus, setSessionState, setSetting, updateMessage,
   type Message, type Session, type SessionSummary,
 } from "./db/queries";
 import { log } from "./log";
 import {
   BUSY_TEXT, EMPTY_TEXT, FILES_SAVED_TEXT, FILE_SAVE_FAILED_TEXT, NOTHING_TO_RETRY_TEXT, READ_ONLY_TEXT,
-  TOO_LONG_TEXT, UNKNOWN_CUSTOMER_TEXT, UNKNOWN_UPLOAD_TEXT, UNKNOWN_MODEL_TEXT, errorText,
+  TOO_LONG_TEXT, UNKNOWN_CUSTOMER_TEXT, UNKNOWN_UPLOAD_TEXT, UNKNOWN_MODEL_TEXT, allExhaustedText, errorText,
 } from "./messages-tr";
-import { catalog, defaultSelection, validSelection, type ProviderCatalog, type Selection } from "./models";
+import { catalog, validManual, type ProviderCatalog } from "./models";
 import {
   customerDir, folderTree, listCustomers, loadOffice, officeExists, parseFileBlocks, readTextFiles, writeOutputs,
   type OfficeConfig, type WrittenFile,
 } from "./office";
 import { providerFor } from "./providers";
 import type { Provider, RunContext } from "./providers/types";
+import {
+  earliestReset, isExhausted, normalizeSelection, parseResetTime, planCandidates, possessive, quotaNotice,
+  readableTime, tierFor, type Selection,
+} from "./routing";
+import { extractState, stateForPrompt, type ConversationState } from "./state";
 import { findUpload, uploadsDir, type Attachment } from "./uploads";
 
 export const MAX_MESSAGE_CHARS = 20_000;
@@ -38,22 +45,35 @@ export interface ChatState {
   customer: string | null;
   writable: boolean;
   selection: Selection;
+  /** Each AI in config order and whether its allowance is used up, for the model menu. */
+  providers: ProviderInfo[];
   busy: boolean;
   runningSessionId: number | null;
   messages: Message[];
   sessions: SessionSummary[];
 }
 
+export interface ProviderInfo {
+  id: string;
+  label: string;
+  exhausted: boolean;
+  resetsAt: string | null;
+  /** Plain text for the menu, e.g. "Hakkı 1 Ocak 13:00'e kadar doldu"; null when usable. */
+  note: string | null;
+}
+
 export interface ChatDeps {
   db: Db;
   role: string;
-  history: AppConfig["history"];
+  config: Pick<AppConfig, "order" | "routing" | "switching" | "history" | "providers">;
   providerFor: (id: string) => Provider;
-  defaultSelection: Selection;
   loadCatalog: () => Promise<ProviderCatalog[]>;
   /** The office folder; without it the AIs work without files (tests, or the folder is missing). */
   office?: OfficeConfig;
   isOnline?: () => Promise<boolean>;
+  /** Asks a CLI itself when its allowance comes back, if the error text did not say. */
+  quotaResetAt?: (providerId: string) => Promise<string | null>;
+  now?: () => Date;
 }
 
 const SELECTION_KEY = "selection";
@@ -71,9 +91,13 @@ async function defaultIsOnline(): Promise<boolean> {
   }
 }
 
-/** Role + office context + recent conversation + the new message. CLI intermediate output is never sent back. */
+/**
+ * Role + office context + the chat's state and event summary + recent conversation + the new
+ * message (PROMPT.md 4.3). CLI intermediate output is never sent back: only finished answers.
+ */
 export function buildPrompt(
-  role: string, history: Message[], text: string, limits: AppConfig["history"], context = "",
+  role: string, history: Message[], text: string, limits: Pick<AppConfig["history"], "maxMessages" | "maxChars">,
+  context = "", memory = "",
 ): string {
   const usable = history.filter((m) => m.status === "done" && m.role !== "notice").slice(-limits.maxMessages);
   const lines: string[] = [];
@@ -86,6 +110,7 @@ export function buildPrompt(
   }
   const parts = [role];
   if (context) parts.push(context);
+  if (memory) parts.push(memory);
   if (lines.length > 0) parts.push(`Bu sohbetin son kısmı:\n${lines.join("\n\n")}`);
   parts.push(`Danışmanın yeni mesajı:\n${text}`);
   return parts.join("\n\n---\n\n");
@@ -139,21 +164,83 @@ export function officeContext({ office, customer, attachments, readsFiles }: Con
   return parts.join("\n\n");
 }
 
+const SUMMARY_EVENTS = ["chat.customer", "files.written", "provider.switched", "chat.queued"];
+
+const clock = (iso: string) =>
+  new Date(iso).toLocaleString("tr-TR", { timeZone: "Europe/Istanbul", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
+
+/** What happened in this chat so far, in plain lines, so a new AI does not redo finished work. */
+export function eventSummary(
+  events: { type: string; detail_json: string; created_at: string }[], labelOf: (id: string) => string, root?: string,
+): string {
+  const lines = events.flatMap((e) => {
+    let d: Record<string, unknown>;
+    try {
+      d = JSON.parse(e.detail_json) as Record<string, unknown>;
+    } catch {
+      return [];
+    }
+    const at = clock(e.created_at);
+    switch (e.type) {
+      case "chat.customer":
+        return [`${at}: ${d.customer ? `Sohbet ${String(d.customer)} müşterisine bağlandı.` : "Sohbet genel olarak işaretlendi."}`];
+      case "files.written": {
+        const paths = Array.isArray(d.paths) ? d.paths.map((p) => (root ? path.relative(root, String(p)) : String(p))) : [];
+        return paths.length ? [`${at}: Kaydedilen dosyalar (tamam, tekrar yazma): ${paths.join(", ")}`] : [];
+      }
+      case "provider.switched":
+        return [`${at}: ${possessive(labelOf(String(d.from)))} kullanım hakkı doldu${d.to ? `, ${labelOf(String(d.to))} devraldı` : ""}.`];
+      case "chat.queued":
+        return [`${at}: Bütün yapay zekaların hakkı dolduğu için istek bekletildi.`];
+      default:
+        return [];
+    }
+  });
+  return lines.length ? `Bu sohbette olanlar (eskiden yeniye):\n${lines.map((l) => `- ${l}`).join("\n")}` : "";
+}
+
+const HANDOVER = "Not: Bu sohbete daha önce başka bir yapay zeka cevap veriyordu, kullanım hakkı dolduğu için sen devralıyorsun. Durumdaki ve olaylardaki bilgilerle kaldığı yerden devam et; tamamlanmış işleri baştan yapma, yarım iş varsa önce danışmana nerede kaldığını kısaca söyle.";
+
 export function createChatService(deps: ChatDeps) {
   const isOnline = deps.isOnline ?? defaultIsOnline;
+  const now = deps.now ?? (() => new Date());
+  const { config } = deps;
   let running: { controller: AbortController; sessionId: number } | null = null;
 
+  const labelOf = (id: string) => config.providers[id]?.label ?? id;
+
   function selection(): Selection {
-    return getSetting<Selection>(deps.db, SELECTION_KEY) ?? deps.defaultSelection;
+    return normalizeSelection(getSetting<unknown>(deps.db, SELECTION_KEY));
   }
 
-  async function setSelection(next: Partial<Selection>): Promise<Selection> {
-    const list = await deps.loadCatalog();
-    if (!validSelection(list, next)) throw new UserError(UNKNOWN_MODEL_TEXT);
-    const clean: Selection = { provider: next.provider, model: next.model, effort: next.effort };
+  async function setSelection(next: unknown): Promise<Selection> {
+    const raw = (next ?? {}) as { mode?: unknown };
+    let clean: Selection;
+    if (raw.mode === "auto") {
+      clean = { mode: "auto" };
+    } else {
+      const list = await deps.loadCatalog();
+      if (!validManual(list, raw as never)) throw new UserError(UNKNOWN_MODEL_TEXT);
+      const m = raw as { provider: string; model: string; effort: string };
+      clean = { mode: "manual", provider: m.provider, model: m.model, effort: m.effort };
+    }
     setSetting(deps.db, SELECTION_KEY, clean);
     addEvent(deps.db, null, "selection.changed", clean);
     return clean;
+  }
+
+  function providerInfo(): ProviderInfo[] {
+    const statuses = new Map(getProviderStatuses(deps.db).map((s) => [s.provider, s]));
+    const at = now();
+    return config.order.map((id) => {
+      const row = statuses.get(id);
+      const exhausted = isExhausted(row, at, config.switching.unknownResetRetryMinutes);
+      const resetsAt = exhausted ? row?.resets_at ?? null : null;
+      return {
+        id, label: labelOf(id), exhausted, resetsAt,
+        note: exhausted ? (resetsAt ? `Hakkı doldu, ${readableTime(resetsAt, at)} yenilenir` : "Hakkı şimdilik doldu") : null,
+      };
+    });
   }
 
   function open(sessionId?: number): Session {
@@ -171,6 +258,7 @@ export function createChatService(deps: ChatDeps) {
       customer: session.customer,
       writable: isWritable(session),
       selection: selection(),
+      providers: providerInfo(),
       busy: running !== null,
       runningSessionId: running?.sessionId ?? null,
       messages: sessionMessages(deps.db, session.id),
@@ -210,55 +298,136 @@ export function createChatService(deps: ChatDeps) {
     }
   }
 
+  /** Takes the hidden state out of the answer; saves it only if valid, else keeps the last valid one. */
+  function keepState(session: Session, text: string, provider: string): string {
+    const { rest, state: next, invalid } = extractState(text, config.history.stateMaxChars);
+    if (next) setSessionState(deps.db, session.id, next);
+    else if (invalid) {
+      addEvent(deps.db, session.id, "state.invalid", { provider });
+      log("warn", "state.invalid", { provider, session: session.id });
+    }
+    return rest;
+  }
+
+  /** When the used-up AI comes back: from its error text, or by asking the CLI. */
+  async function resetTime(providerId: string, errorText_: string): Promise<string | null> {
+    const parsed = parseResetTime(errorText_, now());
+    if (parsed) return parsed;
+    try {
+      return (await deps.quotaResetAt?.(providerId)) ?? null;
+    } catch {
+      return null;
+    }
+  }
+
   async function ask(session: Session, text: string, history: Message[], attachments: Attachment[], addUser: boolean): Promise<void> {
     const controller = new AbortController();
     running = { controller, sessionId: session.id };
     const { db } = deps;
     try {
-      const choice = selection();
-      const provider = deps.providerFor(choice.provider);
-      const model = provider.modelId(choice);
       if (addUser) {
         addMessage(db, session.id, {
           role: "user", content: text, status: "done",
           attachments_json: attachments.length ? JSON.stringify(attachments.map(({ id, name, size }) => ({ id, name, size }))) : null,
         });
       }
-      const answer = addMessage(db, session.id, {
-        role: "assistant", content: "", status: "running", provider: provider.id, model, effort: choice.effort,
-      });
-      addEvent(db, session.id, "chat.requested", { provider: provider.id, model, effort: choice.effort, retry: !addUser });
+      const tier = tierFor(text, config.routing, { attachments: attachments.length, customer: session.customer });
+      const statuses = getProviderStatuses(db);
+      const { candidates, exhausted } = planCandidates(
+        config, selection(), tier, statuses, (id) => deps.providerFor(id).isAvailable(), now(),
+      );
+      if (candidates.length === 0) {
+        if (exhausted.length > 0) queue(session, statuses);
+        else addMessage(db, session.id, { role: "assistant", content: errorText("not_installed", "Yapay zeka"), status: "failed" });
+        return;
+      }
 
       const office = deps.office;
       const context: RunContext | undefined = office && officeExists(office)
         ? { cwd: office.root, readable: [uploadsDir(session.id)], denyRead: office.denyRead }
         : undefined;
       const role = deps.role.replaceAll("{officeRoot}", office?.root ?? "emlak-ofisim");
-      const prompt = buildPrompt(role, history, text, deps.history,
-        officeContext({ office, customer: session.customer, attachments, readsFiles: provider.readsFiles }));
-      const result = await provider.run(prompt, choice, controller.signal, context);
-      const reply = provider.parseOutput(result);
-      let kind = provider.classifyError(result, reply);
-      if ((kind === "unknown" || kind === "no_answer") && !(await isOnline())) kind = "network";
+      const lastAnswer = history.findLast((m) => m.role === "assistant" && m.status === "done");
+      let switched = false;
 
-      const details = { durationMs: result.ms, usage: reply.usage };
-      if (kind === null) {
-        const saved = saveFiles(session, reply.text);
-        finishMessage(db, answer.id, "done", saved.content, { ...details, files: saved.files });
-        addEvent(db, session.id, "chat.answered", { provider: provider.id, ms: result.ms, usage: reply.usage, files: saved.files.length });
-      } else {
-        finishMessage(db, answer.id, kind === "cancelled" ? "cancelled" : "failed",
-          errorText(kind, provider.label), { ...details, errorKind: kind });
-        addEvent(db, session.id, `chat.${kind === "cancelled" ? "cancelled" : "failed"}`, { provider: provider.id, kind });
+      for (const [index, candidate] of candidates.entries()) {
+        const provider = deps.providerFor(candidate.provider);
+        const { choice } = candidate;
+        const model = provider.modelId(choice);
+        const answer = addMessage(db, session.id, {
+          role: "assistant", content: "", status: "running", provider: provider.id, model, effort: choice.effort,
+        });
+        addEvent(db, session.id, "chat.requested", { provider: provider.id, model, effort: choice.effort, tier, retry: !addUser });
+
+        // Built again for each AI: the event summary may have grown, and codex needs files inlined.
+        const handover = switched || Boolean(lastAnswer?.provider && lastAnswer.provider !== provider.id);
+        const memory = [
+          stateForPrompt(getSessionState<ConversationState>(db, session.id)),
+          eventSummary(sessionEvents(db, session.id, SUMMARY_EVENTS, config.history.eventSummaryMax), labelOf, office?.root),
+          handover ? HANDOVER : "",
+        ].filter(Boolean).join("\n\n");
+        const prompt = buildPrompt(role, history, text, config.history,
+          officeContext({ office, customer: session.customer, attachments, readsFiles: provider.readsFiles }), memory);
+
+        const result = await provider.run(prompt, choice, controller.signal, context);
+        const reply = provider.parseOutput(result);
+        let kind = provider.classifyError(result, reply);
+        if ((kind === "unknown" || kind === "no_answer") && !(await isOnline())) kind = "network";
+        const details = { durationMs: result.ms, usage: reply.usage };
+
+        if (kind === null) {
+          const visible = keepState(session, reply.text, provider.id);
+          const saved = saveFiles(session, visible);
+          finishMessage(db, answer.id, "done", saved.content || FILES_SAVED_TEXT, { ...details, files: saved.files });
+          setProviderStatus(db, provider.id, "ready");
+          addEvent(db, session.id, "chat.answered", { provider: provider.id, ms: result.ms, usage: reply.usage, files: saved.files.length });
+          return;
+        }
+
         log(kind === "cancelled" ? "info" : "error", "provider.failed", {
           provider: provider.id, model, kind, exitCode: result.exitCode, ms: result.ms,
           spawnError: result.spawnError, error: reply.errorMessage, denied: reply.deniedActions,
           stderr: result.stderr.slice(-4000), stdoutTail: result.stdout.slice(-2000),
         });
+
+        if (kind === "quota") {
+          // Only a quota error marks an AI as used up (PROMPT.md 4.2). A chat answer has no side
+          // effects until it succeeds (files are written only then), so the next AI can safely take
+          // the same question; the event summary tells it what earlier answers already saved.
+          const resetsAt = await resetTime(provider.id, `${reply.errorMessage ?? ""}\n${result.stderr}\n${result.stdout.slice(-2000)}`);
+          setProviderStatus(db, provider.id, "quota_exhausted", resetsAt, reply.errorMessage ?? result.stderr.slice(-500));
+          const next = controller.signal.aborted ? undefined : candidates[index + 1];
+          updateMessage(db, answer.id, {
+            role: "notice", status: "done", error_kind: "quota",
+            content: quotaNotice(provider.label, resetsAt, next ? labelOf(next.provider) : null, now()),
+          });
+          addEvent(db, session.id, "provider.switched", { from: provider.id, to: next?.provider ?? null, resetsAt });
+          if (next) {
+            switched = true;
+            continue;
+          }
+          if (!controller.signal.aborted) queue(session, getProviderStatuses(db));
+          return;
+        }
+
+        // Login, network, rate limit, timeout...: the AI is not used up; say so plainly and stop.
+        if (kind === "login_required") setProviderStatus(db, provider.id, "login_required", null, reply.errorMessage ?? null);
+        finishMessage(db, answer.id, kind === "cancelled" ? "cancelled" : "failed",
+          errorText(kind, provider.label), { ...details, errorKind: kind });
+        addEvent(db, session.id, `chat.${kind === "cancelled" ? "cancelled" : "failed"}`, { provider: provider.id, kind });
+        return;
       }
     } finally {
       running = null;
     }
+  }
+
+  /** Every AI is used up: the question is kept as a waiting request (PROMPT.md 4.2). */
+  function queue(session: Session, statuses: ReturnType<typeof getProviderStatuses>): void {
+    const reset = earliestReset(statuses.filter((s) => isExhausted(s, now(), config.switching.unknownResetRetryMinutes)));
+    addMessage(deps.db, session.id, { role: "assistant", content: allExhaustedText(reset ? readableTime(reset, now()) : null), status: "queued" });
+    addEvent(deps.db, session.id, "chat.queued", { resetsAt: reset });
+    log("warn", "chat.queued", { session: session.id, resetsAt: reset });
   }
 
   function writableChat(sessionId?: number): Session {
@@ -289,12 +458,15 @@ export function createChatService(deps: ChatDeps) {
     return state(session.id);
   }
 
-  /** Asks the last question again, with the model now selected. The earlier answer stays. */
+  /** Asks the last question again. The earlier answer stays; a waiting request becomes a plain note. */
   async function retry(sessionId?: number): Promise<ChatState> {
     const session = writableChat(sessionId);
     const messages = sessionMessages(deps.db, session.id);
     const lastUser = messages.findLastIndex((m) => m.role === "user");
     if (lastUser < 0) throw new UserError(NOTHING_TO_RETRY_TEXT);
+    for (const m of messages.slice(lastUser + 1).filter((m) => m.status === "queued")) {
+      updateMessage(deps.db, m.id, { role: "notice", status: "done" });
+    }
     const ids = (JSON.parse(messages[lastUser].attachments_json ?? "[]") as { id: string }[]).map((a) => a.id);
     const attachments = ids.flatMap((id) => findUpload(session.id, id) ?? []);
     await ask(session, messages[lastUser].content, messages.slice(0, lastUser), attachments, false);
@@ -324,11 +496,11 @@ export function getChat(): ChatService {
     holder.emlakChat = createChatService({
       db,
       role: loadRole(),
-      history: config.history,
+      config,
       providerFor: (id) => providerFor(config, id),
-      defaultSelection: defaultSelection(config),
       loadCatalog: () => catalog(config),
       office: loadOffice(),
+      quotaResetAt: (id) => (id === "agy" ? agyResetTime() : Promise.resolve(null)),
     });
   }
   return holder.emlakChat;

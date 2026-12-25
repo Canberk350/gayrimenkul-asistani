@@ -4,7 +4,7 @@ import path from "node:path";
 import type { AppConfig } from "./config";
 import { log } from "./log";
 import { findCommand, runProcess } from "./providers/process";
-import type { Choice } from "./providers/types";
+import type { Selection } from "./routing";
 
 // The model menu: every model and effort level the installed CLIs offer, read from the CLIs
 // themselves (agy models, codex and grok model caches) so the list follows their updates.
@@ -23,10 +23,6 @@ export interface ProviderCatalog {
   cli: string;
   installed: boolean;
   models: ModelOption[];
-}
-
-export interface Selection extends Choice {
-  provider: string;
 }
 
 export const EFFORT_ORDER = ["minimal", "low", "medium", "high", "xhigh", "max"];
@@ -128,9 +124,14 @@ export function catalog(config: AppConfig, fresh = false): Promise<ProviderCatal
           log("warn", "models.read_failed", { id, error: String(error) });
         }
       }
-      // If the CLI's list cannot be read, the configured default still works.
+      // If the CLI's list cannot be read, the configured light/strong models still work.
       if (models.length === 0) {
-        models = [{ id: provider.defaultModel, label: provider.defaultModel, efforts: [provider.defaultEffort], defaultEffort: provider.defaultEffort }];
+        const byModel = new Map<string, string[]>();
+        for (const t of Object.values(provider.tiers)) byModel.set(t.model, [...(byModel.get(t.model) ?? []), t.effort]);
+        models = [...byModel].map(([model, efforts]) => {
+          const sorted = sortEfforts(efforts);
+          return { id: model, label: model, efforts: sorted, defaultEffort: sorted[0] };
+        });
       }
       return { id, label: provider.label, cli, installed: command !== null, models };
     }),
@@ -139,14 +140,10 @@ export function catalog(config: AppConfig, fresh = false): Promise<ProviderCatal
   return value;
 }
 
-export function defaultSelection(config: AppConfig): Selection {
-  const id = config.order[0];
-  const p = config.providers[id];
-  return { provider: id, model: p.defaultModel, effort: p.defaultEffort };
-}
-
-/** A selection is used only if the catalog offers exactly that provider, model and effort. */
-export function validSelection(list: ProviderCatalog[], s: Partial<Selection> | undefined): s is Selection {
+/** A manual pick is used only if the catalog offers exactly that provider, model and effort. */
+export function validManual(
+  list: ProviderCatalog[], s: { provider?: unknown; model?: unknown; effort?: unknown } | undefined,
+): s is Extract<Selection, { mode: "manual" }> {
   if (!s || typeof s.provider !== "string" || typeof s.model !== "string" || typeof s.effort !== "string") return false;
   const model = list.find((p) => p.id === s.provider && p.installed)?.models.find((m) => m.id === s.model);
   return Boolean(model?.efforts.includes(s.effort));

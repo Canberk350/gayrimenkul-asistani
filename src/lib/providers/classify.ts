@@ -1,10 +1,11 @@
 import type { ErrorKind, ProcessResult, ProviderReply } from "./types";
 
 // Shared rules. The exit code alone cannot tell kinds apart (docs/research.md part 3), so the
-// message text decides. Real quota texts have not been seen yet; Phase 2 refines these with samples.
+// message text decides. Real quota texts have not been seen yet (we do not use the allowances up
+// on purpose); these cover the usual wordings. 429 alone stays a temporary rate limit.
 const PATTERNS: [ErrorKind, RegExp][] = [
   ["login_required", /not (signed|logged) in|sign in|log ?in (is )?required|unauthenticated|401\b/i],
-  ["quota", /quota|usage limit|weekly limit|limit reached|resource.?exhausted|hit your .*limit/i],
+  ["quota", /quota|usage limit|(daily|weekly|monthly) limit|limit reached|resource.?exhausted|hit your .*limit|out of credits|credits? (exhausted|remaining: 0)|exceeded your (current )?(plan|usage|limit)/i],
   ["rate_limit", /\b429\b|rate.?limit|too many requests|overloaded|try again (later|shortly)/i],
   ["network", /enotfound|econnreset|econnrefused|etimedout|eai_again|getaddrinfo|no such host|dial tcp|network|offline|unable to connect|connection (refused|reset)/i],
 ];

@@ -4,7 +4,9 @@ import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { UserError, buildPrompt, createChatService } from "../src/lib/chat";
 import { openDb, type Db } from "../src/lib/db";
-import { createChat, currentChat, failStaleRunning, localDay, type Message } from "../src/lib/db/queries";
+import {
+  createChat, currentChat, failStaleRunning, getProviderStatuses, getSessionState, localDay, type Message,
+} from "../src/lib/db/queries";
 import type { ProviderCatalog } from "../src/lib/models";
 import { classifyCommon } from "../src/lib/providers/classify";
 import type { Choice, ProcessResult, Provider } from "../src/lib/providers/types";
@@ -14,12 +16,12 @@ const process_ = (over: Partial<ProcessResult> = {}): ProcessResult => ({
 });
 
 /** A provider whose next result the test decides. The answer is carried in stdout. */
-function fakeProvider(next: (prompt: string, signal: AbortSignal) => Promise<ProcessResult>) {
+function fakeProvider(next: (prompt: string, signal: AbortSignal) => Promise<ProcessResult>, id = "fake", label = "Gemini") {
   const prompts: string[] = [];
   const choices: Choice[] = [];
   const provider: Provider = {
-    id: "fake",
-    label: "Gemini",
+    id,
+    label,
     readsFiles: true,
     isAvailable: () => true,
     modelId: (c) => `${c.model}-${c.effort}`,
@@ -41,19 +43,37 @@ const fakeCatalog: ProviderCatalog[] = [
   ] },
 ];
 
-/** The service as the app builds it, with the fake provider in every slot. */
-function service(provider: Provider, isOnline: () => Promise<boolean> = async () => true) {
+const history = { maxMessages: 12, maxChars: 12000, eventSummaryMax: 15, stateMaxChars: 3000 };
+const routing = { strongMinChars: 400, strongWithAttachments: true, strongWithCustomer: false, strongKeywords: ["ilan", "rapor"] };
+
+/** The config the app reads, with the given providers in this order. */
+function testConfig(providers: Provider[]) {
+  return {
+    order: providers.map((p) => p.id), routing, history, switching: { unknownResetRetryMinutes: 180 },
+    providers: Object.fromEntries(providers.map((p) => [p.id, {
+      label: p.label, command: p.id, timeoutMs: 1000, args: [], readsFiles: true,
+      tiers: { light: { model: "test-model", effort: "medium" }, strong: { model: "big-model", effort: "high" } },
+    }])),
+  };
+}
+
+/** The service as the app builds it, with these providers in config order. */
+function serviceWith(providers: Provider[], extra: Partial<Parameters<typeof createChatService>[0]> = {}) {
   return createChatService({
-    db, role: "ROL", history, isOnline,
-    providerFor: () => provider,
-    defaultSelection: { provider: "fake", model: "test-model", effort: "medium" },
+    db, role: "ROL", isOnline: async () => true,
+    config: testConfig(providers),
+    providerFor: (id) => providers.find((p) => p.id === id)!,
     loadCatalog: async () => fakeCatalog,
+    ...extra,
   });
+}
+
+function service(provider: Provider, isOnline: () => Promise<boolean> = async () => true) {
+  return serviceWith([provider], { isOnline });
 }
 
 let dir: string;
 let db: Db;
-const history = { maxMessages: 12, maxChars: 12000 };
 
 beforeEach(() => {
   dir = mkdtempSync(path.join(tmpdir(), "emlak db "));
@@ -205,10 +225,13 @@ describe("chat service", () => {
     const chat = service(provider);
     await chat.setSelection({ provider: "fake", model: "big-model", effort: "high" });
     const answer = (await chat.send("Selam")).messages.at(-1)!;
-    expect(choices[0]).toEqual({ provider: "fake", model: "big-model", effort: "high" });
+    expect(choices[0]).toEqual({ model: "big-model", effort: "high" });
     expect(answer.model).toBe("big-model-high");
     await expect(chat.setSelection({ provider: "fake", model: "big-model", effort: "low" })).rejects.toBeInstanceOf(UserError);
-    expect(service(provider).selection().model).toBe("big-model");
+    expect(service(provider).selection()).toEqual({ mode: "manual", provider: "fake", model: "big-model", effort: "high" });
+    expect(await chat.setSelection({ mode: "auto" })).toEqual({ mode: "auto" });
+    await chat.send("Selam");
+    expect(choices[1]).toEqual({ model: "test-model", effort: "medium" });
   });
 
   it("retry asks the last question again and keeps the earlier answer", async () => {
@@ -252,5 +275,148 @@ describe("buildPrompt", () => {
     expect(prompt).toContain("Danışman: yeni");
     expect(prompt).not.toContain("eski");
     expect(prompt).not.toContain("hata");
+  });
+});
+
+// Phase 2: moving to the next AI when one runs out (PROMPT.md 4.2-4.4).
+describe("switching between AIs", () => {
+  const NOW = new Date("2026-12-26T09:00:00Z");
+  const QUOTA = process_({ exitCode: 1, stderr: "Error: You have reached your weekly limit. Resets at 2027-01-01T10:00:00Z" });
+  const STATE = '```durum\n{"konu": "Bornova 3+1 satılık daire", "ilan": {"konum": "İzmir Bornova", "oda": "3+1", "fiyat": "5.000.000 TL"}, "yarim_is": null}\n```';
+  const answer = (text: string) => process_({ stdout: text });
+
+  it("moves to the next AI on a quota error, says so plainly, and the new AI knows the house", async () => {
+    let geminiCalls = 0;
+    const gemini = fakeProvider(async () => (++geminiCalls === 1 ? answer(`Not aldım, Bornova'daki daire.\n\n${STATE}`) : QUOTA), "agy", "Gemini");
+    const chatgpt = fakeProvider(async () => answer("Bornova'daki 3+1 için Instagram metni: ..."), "codex", "ChatGPT");
+    const chat = serviceWith([gemini.provider, chatgpt.provider], { now: () => NOW });
+
+    await chat.send("Bornova'da 3+1 satılık daire, fiyatı 5 milyon.");
+    const state = await chat.send("Şimdi Instagram için kısa bir metin yaz.");
+
+    expect(state.messages.map((m) => [m.role, m.status, m.provider])).toEqual([
+      ["user", "done", null],
+      ["assistant", "done", "agy"],
+      ["user", "done", null],
+      ["notice", "done", "agy"],
+      ["assistant", "done", "codex"],
+    ]);
+    expect(state.messages[3].content).toBe("Gemini'nin hakkı 1 Ocak'a kadar doldu, ChatGPT ile devam ediyoruz.");
+    // The hidden state never reaches the screen, and it is what the new AI is told.
+    expect(state.messages[1].content).toBe("Not aldım, Bornova'daki daire.");
+    expect(JSON.stringify(state)).not.toContain("```durum");
+    const handed = chatgpt.prompts[0];
+    expect(handed).toContain('"konum": "İzmir Bornova"');
+    expect(handed).toContain("Danışman: Bornova'da 3+1 satılık daire, fiyatı 5 milyon.");
+    expect(handed).toContain("Asistan: Not aldım, Bornova'daki daire.");
+    expect(handed).toContain("sen devralıyorsun");
+    expect(handed).toMatch(/Danışmanın yeni mesajı:\nŞimdi Instagram için kısa bir metin yaz\.$/);
+
+    const [status] = getProviderStatuses(db);
+    expect(status).toMatchObject({ provider: "agy", status: "quota_exhausted", resets_at: "2027-01-01T10:00:00.000Z" });
+    expect(state.providers.find((p) => p.id === "agy")).toMatchObject({ exhausted: true });
+
+    // Until the reset, Gemini is not even tried; the switch shows in the event summary.
+    await chat.send("Teşekkürler.");
+    expect(geminiCalls).toBe(2);
+    expect(chatgpt.prompts[1]).toContain("Gemini'nin kullanım hakkı doldu, ChatGPT devraldı");
+  });
+
+  it("goes back to the first AI after its reset time", async () => {
+    let now = NOW;
+    let geminiCalls = 0;
+    const gemini = fakeProvider(async () => (++geminiCalls === 1 ? QUOTA : answer("Gemini geri döndü.")), "agy", "Gemini");
+    const chatgpt = fakeProvider(async () => answer("ChatGPT cevabı."), "codex", "ChatGPT");
+    const chat = serviceWith([gemini.provider, chatgpt.provider], { now: () => now });
+    await chat.send("bir");
+    now = new Date("2027-01-01T10:01:00Z");
+    const last = (await chat.send("iki")).messages.at(-1)!;
+    expect(last.provider).toBe("agy");
+    expect(getProviderStatuses(db)[0].status).toBe("ready");
+  });
+
+  it("a network error does not mark the AI as used up and does not switch", async () => {
+    const gemini = fakeProvider(async () => process_({ exitCode: 1, stderr: "getaddrinfo ENOTFOUND api.example" }), "agy", "Gemini");
+    const chatgpt = fakeProvider(async () => answer("x"), "codex", "ChatGPT");
+    const chat = serviceWith([gemini.provider, chatgpt.provider], { now: () => NOW });
+    const state = await chat.send("Selam");
+    expect(state.messages.at(-1)).toMatchObject({ role: "assistant", status: "failed", error_kind: "network" });
+    expect(chatgpt.prompts).toHaveLength(0);
+    expect(getProviderStatuses(db)).toEqual([]);
+    await chat.send("Tekrar selam");
+    expect(gemini.prompts).toHaveLength(2);
+  });
+
+  it("rate limits and sign-in problems do not switch either", async () => {
+    let call = 0;
+    const gemini = fakeProvider(async () =>
+      ++call === 1 ? process_({ exitCode: 1, stderr: "429 Too Many Requests" }) : process_({ exitCode: 1, stderr: "Error: not signed in" }), "agy", "Gemini");
+    const chatgpt = fakeProvider(async () => answer("x"), "codex", "ChatGPT");
+    const chat = serviceWith([gemini.provider, chatgpt.provider], { now: () => NOW });
+    expect((await chat.send("bir")).messages.at(-1)!.error_kind).toBe("rate_limit");
+    expect((await chat.send("iki")).messages.at(-1)!.error_kind).toBe("login_required");
+    expect(chatgpt.prompts).toHaveLength(0);
+    expect((await chat.send("üç")).providers.every((p) => !p.exhausted)).toBe(true);
+  });
+
+  it("keeps the request when every AI is used up, then sends it again with Tekrar dene", async () => {
+    let now = NOW;
+    let geminiCalls = 0;
+    const gemini = fakeProvider(async () => (++geminiCalls === 1 ? QUOTA : answer("Sonunda cevap.")), "agy", "Gemini");
+    const chatgpt = fakeProvider(async () => process_({ exitCode: 1, stderr: "You exceeded your current usage limit, try again in 2 hours" }), "codex", "ChatGPT");
+    const chat = serviceWith([gemini.provider, chatgpt.provider], { now: () => now });
+
+    const state = await chat.send("İlan metni yaz.");
+    expect(state.messages.map((m) => [m.role, m.status])).toEqual([
+      ["user", "done"], ["notice", "done"], ["notice", "done"], ["assistant", "queued"],
+    ]);
+    expect(state.messages[2].content).toBe("ChatGPT'nin bugünlük hakkı doldu.");
+    expect(state.messages[3].content).toMatch(/^Bütün yapay zekaların kullanım hakkı şimdilik doldu\. İsteğiniz kaydedildi\. İlk hak bugün 14:00 yenileniyor/);
+    expect(getProviderStatuses(db).find((s) => s.provider === "codex")!.resets_at).toBe("2026-12-26T11:00:00.000Z");
+
+    // While all are used up nothing is run; the new request is kept too.
+    const waiting = await chat.send("Bir de rapor.");
+    expect(waiting.messages.at(-1)!.status).toBe("queued");
+    expect(geminiCalls).toBe(1);
+
+    now = new Date("2027-01-02T00:00:00Z");
+    const after = await chat.retry();
+    expect(after.messages.at(-1)).toMatchObject({ role: "assistant", status: "done", content: "Sonunda cevap." });
+    expect(after.messages.filter((m) => m.status === "queued")).toHaveLength(1); // the earlier one stays as it was
+    expect(after.messages.at(-2)).toMatchObject({ role: "notice", status: "done" });
+  });
+
+  it("asks the CLI for the reset time when the error does not say", async () => {
+    const gemini = fakeProvider(async () => process_({ exitCode: 1, stderr: "RESOURCE_EXHAUSTED" }), "agy", "Gemini");
+    const chatgpt = fakeProvider(async () => answer("x"), "codex", "ChatGPT");
+    const asked: string[] = [];
+    const chat = serviceWith([gemini.provider, chatgpt.provider], {
+      now: () => NOW, quotaResetAt: async (id) => { asked.push(id); return "2026-12-30T08:00:00.000Z"; },
+    });
+    const state = await chat.send("Selam");
+    expect(asked).toEqual(["agy"]);
+    expect(state.messages[1].content).toBe("Gemini'nin hakkı 30 Aralık'a kadar doldu, ChatGPT ile devam ediyoruz.");
+  });
+
+  it("keeps the last valid state when an answer's state is broken, and never shows it", async () => {
+    let call = 0;
+    const gemini = fakeProvider(async () =>
+      ++call === 1 ? answer(`Tamam.\n\n${STATE}`) : answer('İkinci cevap.\n\n```durum\n{"konu": "eksik"\n```'), "agy", "Gemini");
+    const chat = serviceWith([gemini.provider], { now: () => NOW });
+    await chat.send("bir");
+    const state = await chat.send("iki");
+    expect(state.messages.at(-1)!.content).toBe("İkinci cevap.");
+    expect(getSessionState<{ konu: string }>(db, state.sessionId)?.konu).toBe("Bornova 3+1 satılık daire");
+    const invalid = db.prepare("SELECT COUNT(*) AS n FROM events WHERE type = 'state.invalid'").get() as { n: number };
+    expect(invalid.n).toBe(1);
+  });
+
+  it("uses the light model for short messages and the strong one for long work or files", async () => {
+    const gemini = fakeProvider(async () => answer("x"), "agy", "Gemini");
+    const chat = serviceWith([gemini.provider], { now: () => NOW });
+    await chat.send("Merhaba");
+    await chat.send("Bu daire için bir ilan metni hazırla");
+    await chat.send("a".repeat(450));
+    expect(gemini.choices.map((c) => c.model)).toEqual(["test-model", "big-model", "big-model"]);
   });
 });

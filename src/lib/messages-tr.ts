@@ -35,3 +35,9 @@ export const UNKNOWN_UPLOAD_TEXT = "Eklediğiniz dosyalardan biri bulunamadı. D
 export const FILES_SAVED_TEXT = "Dosyalar hazırlandı ve kaydedildi.";
 export const FILE_SAVE_FAILED_TEXT = "(Dosya klasöre kaydedilemedi. Metni Kopyala ile alabilirsiniz; sorun sürerse Canberk'e haber verin.)";
 export const UPLOAD_TOO_BIG_TEXT = "Dosya çok büyük. En fazla 500 MB'lık dosyalar eklenebilir.";
+
+/** All AIs are used up: the request is kept and can be sent again later (PROMPT.md 4.2). */
+export function allExhaustedText(when: string | null): string {
+  const next = when ? `İlk hak ${when} yenileniyor; o zaman` : "Biraz sonra";
+  return `Bütün yapay zekaların kullanım hakkı şimdilik doldu. İsteğiniz kaydedildi. ${next} "Tekrar dene"ye basabilirsiniz.`;
+}

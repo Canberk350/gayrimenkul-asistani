@@ -3,14 +3,14 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { longDay } from "./components/format";
 import { AttachmentChips, SavedFiles } from "./components/attachments";
-import { IconCopy, IconFile, IconMenu, IconPlus, IconSend, IconStop, IconUser } from "./components/icons";
+import { IconCopy, IconFile, IconMenu, IconPlus, IconRefresh, IconSend, IconStop, IconUser } from "./components/icons";
 import { Markdown } from "./components/markdown";
 import { MessageDetails, labelFor } from "./components/message-details";
 import { ModelPicker } from "./components/model-picker";
 import { Sidebar } from "./components/sidebar";
 import { Toasts, useToasts } from "./components/toasts";
 import {
-  PROVIDER_LABEL, markFor, parseList, type AttachmentInfo, type ChatState, type Message, type OfficeInfo,
+  PROVIDER_LABEL, activeProvider, markFor, parseList, type AttachmentInfo, type ChatState, type Message, type OfficeInfo,
   type ProviderCatalog, type Selection, type WrittenFile,
 } from "./components/types";
 
@@ -49,7 +49,8 @@ export default function ChatPage() {
 
   const busy = sending || state?.busy === true;
   const busyHere = sending || (state !== null && state.busy && state.runningSessionId === state.sessionId);
-  const label = state ? PROVIDER_LABEL[state.selection.provider] ?? state.selection.provider : "Yapay zeka";
+  const active = activeProvider(state);
+  const label = active ? state?.providers.find((p) => p.id === active)?.label ?? PROVIDER_LABEL[active] ?? active : "Yapay zeka";
 
   const show = useCallback((next: ChatState) => {
     setState(next);
@@ -173,6 +174,9 @@ export default function ChatPage() {
         await load(sessionId);
         return;
       }
+      // A plain note when the AI ran out and another one took over (PROMPT.md part 9).
+      const before = Math.max(0, ...(state.messages.map((m) => m.id)));
+      for (const m of (answer.messages as Message[]).filter((m) => m.id > before && m.role === "notice")) notify(m.content);
       show(answer);
       const last: Message | undefined = answer.messages.at(-1);
       if (last?.status === "cancelled") notify("Durduruldu.");
@@ -281,7 +285,7 @@ export default function ChatPage() {
         notify(body.error ?? "Model değiştirilemedi.");
         return;
       }
-      setState((s) => s && { ...s, selection: body.selection });
+      await load(state?.sessionId);
     } catch {
       notify("Uygulamaya ulaşılamadı.", "action");
     }
@@ -342,6 +346,8 @@ export default function ChatPage() {
           </button>
           <ModelPicker
             selection={state?.selection ?? null}
+            active={active}
+            providers={state?.providers ?? []}
             catalog={catalog}
             busy={busy}
             elapsed={elapsed}
@@ -373,8 +379,12 @@ export default function ChatPage() {
               </div>
             )}
 
-            {messages.map((m) =>
-              m.role === "user" ? (
+            {messages.map((m, i) =>
+              m.role === "notice" ? (
+                <div key={m.id} className="row notice" role="status">
+                  <span className="notice-pill">{m.content}</span>
+                </div>
+              ) : m.role === "user" ? (
                 <div key={m.id} className="row user">
                   <div className="user-col">
                     <AttachmentChips files={parseList<AttachmentInfo>(m.attachments_json)} />
@@ -393,6 +403,11 @@ export default function ChatPage() {
                       {m.status === "done" && (
                         <button className="chip" onClick={() => copy(m.content)}><IconCopy /> Kopyala</button>
                       )}
+                      {m.status === "queued" && i === messages.length - 1 && !readOnly && (
+                        <button className="chip" disabled={busy} onClick={() => run("/api/chat/retry", {})}>
+                          <IconRefresh /> Tekrar dene
+                        </button>
+                      )}
                       <MessageDetails message={m} label={labelFor(m, label)} />
                     </div>
                   </div>
@@ -402,7 +417,7 @@ export default function ChatPage() {
 
             {busyHere && !readOnly && (
               <div className="row assistant">
-                <span className={`avatar ai-${state?.selection.provider}`} aria-hidden>{markFor(state?.selection.provider, label)}</span>
+                <span className={`avatar ai-${active ?? "none"}`} aria-hidden>{markFor(active, label)}</span>
                 <div className="answer typing" aria-label="Cevap hazırlanıyor">
                   <span /><span /><span />
                 </div>

@@ -20,8 +20,10 @@ export async function POST(request: Request) {
   if (!isLocalRequest("POST", request.headers)) return forbidden();
   const body = await readBody(request);
   return respond("api.models.select_failed", async () => ({
-    selection: await getChat().setSelection({
-      provider: body.provider as string, model: body.model as string, effort: body.effort as string,
-    }),
+    selection: await getChat().setSelection(
+      body.mode === "auto"
+        ? { mode: "auto" }
+        : { provider: body.provider, model: body.model, effort: body.effort },
+    ),
   }));
 }

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { AppConfig } from "../src/lib/config";
-import { parseAgyModels, parseCodexModels, parseGrokModels, validSelection, type ProviderCatalog } from "../src/lib/models";
+import { parseAgyModels, parseCodexModels, parseGrokModels, validManual, type ProviderCatalog } from "../src/lib/models";
 import { createAgy } from "../src/lib/providers/agy";
 import { createCliProvider } from "../src/lib/providers/cli-provider";
 import { classifyCommon } from "../src/lib/providers/classify";
@@ -81,16 +81,16 @@ describe("model catalog", () => {
       { id: "grok", label: "Grok", cli: "grok", installed: false,
         models: [{ id: "grok-4.7", label: "G", efforts: ["high"], defaultEffort: "high" }] },
     ];
-    expect(validSelection(list, { provider: "agy", model: "gemini-helium", effort: "high" })).toBe(true);
-    expect(validSelection(list, { provider: "agy", model: "gemini-helium", effort: "max" })).toBe(false);
-    expect(validSelection(list, { provider: "agy", model: "x & del", effort: "low" })).toBe(false);
-    expect(validSelection(list, { provider: "grok", model: "grok-4.7", effort: "high" })).toBe(false);
-    expect(validSelection(list, undefined)).toBe(false);
+    expect(validManual(list, { provider: "agy", model: "gemini-helium", effort: "high" })).toBe(true);
+    expect(validManual(list, { provider: "agy", model: "gemini-helium", effort: "max" })).toBe(false);
+    expect(validManual(list, { provider: "agy", model: "x & del", effort: "low" })).toBe(false);
+    expect(validManual(list, { provider: "grok", model: "grok-4.7", effort: "high" })).toBe(false);
+    expect(validManual(list, undefined)).toBe(false);
   });
 });
 
 describe("cli provider", () => {
-  const base = { label: "X", command: "definitely-not-installed-cli", defaultModel: "m", defaultEffort: "low", timeoutMs: 1000, args: [], readsFiles: true };
+  const base = { label: "X", command: "definitely-not-installed-cli", tiers: { light: { model: "m", effort: "low" }, strong: { model: "m", effort: "high" } }, timeoutMs: 1000, args: [], readsFiles: true };
 
   it("agy folds the effort into the model id", () => {
     expect(createAgy(base).modelId({ model: "gemini-helium", effort: "high" })).toBe("gemini-helium-high");

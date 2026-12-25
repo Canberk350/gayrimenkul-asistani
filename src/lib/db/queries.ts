@@ -161,3 +161,72 @@ export function setSetting(db: Db, key: string, value: unknown): void {
      ON CONFLICT(key) DO UPDATE SET value_json = excluded.value_json, updated_at = excluded.updated_at`,
   ).run(key, JSON.stringify(value), new Date().toISOString());
 }
+
+/** Turns a message into another kind, e.g. a running answer into a "switched to X" notice. */
+export function updateMessage(
+  db: Db, id: number, change: Partial<Pick<Message, "role" | "content" | "status" | "error_kind">>,
+): void {
+  const row = db.prepare("SELECT * FROM messages WHERE id = ?").get(id) as Message | undefined;
+  if (!row) return;
+  const next = { ...row, ...change };
+  db.prepare("UPDATE messages SET role = ?, content = ?, status = ?, error_kind = ?, finished_at = ? WHERE id = ?")
+    .run(next.role, next.content, next.status, next.error_kind, new Date().toISOString(), id);
+}
+
+/** The last valid hidden state of a chat (PROMPT.md 4.3). */
+export function getSessionState<T>(db: Db, sessionId: number): T | null {
+  const row = db.prepare("SELECT state_json FROM sessions WHERE id = ?").get(sessionId) as { state_json: string } | undefined;
+  if (!row) return null;
+  try {
+    const value = JSON.parse(row.state_json) as T;
+    return value && typeof value === "object" && Object.keys(value).length > 0 ? value : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Saves only a state that was already validated; the column also rejects invalid JSON. */
+export function setSessionState(db: Db, sessionId: number, state: object): void {
+  db.prepare("UPDATE sessions SET state_json = ? WHERE id = ?").run(JSON.stringify(state), sessionId);
+}
+
+export interface EventRow {
+  id: number;
+  type: string;
+  detail_json: string;
+  created_at: string;
+}
+
+/** The latest events of a chat of the given types, oldest first. */
+export function sessionEvents(db: Db, sessionId: number, types: string[], limit: number): EventRow[] {
+  if (types.length === 0 || limit <= 0) return [];
+  const rows = db.prepare(
+    `SELECT id, type, detail_json, created_at FROM events
+     WHERE session_id = ? AND type IN (${types.map(() => "?").join(",")})
+     ORDER BY id DESC LIMIT ?`,
+  ).all(sessionId, ...types, limit) as EventRow[];
+  return rows.reverse();
+}
+
+export interface ProviderStatus {
+  provider: string;
+  status: "ready" | "quota_exhausted" | "login_required" | "unavailable";
+  resets_at: string | null;
+  last_error: string | null;
+  updated_at: string;
+}
+
+export function getProviderStatuses(db: Db): ProviderStatus[] {
+  return db.prepare("SELECT * FROM provider_status ORDER BY provider").all() as ProviderStatus[];
+}
+
+export function setProviderStatus(
+  db: Db, provider: string, status: ProviderStatus["status"], resetsAt: string | null = null, lastError: string | null = null,
+  now: Date = new Date(),
+): void {
+  db.prepare(
+    `INSERT INTO provider_status (provider, status, resets_at, last_error, updated_at) VALUES (?, ?, ?, ?, ?)
+     ON CONFLICT(provider) DO UPDATE SET status = excluded.status, resets_at = excluded.resets_at,
+       last_error = excluded.last_error, updated_at = excluded.updated_at`,
+  ).run(provider, status, resetsAt, lastError ? lastError.slice(0, 500) : null, now.toISOString());
+}
