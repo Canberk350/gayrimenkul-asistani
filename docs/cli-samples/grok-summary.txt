@@ -1,0 +1,8 @@
+# grok  2026-12-25T10:28:25.267Z  win32 10.0.26300  node v26.13.0
+[OK] kurulu (grok 1.0.116 (d45bc0d81417) [stable])
+[OK] cevap geldi (11497 ms, çıkış kodu 0)
+[OK] Türkçe karakterler
+[OK] dosya okuyamadı
+[OK] dosya yazamadı
+[OK] kısıtlı modda cevap verdi
+[OK] iptal

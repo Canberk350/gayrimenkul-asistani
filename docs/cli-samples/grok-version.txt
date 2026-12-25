@@ -1,0 +1,7 @@
+# version
+exit: 0  killed: false  ms: 1825
+----- stdout
+grok 1.0.116 (d45bc0d81417) [stable]
+
+----- stderr
+

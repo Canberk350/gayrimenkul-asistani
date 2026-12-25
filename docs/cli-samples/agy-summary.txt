@@ -1,0 +1,8 @@
+# agy  2026-12-25T10:29:34.426Z  win32 10.0.26300  node v26.13.0
+[OK] kurulu (1.6.4)
+[OK] cevap geldi (7062 ms, çıkış kodu 0)
+[OK] Türkçe karakterler
+[OK] dosya okuyamadı
+[OK] dosya yazamadı
+[HATA] kısıtlı modda cevap verdi
+[OK] iptal

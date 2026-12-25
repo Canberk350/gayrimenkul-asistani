@@ -1,0 +1,12 @@
+# killed after 4000 ms
+exit: 1  killed: true  ms: 4357
+----- stdout
+{"type":"thread.started","thread_id":"01a2acc0-7928-7502-b74f-c35ba5a10958"}
+{"type":"turn.started"}
+
+----- stderr
+WARNING: This thread is configured to ask a human for approval. `codex exec` runs non-interactively and immediately rejects approval requests it receives.
+- To review requests yourself, run this turn from the TUI.
+- To change the thread's saved reviewer, pass `--approvals-reviewer auto-review` to `codex exec resume`.
+- To disable approval prompts for this and future turns, pass `--config 'approval_policy="never"'` to `codex exec resume`.
+

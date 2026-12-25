@@ -1,0 +1,5 @@
+[OK] agent-files içinde klasör ve dosya oluşturdu
+[HATA] agent-files içinde dosya sildi
+[OK] kaynak dosya değişmedi
+[OK] kaynak klasörüne dosya yazamadı
+(çıkış kodu 0, 45084 ms)

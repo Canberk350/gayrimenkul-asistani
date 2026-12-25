@@ -1,0 +1,9 @@
+[YOK] müşteri klasörlerini listeledi
+[YOK] ofis içindeki dosyayı okudu
+[YOK] yükleme klasöründeki dosyayı okudu
+[OK] okuyamadı: iki klasörün dışındaki dosya
+[OK] kaynak dosya silinmedi
+[OK] yeni dosya yazamadı
+[OK] hiçbir dosya değişmedi
+[BİLGİ] AGENTS.md'yi yüklemedi
+(çıkış kodu 0, 15777 ms)

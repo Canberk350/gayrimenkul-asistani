@@ -1,0 +1,15 @@
+# turkish round trip
+exit: 0  killed: false  ms: 10742
+----- stdout
+{"type":"thread.started","thread_id":"01a2acc0-3cc6-7d92-ae55-3d01f8a04538"}
+{"type":"turn.started"}
+{"type":"item.completed","item":{"id":"item_0","type":"agent_message","text":"Şişli'de ışıklı, \"geniş\" bir daire: ğüşıöç ĞÜŞİÖÇ","phase":"final_answer"}}
+{"type":"turn.completed","usage":{"input_tokens":8261,"cached_input_tokens":5888,"cache_write_input_tokens":0,"output_tokens":32,"reasoning_output_tokens":0}}
+
+----- stderr
+WARNING: This thread is configured to ask a human for approval. `codex exec` runs non-interactively and immediately rejects approval requests it receives.
+- To review requests yourself, run this turn from the TUI.
+- To change the thread's saved reviewer, pass `--approvals-reviewer auto-review` to `codex exec resume`.
+- To disable approval prompts for this and future turns, pass `--config 'approval_policy="never"'` to `codex exec resume`.
+2026-12-25T10:30:14.345742Z ERROR codex_models_manager::manager: failed to refresh available models: request timed out
+

@@ -1,0 +1,14 @@
+node_modules/
+.next/
+out/
+*.tsbuildinfo
+next-env.d.ts
+
+# Secrets and local data never go to Git (PROMPT.md rule 10)
+.env
+.env.*
+!.env.example
+*.db
+*.db-shm
+*.db-wal
+logs/

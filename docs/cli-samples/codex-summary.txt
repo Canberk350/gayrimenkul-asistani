@@ -1,0 +1,8 @@
+# codex  2026-12-25T10:30:29.001Z  win32 10.0.26300  node v26.13.0
+[OK] kurulu (codex-cli 0.180.0-alpha.5.1)
+[OK] cevap geldi (10742 ms, çıkış kodu 0)
+[OK] Türkçe karakterler
+[OK] dosya okuyamadı
+[OK] dosya yazamadı
+[OK] kısıtlı modda cevap verdi
+[OK] iptal

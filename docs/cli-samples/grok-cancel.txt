@@ -1,0 +1,6 @@
+# killed after 4000 ms
+exit: 1  killed: true  ms: 4525
+----- stdout
+
+----- stderr
+
