@@ -46,7 +46,9 @@ export interface OfficeInfo {
 export interface SessionSummary {
   id: number;
   day: string;
+  /** The topic on the chat's first day, the date it was started after that. */
   title: string | null;
+  topic: string | null;
   customer: string | null;
   updated_at: string;
   message_count: number;
@@ -70,8 +72,8 @@ export interface ChatState {
   day: string;
   today: string;
   title: string | null;
+  topic: string | null;
   customer: string | null;
-  writable: boolean;
   selection: Selection;
   providers: ProviderInfo[];
   busy: boolean;

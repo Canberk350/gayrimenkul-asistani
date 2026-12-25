@@ -1,0 +1,11 @@
+{
+  "port": 3210,
+  "backups": {
+    "keepDaily": 14,
+    "keepUpdate": 5
+  },
+  "support": {
+    "logDays": 7,
+    "maxLogChars": 400000
+  }
+}

@@ -38,6 +38,9 @@ export interface SessionSummary {
   id: number;
   day: string;
   title: string | null;
+  /** The topic from the first question; title becomes the date from the next day on. */
+  topic: string | null;
+  created_at: string;
   customer: string | null;
   updated_at: string;
   message_count: number;
@@ -71,9 +74,20 @@ export function currentChat(db: Db, now: Date = new Date()): Session {
   return latest ?? createChat(db, now);
 }
 
-/** Chats from earlier days are kept for reading; only today's can continue. */
-export function isWritable(session: Session, now: Date = new Date()): boolean {
-  return session.day === localDay(now);
+/**
+ * The title shown for a chat. During its first day: the topic (from the first question). From the
+ * next day on: the date it was started, e.g. "25 Aralık 2026", with the start time when that day
+ * has more than one chat. The stored title is not changed, so search still finds the topic.
+ */
+export function displayTitle(
+  session: Pick<Session, "day" | "title" | "created_at">, today: string, sameDayChats = 1,
+): string | null {
+  if (session.day >= today) return session.title;
+  const [y, m, d] = session.day.split("-").map(Number);
+  const date = new Date(Date.UTC(y, m - 1, d, 12)).toLocaleDateString("tr-TR", { timeZone: "UTC", day: "numeric", month: "long", year: "numeric" });
+  if (sameDayChats <= 1) return date;
+  const time = new Date(session.created_at).toLocaleTimeString("tr-TR", { timeZone: "Europe/Istanbul", hour: "2-digit", minute: "2-digit" });
+  return `${date} · ${time}`;
 }
 
 export function addMessage(
@@ -120,16 +134,19 @@ export function sessionMessages(db: Db, sessionId: number): Message[] {
 }
 
 /** Chats with at least one message, most recently used first, plus the open one. */
-export function listSessions(db: Db, keepId?: number, limit = 300): SessionSummary[] {
-  return db
+export function listSessions(db: Db, keepId?: number, limit = 300, today = localDay()): SessionSummary[] {
+  const rows = db
     .prepare(
-      `SELECT s.id, s.day, s.title, s.customer, s.updated_at,
+      `SELECT s.id, s.day, s.title, s.title AS topic, s.customer, s.created_at, s.updated_at,
               (SELECT COUNT(*) FROM messages m WHERE m.session_id = s.id) AS message_count
        FROM sessions s
        WHERE s.id = ? OR EXISTS (SELECT 1 FROM messages m WHERE m.session_id = s.id)
        ORDER BY s.updated_at DESC, s.id DESC LIMIT ?`,
     )
     .all(keepId ?? -1, limit) as SessionSummary[];
+  const perDay = new Map<string, number>();
+  for (const r of rows) perDay.set(r.day, (perDay.get(r.day) ?? 0) + 1);
+  return rows.map((r) => ({ ...r, title: displayTitle(r, today, perDay.get(r.day)) }));
 }
 
 // After a crash or restart nothing can still be running.

@@ -5,6 +5,7 @@ import { providerFor } from "../../../lib/providers";
 import { loadConfig } from "../../../lib/config";
 import { log } from "../../../lib/log";
 import { dataRoot } from "../../../lib/paths";
+import { appVersion } from "../../../lib/version";
 
 export const dynamic = "force-dynamic";
 
@@ -20,7 +21,7 @@ export async function GET(request: Request) {
     : { provider: firstFree, model: "Otomatik" };
   return Response.json({
     accounts: await accountStatuses(inUse),
-    app: { dataDir: dataRoot(), order: config.order, version: process.env.npm_package_version ?? "" },
+    app: { dataDir: dataRoot(), order: config.order, ...appVersion() },
   });
 }
 

@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useMemo, useState } from "react";
 import { dayLabel } from "./format";
-import { IconLock, IconPlus, IconSearch, IconSettings } from "./icons";
+import { IconHelp, IconPlus, IconSearch, IconSettings } from "./icons";
 import { ThemeSwitch } from "./theme";
 import type { SessionSummary } from "./types";
 
@@ -15,7 +15,7 @@ interface Props {
   currentId: number | null;
   /** Today's date as the server sees it: earlier chats are read-only. */
   today: string | null;
-  page: "chat" | "settings";
+  page: "chat" | "settings" | "guide";
   open: boolean;
   onSelect?: (id: number) => void;
   onNew?: () => void;
@@ -30,7 +30,7 @@ export function Sidebar({ sessions, currentId, today, page, open, onSelect, onNe
   // Grouped by day, newest first, as Claude and ChatGPT do.
   const groups = useMemo(() => {
     const q = fold(query.trim());
-    const hits = q ? sessions.filter((s) => fold(s.title ?? "").includes(q)) : sessions;
+    const hits = q ? sessions.filter((s) => fold(`${s.title ?? ""} ${s.topic ?? ""}`).includes(q)) : sessions;
     const byDay = new Map<string, SessionSummary[]>();
     for (const s of hits) byDay.set(s.day, [...(byDay.get(s.day) ?? []), s]);
     return [...byDay].sort(([a], [b]) => b.localeCompare(a));
@@ -69,18 +69,13 @@ export function Sidebar({ sessions, currentId, today, page, open, onSelect, onNe
             <div key={day} className="h-group">
               <h2 className="side-title">{dayLabel(day)}</h2>
               {list.map((s) => {
-                const locked = today !== null && s.day !== today;
-                const body = (
-                  <>
-                    <span className="h-title">{s.title ?? "Yeni sohbet"}</span>
-                    {locked && <span className="h-lock" title="Yalnızca okunur"><IconLock /></span>}
-                  </>
-                );
+                const body = <span className="h-title">{s.title ?? "Yeni sohbet"}</span>;
+                const hint = s.topic && s.topic !== s.title ? `${s.title} · ${s.topic}` : s.title ?? "";
                 const cls = `h-item${s.id === currentId ? " active" : ""}`;
                 return page === "chat" && onSelect ? (
-                  <button key={s.id} className={cls} onClick={() => onSelect(s.id)} title={s.title ?? ""}>{body}</button>
+                  <button key={s.id} className={cls} onClick={() => onSelect(s.id)} title={hint}>{body}</button>
                 ) : (
-                  <Link key={s.id} className={cls} href={`/?session=${s.id}`} title={s.title ?? ""}>{body}</Link>
+                  <Link key={s.id} className={cls} href={`/?session=${s.id}`} title={hint}>{body}</Link>
                 );
               })}
             </div>
@@ -88,10 +83,15 @@ export function Sidebar({ sessions, currentId, today, page, open, onSelect, onNe
         </nav>
 
         <div className="side-foot">
-          <Link className={`side-link${page === "settings" ? " active" : ""}`} href="/ayarlar">
-            <IconSettings /> Ayarlar
+          <Link className={`side-link${page === "guide" ? " active" : ""}`} href="/kilavuz">
+            <IconHelp /> Nasıl kullanılır
           </Link>
-          <ThemeSwitch compact />
+          <div className="side-foot-row">
+            <Link className={`side-link${page === "settings" ? " active" : ""}`} href="/ayarlar">
+              <IconSettings /> Ayarlar
+            </Link>
+            <ThemeSwitch compact />
+          </div>
         </div>
       </aside>
     </>

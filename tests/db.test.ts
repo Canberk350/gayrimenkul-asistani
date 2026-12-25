@@ -28,7 +28,7 @@ it("moves a Phase 1 database (one chat per day) to the latest schema without los
   const db = openDb(file);
   expect(db.pragma("user_version", { simple: true })).toBe(4);
   const [chat] = listSessions(db);
-  expect(chat).toMatchObject({ id: 1, title: "Kadıköy'de 3+1 için ilan yaz", updated_at: "2026-12-24T07:01:09Z", message_count: 2 });
+  expect(chat).toMatchObject({ id: 1, title: "24 Aralık 2026", topic: "Kadıköy'de 3+1 için ilan yaz", updated_at: "2026-12-24T07:01:09Z", message_count: 2 });
   expect(db.pragma("foreign_key_check")).toEqual([]);
   expect(db.pragma("foreign_keys", { simple: true })).toBe(1);
 

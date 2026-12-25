@@ -215,10 +215,6 @@ export default function ChatPage() {
 
   async function upload(files: File[]) {
     if (!state || files.length === 0) return;
-    if (!state.writable) {
-      notify("Eski günlerin sohbetlerine dosya eklenemez. Yeni bir sohbet açın.");
-      return;
-    }
     const form = new FormData();
     form.append("session", String(state.sessionId));
     for (const f of files) form.append("file", f);
@@ -291,7 +287,7 @@ export default function ChatPage() {
     }
   }
 
-  const readOnly = state !== null && !state.writable;
+  const pastDay = state !== null && state.day < state.today;
   const messages = state?.messages.filter((m) => !(m.role === "assistant" && m.status === "running")) ?? [];
   const empty = state !== null && messages.length === 0 && !busyHere;
 
@@ -308,7 +304,7 @@ export default function ChatPage() {
         onClose={() => setMenuOpen(false)}
       />
 
-      <div className="main" {...(state?.writable ? dropHandlers : {})}>
+      <div className="main" {...dropHandlers}>
         {dragging && (
           <div className="drop-overlay" aria-hidden>
             <div><IconFile /> Dosyaları buraya bırakın</div>
@@ -322,13 +318,13 @@ export default function ChatPage() {
             <h1 title={state?.title ?? ""}>{state?.title ?? "Yeni sohbet"}</h1>
             {state && (
               <div className="subline">
-                <span className="muted">{longDay(state.day)}{readOnly ? " · yalnızca okunur" : ""}</span>
+                <span className="muted subline-text" title={pastDay ? state.topic ?? "" : ""}>{pastDay ? state.topic ?? longDay(state.day) : longDay(state.day)}</span>
                 {office && (
                   <label className="customer-pick" title={office.exists ? office.root : `Ofis klasörü bulunamadı: ${office.root}`}>
                     <IconUser />
                     <select
                       value={state.customer ?? ""}
-                      disabled={readOnly || !office.exists}
+                      disabled={!office.exists}
                       onChange={(e) => chooseCustomer(e.target.value)}
                       aria-label="Bu sohbetin müşterisi"
                     >
@@ -356,26 +352,17 @@ export default function ChatPage() {
           />
         </header>
 
-        {readOnly && (
-          <div className="readonly-bar">
-            <span>Bu sohbet {longDay(state.day)} gününe ait ve yalnızca okunabilir.</span>
-            <button className="ghost" onClick={newChat}><IconPlus /> Yeni sohbet aç</button>
-          </div>
-        )}
-
         <main className="thread" ref={listRef}>
           <div className="thread-inner">
             {empty && (
               <div className="welcome">
                 <h2>Merhaba, bugün ne hazırlayalım?</h2>
                 <p className="muted">Bir ilan metni, sosyal medya paylaşımı ya da müşteriye mesaj yazdırabilirsiniz. Eksik bilgi olursa asistan size sorar.</p>
-                {!readOnly && (
-                  <div className="examples">
-                    {EXAMPLES.map((e) => (
-                      <button key={e} className="example" onClick={() => { setText(e); inputRef.current?.focus(); }}>{e}</button>
-                    ))}
-                  </div>
-                )}
+                <div className="examples">
+                  {EXAMPLES.map((e) => (
+                    <button key={e} className="example" onClick={() => { setText(e); inputRef.current?.focus(); }}>{e}</button>
+                  ))}
+                </div>
               </div>
             )}
 
@@ -403,7 +390,7 @@ export default function ChatPage() {
                       {m.status === "done" && (
                         <button className="chip" onClick={() => copy(m.content)}><IconCopy /> Kopyala</button>
                       )}
-                      {m.status === "queued" && i === messages.length - 1 && !readOnly && (
+                      {m.status === "queued" && i === messages.length - 1 && (
                         <button className="chip" disabled={busy} onClick={() => run("/api/chat/retry", {})}>
                           <IconRefresh /> Tekrar dene
                         </button>
@@ -415,7 +402,7 @@ export default function ChatPage() {
               ),
             )}
 
-            {busyHere && !readOnly && (
+            {busyHere && (
               <div className="row assistant">
                 <span className={`avatar ai-${active ?? "none"}`} aria-hidden>{markFor(active, label)}</span>
                 <div className="answer typing" aria-label="Cevap hazırlanıyor">
@@ -426,8 +413,7 @@ export default function ChatPage() {
           </div>
         </main>
 
-        {!readOnly && (
-          <footer className="composer">
+        <footer className="composer">
             <AttachmentChips files={pending} onRemove={(id) => setPending((p) => p.filter((a) => a.id !== id))} />
             <div className="composer-box">
               <input
@@ -474,7 +460,6 @@ export default function ChatPage() {
                   : "Enter ile gönderin, yeni satır için Shift + Enter. Dosya eklemek için + tuşu ya da sürükleyip bırakın."}
             </p>
           </footer>
-        )}
       </div>
 
       <Toasts toasts={toasts} close={close} />

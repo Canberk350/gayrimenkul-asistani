@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { UserError, buildPrompt, createChatService } from "../src/lib/chat";
 import { openDb, type Db } from "../src/lib/db";
 import {
-  createChat, currentChat, failStaleRunning, getProviderStatuses, getSessionState, localDay, type Message,
+  createChat, currentChat, displayTitle, failStaleRunning, getProviderStatuses, getSessionState, localDay, type Message,
 } from "../src/lib/db/queries";
 import type { ProviderCatalog } from "../src/lib/models";
 import { classifyCommon } from "../src/lib/providers/classify";
@@ -189,21 +189,35 @@ describe("chat service", () => {
     expect(failed.error_kind).toBe("rate_limit");
   });
 
-  it("lists chats newest first and opens a past day's read-only", async () => {
+  it("titles a chat by topic on its day and by its start date after that, and lets old chats continue", async () => {
     const yesterday = createChat(db, new Date(Date.now() - 86_400_000));
     db.prepare("INSERT INTO messages (session_id, role, content, status, created_at) VALUES (?, 'user', 'Dünkü soru', 'done', ?)")
       .run(yesterday.id, new Date(Date.now() - 86_400_000).toISOString());
     db.prepare("UPDATE sessions SET title = 'Dünkü soru' WHERE id = ?").run(yesterday.id);
     const { provider } = fakeProvider(async () => process_({ stdout: "x" }));
     const chat = service(provider);
+    await chat.send("Bugünkü konu");
     const today = chat.state();
-    expect(today.writable).toBe(true);
+    expect(today.title).toBe("Bugünkü konu");
     expect(today.sessions.map((s) => s.id)).toEqual([today.sessionId, yesterday.id]);
-    expect(today.sessions[1].title).toBe("Dünkü soru");
-    const past = chat.state(yesterday.id);
-    expect(past.writable).toBe(false);
-    expect(past.messages[0].content).toBe("Dünkü soru");
-    await expect(chat.send("devam", yesterday.id)).rejects.toThrow(/yeni bir sohbet/);
+    const dateTitle = displayTitle(yesterday, localDay());
+    expect(dateTitle).toMatch(/^\d{1,2} \S+ \d{4}$/);
+    expect(today.sessions[1]).toMatchObject({ title: dateTitle, topic: "Dünkü soru" });
+
+    // Yesterday's chat can be continued; it keeps its date title.
+    const past = await chat.send("devam ediyorum", yesterday.id);
+    expect(past.sessionId).toBe(yesterday.id);
+    expect(past.title).toBe(dateTitle);
+    expect(past.topic).toBe("Dünkü soru");
+    expect(past.messages.map((m) => m.content)).toEqual(["Dünkü soru", "devam ediyorum", "x"]);
+  });
+
+  it("writes the date in Turkish, with the start time when a day has several chats", () => {
+    const s = { day: "2026-12-25", title: "Kadıköy ilanı", created_at: "2026-12-25T11:30:00Z" };
+    expect(displayTitle(s, "2026-12-25")).toBe("Kadıköy ilanı");
+    expect(displayTitle(s, "2026-12-26")).toBe("25 Aralık 2026");
+    expect(displayTitle(s, "2026-12-26", 2)).toBe("25 Aralık 2026 · 14:30");
+    expect(displayTitle({ ...s, title: null }, "2026-12-25")).toBeNull();
   });
 
   it("opens a new chat, reusing an empty one, and keeps chats apart", async () => {

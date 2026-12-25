@@ -11,7 +11,9 @@ export function redact(text: string): string {
     .replaceAll(home, "<HOME>")
     .replaceAll(JSON.stringify(home).slice(1, -1), "<HOME>")
     .replace(/[\w.+-]+@[\w-]+\.[\w.-]+/g, "<EMAIL>")
-    .replace(/\b(ya29\.|eyJ|AIza|xai-|sk-)[\w.-]{8,}/g, "<SECRET>");
+    .replace(/\b(ya29\.|eyJ|AIza|xai-|sk-|ghp_|gho_|github_pat_)[\w.-]{8,}/g, "<SECRET>")
+    .replace(/\b(Bearer|Basic)\s+[\w.~+/=-]{8,}/gi, "$1 <SECRET>")
+    .replace(/((?:access|refresh|id)_token|api[_-]?key|apikey|password|passwd|secret|client_secret|authorization|cookie)(\\?["']?\s*[:=]\s*\\?["']?)[^"'\s,}\\]+/gi, "$1$2<SECRET>");
 }
 
 export function log(level: "info" | "warn" | "error", event: string, detail: unknown = {}): void {

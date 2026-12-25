@@ -7,13 +7,13 @@ import { getDb, type Db } from "./db";
 import { agyResetTime } from "./accounts";
 import {
   addEvent, addMessage, createChat, currentChat, failStaleRunning, finishMessage, getProviderStatuses, getSession,
-  getSessionState, getSetting, isWritable, listSessions, localDay, sessionEvents, sessionMessages, setCustomer,
+  getSessionState, getSetting, listSessions, localDay, sessionEvents, sessionMessages, setCustomer,
   setProviderStatus, setSessionState, setSetting, updateMessage,
   type Message, type Session, type SessionSummary,
 } from "./db/queries";
 import { log } from "./log";
 import {
-  BUSY_TEXT, EMPTY_TEXT, FILES_SAVED_TEXT, FILE_SAVE_FAILED_TEXT, NOTHING_TO_RETRY_TEXT, READ_ONLY_TEXT,
+  BUSY_TEXT, EMPTY_TEXT, FILES_SAVED_TEXT, FILE_SAVE_FAILED_TEXT, NOTHING_TO_RETRY_TEXT,
   TOO_LONG_TEXT, UNKNOWN_CUSTOMER_TEXT, UNKNOWN_UPLOAD_TEXT, UNKNOWN_MODEL_TEXT, allExhaustedText, errorText,
 } from "./messages-tr";
 import { catalog, validManual, type ProviderCatalog } from "./models";
@@ -39,11 +39,12 @@ export class UserError extends Error {}
 export interface ChatState {
   sessionId: number;
   day: string;
-  /** Chats from days before this are read-only. */
   today: string;
+  /** The topic during the chat's first day, the date it was started after that. */
   title: string | null;
+  /** The topic from the first question, always. */
+  topic: string | null;
   customer: string | null;
-  writable: boolean;
   selection: Selection;
   /** Each AI in config order and whether its allowance is used up, for the model menu. */
   providers: ProviderInfo[];
@@ -247,22 +248,23 @@ export function createChatService(deps: ChatDeps) {
     return (sessionId !== undefined && getSession(deps.db, sessionId)) || currentChat(deps.db);
   }
 
-  /** The given chat (past days are read-only), or today's latest. */
+  /** The given chat, or today's latest. Chats from earlier days can be continued too. */
   function state(sessionId?: number): ChatState {
     const session = open(sessionId);
+    const sessions = listSessions(deps.db, session.id);
     return {
       sessionId: session.id,
       day: session.day,
       today: localDay(),
-      title: session.title,
+      title: sessions.find((s) => s.id === session.id)?.title ?? session.title,
+      topic: session.title,
       customer: session.customer,
-      writable: isWritable(session),
       selection: selection(),
       providers: providerInfo(),
       busy: running !== null,
       runningSessionId: running?.sessionId ?? null,
       messages: sessionMessages(deps.db, session.id),
-      sessions: listSessions(deps.db, session.id),
+      sessions,
     };
   }
 
@@ -278,7 +280,7 @@ export function createChatService(deps: ChatDeps) {
   /** Ties a chat to a customer folder (null = general). Only existing folders are accepted. */
   function chooseCustomer(sessionId: number, customer: string | null): ChatState {
     const session = getSession(deps.db, sessionId);
-    if (!session || !isWritable(session)) throw new UserError(READ_ONLY_TEXT);
+    if (!session) throw new UserError(UNKNOWN_CUSTOMER_TEXT);
     if (customer !== null && !(deps.office && customerDir(deps.office, customer))) throw new UserError(UNKNOWN_CUSTOMER_TEXT);
     setCustomer(deps.db, sessionId, customer);
     addEvent(deps.db, sessionId, "chat.customer", { customer });
@@ -432,9 +434,7 @@ export function createChatService(deps: ChatDeps) {
 
   function writableChat(sessionId?: number): Session {
     if (running) throw new UserError(BUSY_TEXT);
-    const session = open(sessionId);
-    if (!isWritable(session)) throw new UserError(READ_ONLY_TEXT);
-    return session;
+    return open(sessionId);
   }
 
   function resolveAttachments(sessionId: number, ids: unknown): Attachment[] {

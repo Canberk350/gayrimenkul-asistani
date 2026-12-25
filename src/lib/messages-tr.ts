@@ -27,7 +27,6 @@ export function errorText(kind: ErrorKind, label: string): string {
 export const BUSY_TEXT = "Önceki mesajın cevabı hâlâ hazırlanıyor. Bitmesini bekleyin ya da Durdur'a basın.";
 export const EMPTY_TEXT = "Lütfen bir mesaj yazın.";
 export const TOO_LONG_TEXT = "Mesaj çok uzun. Lütfen daha kısa parçalar halinde gönderin.";
-export const READ_ONLY_TEXT = "Eski günlerin sohbetleri yalnızca okunabilir. Devam etmek için yeni bir sohbet açın.";
 export const NOTHING_TO_RETRY_TEXT = "Bu sohbette tekrar sorulacak bir mesaj yok.";
 export const UNKNOWN_MODEL_TEXT = "Bu model ya da düşünme seviyesi şu an kullanılamıyor. Listeden başka bir seçim yapın.";
 export const UNKNOWN_CUSTOMER_TEXT = "Bu müşteri klasörü bulunamadı. Listeden tekrar seçin.";

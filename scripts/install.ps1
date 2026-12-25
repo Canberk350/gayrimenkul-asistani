@@ -1,0 +1,90 @@
+﻿# Emlak Asistanı kurulumu (kur.cmd çalıştırır). Tekrar çalıştırmak güvenlidir.
+# Gereksinimleri kontrol eder, paketleri kurar, uygulamayı derler, masaüstü kısayolunu oluşturur
+# ve eksikleri sade bir listeyle söyler. Hiçbir veriyi ve ofis klasörünü değiştirmez.
+param([switch]$NoShortcut, [string]$ShortcutDir = "")
+
+$ErrorActionPreference = "Stop"
+$Root = Split-Path -Parent $PSScriptRoot
+Set-Location $Root
+$Problems = New-Object System.Collections.Generic.List[string]
+$Warnings = New-Object System.Collections.Generic.List[string]
+
+function Step($text) { Write-Host ""; Write-Host "> $text" -ForegroundColor Cyan }
+function Ok($text) { Write-Host "  [tamam] $text" -ForegroundColor Green }
+function Warn($text) { Write-Host "  [uyarı] $text" -ForegroundColor Yellow; $Warnings.Add($text) }
+function Bad($text) { Write-Host "  [eksik] $text" -ForegroundColor Red; $Problems.Add($text) }
+function Have($name) { return $null -ne (Get-Command $name -ErrorAction SilentlyContinue) }
+
+Write-Host "Emlak Asistanı kurulumu" -ForegroundColor White
+Write-Host "Klasör: $Root"
+
+Step "Gereksinimler"
+if (Have "node") {
+  $v = (& node -v).TrimStart("v")
+  if ([int]($v.Split(".")[0]) -ge 22) { Ok "Node.js $v" } else { Bad "Node.js $v eski. 22 veya üstü gerekli: https://nodejs.org (LTS)" }
+} else { Bad "Node.js yok. https://nodejs.org adresinden LTS sürümünü kurun, sonra bu dosyayı yeniden çalıştırın." }
+if (Have "npm") { Ok "npm $(& npm -v)" } else { Bad "npm yok (Node.js ile gelir)." }
+if (Have "git") { Ok "git $((& git --version) -replace 'git version ','')" } else { Warn "git yok: uygulama çalışır ama guncelle.cmd çalışmaz. https://git-scm.com" }
+if (-not (Test-Path (Join-Path $Root ".git"))) { Warn "Bu klasör git ile indirilmemiş: güncelleme için 'git clone' ile kurun." }
+if ($Root -match "OneDrive") { Warn "Uygulama OneDrive içinde. Eşitleme derlemeyi yavaşlatabilir; C:\EmlakAsistani gibi bir yer daha iyi." }
+
+Step "Yapay zeka programları"
+$ais = @(@{ cmd = "agy"; name = "Gemini (agy)" }, @{ cmd = "codex"; name = "ChatGPT (codex)" }, @{ cmd = "grok"; name = "Grok (grok)" })
+$found = 0
+foreach ($ai in $ais) {
+  if (Have $ai.cmd) { Ok $ai.name; $found++ } else { Warn "$($ai.name) kurulu değil. Ayarlar ekranında 'kurulu değil' görünecek." }
+}
+if ($found -eq 0) { Bad "Hiçbir yapay zeka programı kurulu değil. En az biri gerekli." }
+Write-Host "  Not: girişleri uygulamanın Ayarlar ekranından yapın." -ForegroundColor DarkGray
+
+Step "Ofis klasörü"
+$office = Get-Content (Join-Path $Root "config\office.json") -Raw -Encoding UTF8 | ConvertFrom-Json
+$officeRoot = $office.root.Replace("{home}", $env:USERPROFILE)
+if (Test-Path $officeRoot) { Ok $officeRoot } else { Warn "Ofis klasörü bulunamadı: $officeRoot. Uygulama dosyasız çalışır; klasör oraya konunca kendiliğinden görür." }
+
+if ($Problems.Count -gt 0) {
+  Write-Host ""
+  Write-Host "Kurulum durdu. Önce şunları tamamlayın:" -ForegroundColor Red
+  $Problems | ForEach-Object { Write-Host "  - $_" }
+  exit 1
+}
+
+Step "Paketler kuruluyor (birkaç dakika sürebilir)"
+& npm ci --no-audit --no-fund
+if ($LASTEXITCODE -ne 0) { Write-Host "Paketler kurulamadı. İnterneti kontrol edip tekrar deneyin." -ForegroundColor Red; exit 1 }
+Ok "Paketler kuruldu"
+
+Step "Uygulama derleniyor"
+& npm run build
+if ($LASTEXITCODE -ne 0) { Write-Host "Derleme başarısız. Bu ekranın fotoğrafını Canberk'e gönderin." -ForegroundColor Red; exit 1 }
+Ok "Derlendi"
+
+Step "Veri klasörü"
+$data = if ($env:EMLAK_DATA_DIR) { $env:EMLAK_DATA_DIR } else { Join-Path $env:LOCALAPPDATA "EmlakAsistani" }
+foreach ($d in @("data", "backups", "logs")) { New-Item -ItemType Directory -Force (Join-Path $data $d) | Out-Null }
+Ok "$data (sohbetler, yedekler ve loglar burada; güncelleme bunlara dokunmaz)"
+
+if (-not $NoShortcut) {
+  Step "Masaüstü kısayolu"
+  $desktop = if ($ShortcutDir) { $ShortcutDir } else { [Environment]::GetFolderPath("Desktop") }
+  $link = Join-Path $desktop "Emlak Asistanı.lnk"
+  $shell = New-Object -ComObject WScript.Shell
+  $s = $shell.CreateShortcut($link)
+  $s.TargetPath = Join-Path $env:SystemRoot "System32\wscript.exe"
+  $s.Arguments = '"' + (Join-Path $Root "scripts\launch.vbs") + '"'
+  $s.WorkingDirectory = $Root
+  $s.IconLocation = (Join-Path $Root "scripts\assets\emlak.ico") + ",0"
+  $s.Description = "Emlak Asistanı'nı açar"
+  $s.Save()
+  Ok $link
+}
+
+Write-Host ""
+if ($Warnings.Count -gt 0) {
+  Write-Host "Kurulum tamamlandı, şu uyarılar var:" -ForegroundColor Yellow
+  $Warnings | ForEach-Object { Write-Host "  - $_" }
+} else {
+  Write-Host "Kurulum tamamlandı." -ForegroundColor Green
+}
+Write-Host "Masaüstündeki 'Emlak Asistanı' simgesine çift tıklayarak açın."
+exit 0

@@ -28,6 +28,7 @@ interface AppInfo {
   dataDir: string;
   order: string[];
   version: string;
+  commit: string | null;
 }
 
 const LOGIN_POLL_MS = 4000;
@@ -50,6 +51,8 @@ export default function SettingsPage() {
   const [working, setWorking] = useState<string | null>(null);
   const [confirm, setConfirm] = useState<Account | null>(null);
   const [menuOpen, setMenuOpen] = useState(false);
+  const [support, setSupport] = useState<{ name: string; folder: string } | null>(null);
+  const [making, setMaking] = useState(false);
   const watchUntil = useRef(0);
   const { toasts, notify, close } = useToasts();
 
@@ -106,6 +109,24 @@ export default function SettingsPage() {
       notify("Uygulamaya ulaşılamadı.", "action");
     } finally {
       setWorking(null);
+    }
+  }
+
+  async function supportFile(action: "create" | "show") {
+    if (action === "create") setMaking(true);
+    try {
+      const response = await fetch("/api/support", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify(action === "show" ? { action, name: support?.name } : { action }),
+      });
+      const body = await response.json();
+      if (!response.ok) notify(body.error ?? "Dosya hazırlanamadı.", "action");
+      else if (action === "create") setSupport(body);
+    } catch {
+      notify("Uygulamaya ulaşılamadı.", "action");
+    } finally {
+      setMaking(false);
     }
   }
 
@@ -220,10 +241,30 @@ export default function SettingsPage() {
               <dl className="facts wide-facts">
                 <div><dt>Yapay zekalar</dt><dd>{app.order.join(", ")}</dd></div>
                 <div><dt>Veri klasörü</dt><dd className="path">{app.dataDir}</dd></div>
-                {app.version && <div><dt>Sürüm</dt><dd>{app.version}</dd></div>}
+                {app.version && <div><dt>Sürüm</dt><dd>{app.version}{app.commit ? ` (${app.commit})` : ""}</dd></div>}
               </dl>
             </section>
           )}
+
+          <section>
+            <h2 className="section-title">Bir sorun mu var?</h2>
+            <p className="muted section-lead">
+              Bu düğme, sorunu anlamak için gereken teknik bilgileri tek bir dosyada toplar ve masaüstüne kaydeder. Dosyayı
+              uygulama göndermez; WhatsApp ya da e-postayla siz Canberk&apos;e gönderirsiniz. İçinde mesajlarınız, müşteri
+              belgeleri ve şifreler yoktur.
+            </p>
+            <div className="card-actions">
+              <button className="primary" disabled={making} onClick={() => supportFile("create")}>
+                {making ? "Hazırlanıyor…" : "Canberk'e gönderilecek dosyayı hazırla"}
+              </button>
+              {support && <button className="ghost" onClick={() => supportFile("show")}>Klasörde göster</button>}
+            </div>
+            {support && (
+              <p className="support-done">
+                Hazır: <strong>{support.name}</strong> masaüstüne kaydedildi. Bu dosyayı Canberk&apos;e gönderin.
+              </p>
+            )}
+          </section>
         </main>
       </div>
 

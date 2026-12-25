@@ -1,5 +1,85 @@
 # İlerleme
 
+## Faz 3: Babamın bilgisayarına kurulum (onay bekliyor, 26 Aralık 2026)
+
+**Yapıldı**
+- **Kurulum:** `kur.cmd` → `scripts/install.ps1`. Tekrar çalıştırmak güvenli.
+  - Kontrol ettikleri: Node.js 22+, npm, git (güncelleme için), OneDrive içinde mi, agy/codex/grok kurulu mu (en az biri şart), ofis klasörü var mı.
+  - Sonra `npm ci`, `npm run build`, veri klasörlerini açma ve masaüstü kısayolu (ev simgeli "Emlak Asistanı").
+  - Eksikleri `[eksik]`/`[uyarı]` diye sade bir listeyle söylüyor; kritik eksikte duruyor. PowerShell izni yalnızca o çalışma için (`-ExecutionPolicy Bypass`), sistem ayarı değişmiyor.
+- **Kısayol:** `wscript scripts\launch.vbs` → `scripts/launch.mjs`. Terminal görünmüyor.
+  - `/api/health` ile zaten çalışıyor mu bakıyor; çalışıyorsa yalnızca tarayıcıyı açıyor.
+  - Çalışmıyorsa `next start`'ı gizli başlatıp hazır olunca tarayıcıyı açıyor.
+  - Aynı anda iki çift tıklamaya kilit dosyası var. Porttaki başka bir programa dokunmuyor.
+  - Sorunlarda sade Türkçe mesaj kutusu: port dolu, kurulmamış, Node yok, açılmadı.
+- **Günlük yedek** (`src/lib/backup.ts`, `src/instrumentation.ts`): sunucu açılınca ve saatte bir kontrol.
+  - Günde bir kez SQLite'ın kendi `backup()`'ı ile `backups\daily\emlak-YYYY-AA-GG.db` (tek parça dosya, WAL'sız).
+  - En yeni 14'ü kalıyor (`config/app.json`); başka yedeklere dokunmuyor.
+- **Güncelleme:** `guncelle.cmd` → `scripts/update.mjs`.
+  - Uygulama klasöründe değişiklik varsa hiçbir şeye dokunmuyor.
+  - Önce veritabanı yedeği (`backups\update\…-before-update.db`, son 5), sonra uygulamayı durdurma.
+  - Eski derlemeyi `.next-prev` olarak saklama, `git merge --ff-only`, paketler değiştiyse `npm ci`, derleme.
+  - Yeni sürümü başlatıp `/api/health` ve `/api/chat` ile deneme.
+  - Herhangi bir hatada eski commit'e, eski derlemeye, gerekirse eski paketlere dönüyor; şema değiştiyse veritabanını yedekten geri koyuyor (eskisi silinmiyor, yeniden adlandırılıyor). Uygulama önceden açıksa yeniden açıyor.
+  - Veriler (`%LOCALAPPDATA%\EmlakAsistani`) proje dışında olduğu için güncelleme onlara dokunmuyor.
+- **"Canberk'e gönder":** Ayarlar → "Bir sorun mu var?" → "Canberk'e gönderilecek dosyayı hazırla".
+  - Masaüstüne `Emlak Asistanı destek <tarih saat>.txt` yazıyor: sürüm/commit, Windows ve Node sürümü, yapay zekaların durumu, mesaj sayıları, yedek listesi, son 200 olay (yalnızca tür ve teknik alanlar), son 7 günün logları.
+  - Mesaj metinleri, müşteri adları ve dosyalar yok. Her şey yeniden maskeleniyor: e-posta, ev klasörü yolu, token/anahtar/şifre/Bearer kalıpları.
+  - Dosyayı uygulama göndermiyor. "Klasörde göster" yalnızca bu adla eşleşen dosyayı açıyor.
+- **Kullanım kılavuzu:** `docs/kullanim-kilavuzu.md` (bir sayfa, sade Türkçe). Uygulamada sol alttaki **Nasıl kullanılır** ile de açılıyor.
+- Ayarlar'da sürüm ve commit. Uygulama simgesi (`src/app/icon.png`, `scripts/assets/emlak.ico`). Sürüm 0.3.0.
+- 89 otomatik test (7 yeni): yedeğin açılıp aynı veriyi vermesi, günde bir yedek, yalnızca kendi dosyalarını temizleme, destek dosyasında gizli bilgi/isim/eski log olmaması, maskeleme, commit okuma, porttaki yabancı programın durdurulmaması, çift tıklama kilidi.
+
+**Canberk'in isteğiyle (26 Aralık 2026 gece)**
+- Eski günlerin sohbetleri artık salt okunur değil: her sohbete kaldığı yerden yazılabiliyor. Kilit simgeleri ve "yalnızca okunur" çubuğu kaldırıldı.
+- Başlık: sohbetin kendi gününde ilk sorudan gelen konu; ertesi günden itibaren başladığı tarih ("25 Aralık 2026"). Aynı gün birden çok sohbet varsa başlama saati de ekleniyor ("25 Aralık 2026 · 14:02"). Veritabanındaki başlık değişmiyor, gösterirken hesaplanıyor (`displayTitle`). Konu başlığın altında ve fareyle üzerine gelince görünüyor; arama konuda da arıyor.
+- Sol alttaki simge hatası düzeltildi: "Nasıl kullanılır" eklenince bağlantılar tema düğmeleriyle aynı satıra sıkışıp simgeler eziliyordu. Bağlantılar alt alta dizildi. Ekran görüntüsüyle kontrol edildi.
+
+**Elle denemeler (geçici bir kopyada: sahte "GitHub" deposu, 3211 portu, ayrı veri klasörü)**
+- `install.ps1` temiz bir klondan baştan sona çalıştı, kısayolu oluşturdu.
+- Kısayolu `wscript launch.vbs` ile çift tıklama gibi çalıştırdım:
+  - İlk açılış sunucuyu başlattı.
+  - İkinci tıklama 0,2 sn'de aynı sunucuyu açtı.
+  - Sunucu öldürülünce (yeniden başlatma gibi, eski pid dosyası kaldı) tekrar başlattı.
+  - İki eşzamanlı tıklamada tek sunucu kaldı.
+  - Portta başka program varken ona dokunmadı (çıkış 2); derleme yokken çıkış 3. Açılışta günlük yedek oluştu.
+- Güncelleme senaryoları:
+  1. Derlemesi bozuk sürüm: geri döndü, eski sürüm çalışıyor.
+  2. Şemayı 5'e taşıyıp sonra bozulan sürüm: geri döndü, veritabanı yedekten 4'e döndü, test mesajı yerinde.
+  3. Paketleri değiştiren bozuk sürüm: iki yönde `npm ci`, geri döndü.
+  4. Sağlam sürüm (0.3.0): tamamlandı, test mesajı yerinde.
+  5. Zaten güncel: hiçbir şey yapmadı.
+  6. Klasörde yerel değişiklik: dokunmadan durdu.
+- **Denemede bulunup düzeltilen hata:** güncelleyici veritabanı yedeği için `better-sqlite3`'ü kendi içine yüklüyordu. Windows yüklü native modülü kilitlediği için `npm ci` onu silemedi; `node_modules` yarım kaldı ve geri dönüş de aynı sebeple başarısız oldu. Veritabanı işleri artık ayrı kısa bir süreçte (`scripts/lib/db-tool.mjs`); 3. ve 4. senaryo bundan sonra geçti.
+- Destek dosyası gerçek sunucudan oluşturuldu: e-posta, anahtar ve ev klasörü yolu yok. Geçersiz dosya adıyla "Klasörde göster" reddedildi. Test dosyası silindi.
+
+**Babanın bilgisayarına kurulum adımları (sırayla)**
+1. **Node.js LTS** kur (https://nodejs.org, 22 veya üstü). Kurulumda varsayılanlar yeterli.
+2. **Git** kur (https://git-scm.com). Güncelleme için gerekli.
+3. Yapay zeka programlarını kur (bende nasıl kuruluysa): `agy` (Antigravity), `codex`, `grok`. En az biri şart.
+4. Uygulamayı indir. OneDrive dışında bir yer olsun:
+   ```
+   cd C:\
+   git clone https://github.com/Canberk350/gayrimenkul-asistani.git EmlakAsistani
+   ```
+5. `C:\EmlakAsistani\kur.cmd`'ye çift tıkla. Sonda "Kurulum tamamlandı" ve uyarı listesi çıkar.
+6. Ofis klasörü masaüstünde `emlak-ofisim` olarak dursun (babanın özel deposundan). Kurulum yoksa uyarır.
+7. Masaüstündeki **Emlak Asistanı** simgesiyle aç → **Ayarlar** → her yapay zeka için **Giriş yap** (tarayıcıda hesabına girer).
+8. Bir deneme mesajı gönder. Bilgisayarı yeniden başlatıp simgeyle tekrar aç (ROADMAP maddesi).
+9. Sonraki güncellemeler: `C:\EmlakAsistani\guncelle.cmd`'ye çift tıkla.
+
+**Kararlar**
+- Kurulum ve güncelleme git ile: geri dönüş için commit'e dönmek en güvenilir yol. Zip ile kurulum yok.
+- Destek dosyası masaüstüne düz metin olarak yazılıyor. Zip için yeni bağımlılık eklemedim; WhatsApp'tan gönderilebilir.
+- Bilgisayar açılınca otomatik başlatma yok (istenmedi); kısayol yeterli.
+
+**Bilinen sorunlar ve doğrulanmayanlar**
+- ROADMAP'teki üç madde babanın bilgisayarında denenmeli: yeniden başlatma sonrası kısayol, babanın yardımsız ilan yazdırması, güncelleme sonrası sohbetler. Bu bilgisayarda geçici kopyada geçti.
+- Yeni npm, `better-sqlite3`'ün kurulum betiğine "onaylanmadı" uyarısı veriyor. Paket hazır derlenmiş geldiği için çalışıyor; başka bir Node sürümünde derleme gerekirse `npm install-scripts approve better-sqlite3` gerekebilir.
+- Ayarlar'daki yeni bölüm ve kılavuz sayfası ekran görüntüsüyle kontrol edilmedi; sayfalar 200 döndü ve içerik doğru.
+- Dev klasöründe bu sefer `npm run build` çalıştırmadım (3210'daki sunucunun `.next`'ini bozmamak için); derleme geçici kopyada temiz geçti, Turbopack uyarısı da giderildi.
+- Kılavuzdaki "İnternet gerekir" ve hata mesajları babayla birlikte okunup sadeleştirilebilir.
+
 ## Faz 2: Modeller arası geçiş (bitti, 26 Aralık 2026)
 
 **Yapıldı**
