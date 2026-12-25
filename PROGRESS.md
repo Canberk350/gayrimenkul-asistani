@@ -1,6 +1,6 @@
 # İlerleme
 
-## Faz 2: Modeller arası geçiş (onay bekliyor, 26 Aralık 2026)
+## Faz 2: Modeller arası geçiş (bitti, 26 Aralık 2026)
 
 **Yapıldı**
 - Seçim artık iki türlü (`src/lib/routing.ts`): **Otomatik** (varsayılan) ya da elle seçilen model. Otomatik modda sıra `config/providers.json` → `order` (agy, codex, grok). Her sağlayıcının hafif ve güçlü modeli `tiers` altında. Eski elle seçimler elle seçim olarak okunuyor.
@@ -27,6 +27,10 @@
 - **Video** (Reels isteği, 71 sn): videoyu kesemeyeceğini ve izleyemediğini dürüstçe söyledi, süresini (46,9 sn) okudu, saniye planı + alt yazılar + açıklama + etiket dosyası yazdı, fiyatı sormak için durdu. Gerçek düzenleme Faz 5.
 - Denemeden önce ve sonra 398 kaynak dosyanın sha256'sı karşılaştırıldı: hepsi aynı; yalnızca iki yeni dosya eklendi.
 - Yarınki babayla deneme listesi: `docs/test-listesi.md`.
+
+**Sonraya kalanlar (Canberk'in kararı)**
+- Faz 3'ten sonra: agy'nin tarayıcı araçlarını yalnızca bilgisayardaki sahte bir ilan formunda, ayrı bir deneme ayarıyla dene. Adım sayısı, kota harcaması ve alan doğruluğu ölçülecek. Babanın hesabına dokunulmayacak.
+- Raporun `PAZARLAMA RAPORLARI/<müşteri>/` içindeki önceki raporları görmesi (küçük düzeltme, onay bekliyor).
 
 **Geçişi elle nasıl denersin**
 1. `npm run build` (gerekirse).
