@@ -39,7 +39,7 @@ Write-Host "  Not: girişleri uygulamanın Ayarlar ekranından yapın." -Foregro
 
 Step "Ofis klasörü"
 $office = Get-Content (Join-Path $Root "config\office.json") -Raw -Encoding UTF8 | ConvertFrom-Json
-$officeRoot = $office.root.Replace("{home}", $env:USERPROFILE)
+$officeRoot = if ($env:EMLAK_OFFICE_DIR) { $env:EMLAK_OFFICE_DIR } else { $office.root.Replace("{home}", $env:USERPROFILE) }
 if (Test-Path $officeRoot) { Ok $officeRoot } else { Warn "Ofis klasörü bulunamadı: $officeRoot. Uygulama dosyasız çalışır; klasör oraya konunca kendiliğinden görür." }
 
 if ($Problems.Count -gt 0) {

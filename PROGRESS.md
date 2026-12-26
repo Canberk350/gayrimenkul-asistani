@@ -53,20 +53,19 @@
 - **Denemede bulunup düzeltilen hata:** güncelleyici veritabanı yedeği için `better-sqlite3`'ü kendi içine yüklüyordu. Windows yüklü native modülü kilitlediği için `npm ci` onu silemedi; `node_modules` yarım kaldı ve geri dönüş de aynı sebeple başarısız oldu. Veritabanı işleri artık ayrı kısa bir süreçte (`scripts/lib/db-tool.mjs`); 3. ve 4. senaryo bundan sonra geçti.
 - Destek dosyası gerçek sunucudan oluşturuldu: e-posta, anahtar ve ev klasörü yolu yok. Geçersiz dosya adıyla "Klasörde göster" reddedildi. Test dosyası silindi.
 
-**Babanın bilgisayarına kurulum adımları (sırayla)**
-1. **Node.js LTS** kur (https://nodejs.org, 22 veya üstü). Kurulumda varsayılanlar yeterli.
-2. **Git** kur (https://git-scm.com). Güncelleme için gerekli.
-3. Yapay zeka programlarını kur (bende nasıl kuruluysa): `agy` (Antigravity), `codex`, `grok`. En az biri şart.
-4. Uygulamayı indir. OneDrive dışında bir yer olsun:
-   ```
-   cd C:\
-   git clone https://github.com/Canberk350/gayrimenkul-asistani.git EmlakAsistani
-   ```
-5. `C:\EmlakAsistani\kur.cmd`'ye çift tıkla. Sonda "Kurulum tamamlandı" ve uyarı listesi çıkar.
-6. Ofis klasörü masaüstünde `emlak-ofisim` olarak dursun (babanın özel deposundan). Kurulum yoksa uyarır.
-7. Masaüstündeki **Emlak Asistanı** simgesiyle aç → **Ayarlar** → her yapay zeka için **Giriş yap** (tarayıcıda hesabına girer).
-8. Bir deneme mesajı gönder. Bilgisayarı yeniden başlatıp simgeyle tekrar aç (ROADMAP maddesi).
-9. Sonraki güncellemeler: `C:\EmlakAsistani\guncelle.cmd`'ye çift tıkla.
+**Babanın bilgisayarına kurulum adımları (boş Windows 11)**
+1. GitHub'dan `Emlak-Asistani-Kurulum.cmd` dosyasını indir (Raw → Kaydet) ve çift tıkla. SmartScreen çıkarsa "Ek bilgi → Yine de çalıştır".
+   - Dosya `scripts/bootstrap.ps1`'i GitHub'dan alıp çalıştırır. O da sırayla şunları kurar: Node.js LTS, Git, Antigravity CLI (winget ile; winget yoksa resmi sitelerden indirip SHA-256 ile doğrulayarak), npm ile `@openai/codex` ve `@xai-official/grok`.
+   - Sonra uygulamayı `C:\EmlakAsistani`'ya `git clone` eder ve `scripts/install.ps1`'i çalıştırır (paketler, derleme, kısayol). En sonda uygulamayı açar.
+   - Node ve Git için Windows "Evet/Hayır" izni ister. Python ya da Visual Studio gerekmez (better-sqlite3 hazır derlenmiş geliyor).
+   - Masaüstü OneDrive'a taşınmışsa ofis klasörünün yerini kullanıcı ortam değişkeni `EMLAK_OFFICE_DIR` ile görünen masaüstüne ayarlar.
+   - Kayıt: `%LOCALAPPDATA%\EmlakAsistani\logs\kurulum-<tarih>.txt`. Tekrar çalıştırmak güvenli, kurulu olanı atlar.
+   - Yedek yol: PowerShell'e `irm https://raw.githubusercontent.com/Canberk350/gayrimenkul-asistani/main/scripts/bootstrap.ps1 | iex` (ya da kayıtlı dosyayı `-ExecutionPolicy Bypass -File` ile).
+2. `emlak-ofisim` klasörünü babanın masaüstüne koy.
+3. Ayarlar → her yapay zeka için **Giriş yap**. ChatGPT ve Grok hesapları ücretsiz olmalı.
+4. Bir deneme mesajı gönder. Bilgisayarı yeniden başlatıp simgeyle tekrar aç (ROADMAP maddesi).
+5. Sonraki güncellemeler: `C:\EmlakAsistani\guncelle.cmd`.
+- Denendi: bu bilgisayarda `-DryRun` (kurulu olanları atladı), winget'siz yedek yolun indirme adresleri ve SHA-256 bilgileri (Node 26.15.1 msi, Git 2.56.1.2, Antigravity kurulum betiği) bulundu. Temiz bir Windows'ta uçtan uca denenmedi.
 
 **Kararlar**
 - Kurulum ve güncelleme git ile: geri dönüş için commit'e dönmek en güvenilir yol. Zip ile kurulum yok.
