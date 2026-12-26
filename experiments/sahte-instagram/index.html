@@ -36,7 +36,7 @@ function pick() {
   $("#menu").innerHTML = "";
   dialog("Yeni gönderi oluştur", "", `<p>Fotoğrafları ve videoları buraya sürükle</p>${btn("Bilgisayardan seç", "choose", "blue")}<input id="file" type="file" hidden multiple accept="image/jpeg,image/png,video/mp4,video/quicktime">`);
   $("#choose").onclick = () => $("#file").click();
-  $("#file").onchange = (e) => { video = e.target.files[0]; send({ video: { name: video.name, size: video.size } }); later(video.type.startsWith("video") ? info : cropStep); };
+  $("#file").onchange = (e) => { video = e.target.files[0]; send({ video: { name: video.name, size: video.size }, files: [...e.target.files].map((f) => f.name) }); later(video.type.startsWith("video") ? info : cropStep); };
 }
 function info() {
   dialog("Bilgi", "", `<p>Video gönderileri artık reels videosu olarak paylaşılıyor</p>${btn("Tamam", "ok", "blue")}`);

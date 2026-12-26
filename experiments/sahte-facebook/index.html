@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="tr">
+<meta charset="utf-8">
+<title>Sahte Facebook (deneme)</title>
+<style>
+  body { margin: 0; font: 15px system-ui; background: #f0f2f5; } main { max-width: 560px; margin: 40px auto; }
+  [role=button] { cursor: pointer; padding: 10px; border-radius: 8px; background: #e4e6eb; margin: 6px 0; } [aria-disabled=true] { opacity: .4; }
+  [role=dialog], .box { background: #fff; padding: 18px; border-radius: 10px; box-shadow: 0 4px 20px #0003; }
+  [contenteditable] { min-height: 90px; white-space: pre-wrap; } .blue { background: #1877f2; color: #fff; text-align: center; } img { height: 90px; }
+</style>
+<main id="main"></main><p style="color:#999">Bu gerçek Facebook değil, yerel bir deneme sayfasıdır. Düğme adları gerçek sayfada henüz doğrulanmadı.</p>
+<script>
+// ?giris=1 signed out, ?ileri=1 the last button is "İleri", ?bozuk=1 renamed photo button, ?takili=1 upload never ends
+const q = new URLSearchParams(location.search), $ = (s) => document.querySelector(s);
+const send = (o) => fetch("/olay", { method: "POST", body: JSON.stringify(o) });
+const later = (f) => setTimeout(f, 300);
+function home() {
+  $("#main").innerHTML = `<div class="box"><div role="button" tabindex="0" id="open"><span>Ne düşünüyorsun, Deneme?</span></div><div role="button" tabindex="0">Fotoğraf/video</div></div><div class="box"><div role="button">Paylaş</div></div>`;
+  $("#open").onclick = () => later(composer);
+}
+function composer() {
+  const last = q.has("ileri") ? "İleri" : "Paylaş";
+  $("#main").insertAdjacentHTML("beforeend", `<div role="dialog" aria-label="Gönderi oluştur"><h3>Gönderi oluştur</h3>
+    <div contenteditable="true" role="textbox" id="text" aria-label="Ne düşünüyorsun, Deneme?"></div><div id="media"></div>
+    <div role="button" tabindex="0" id="photo" aria-label="${q.has("bozuk") ? "Medya" : "Fotoğraf/video"}">🖼</div>
+    <div role="button" tabindex="0" id="last" class="blue" aria-label="${last}" aria-disabled="true">${last}</div></div>`);
+  send({ step: "Gönderi oluştur" });
+  $("#text").oninput = () => { send({ caption: $("#text").innerText }); if (!$("#file")) $("#last").setAttribute("aria-disabled", "false"); };
+  $("#photo").onclick = () => later(() => {
+    $("#media").innerHTML = `<input id="file" type="file" hidden multiple accept="image/*,image/heif,image/heic,video/*">Fotoğraf/video ekle<div id="prev"></div>`;
+    $("#last").setAttribute("aria-disabled", "true");
+    $("#file").onchange = (e) => {
+      send({ files: [...e.target.files].map((f) => f.name) });
+      if (!q.has("takili")) setTimeout(() => $("#last").setAttribute("aria-disabled", "false"), 600);
+    };
+  });
+  $("#last").onclick = () => { if ($("#last").getAttribute("aria-disabled") !== "true") send({ share: true }); };
+}
+if (q.has("giris")) $("#main").innerHTML = `<input placeholder="E-posta"><input type="password" placeholder="Şifre"><div role="button">Giriş Yap</div>`;
+else home();
+</script>
+</html>
