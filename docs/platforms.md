@@ -16,7 +16,7 @@ Gönderi ve reels için uygulama, onaydan sonra formu ayrı bir Chrome penceresi
 | --- | --- | --- |
 | Instagram gönderi, kaydırmalı | Evet, instagram.com | Formu dolduruyor (en çok 10 dosya; bloglar 20 diyor) |
 | Instagram Reels | Evet, instagram.com (müzik kitaplığı yok) | Formu dolduruyor |
-| Instagram hikaye | Kaynaklar instagram.com'da genelde yok, Meta Business Suite'te var diyor. `instagram.com/create/story` adresi giriş istiyor, yani var olabilir | Business Suite'i açıyor |
+| Instagram hikaye | Hayır. Girişli hesapta menüde yok, `instagram.com/create/story` ana sayfaya dönüyor (bakıldı). Kaynaklar Meta Business Suite'te var diyor | Business Suite'i açıyor |
 | Facebook gönderi | Evet | Formu dolduruyor (gerçek sayfada denenmedi) |
 | Facebook hikaye, Reels | `/stories/create` ve `/reels/create` adresleri var (olmayan adres 404 veriyor). Hikayede video konusunda kaynaklar çelişiyor | Sayfayı açıyor |
 | LinkedIn gönderi | Evet, en çok 20 fotoğraf | Metinli bağlantıyı açıyor (giriş yapılmış hesapta denenmedi) |

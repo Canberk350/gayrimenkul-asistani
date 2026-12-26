@@ -41,8 +41,8 @@
     "dailyLimit": 3,
     "url": "https://www.instagram.com/",
     "steps": [
-      "Açılan sayfada solda + (Oluştur) düğmesine basın.",
-      "Dosyayı göster'e basıp videoyu ya da fotoğrafları sayfaya sürükleyin (birden çok fotoğraf kaydırmalı gönderi olur).",
+      "Açılan sayfada sol menüde Gönderi'ye basın (yoksa önce + Oluştur).",
+      "Dosyayı göster'e basıp videoyu ya da fotoğrafları sayfaya sürükleyin (birden çok fotoğraf kaydırmalı gönderi olur). İki kez İleri'ye basın.",
       "Açıklama kutusunda Ctrl + V'ye basın; metin kopyalandı.",
       "Kontrol edip Paylaş'a basın."
     ],

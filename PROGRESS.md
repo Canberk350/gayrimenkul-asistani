@@ -76,7 +76,18 @@
 - **Gerçek WhatsApp'ta denendi** (2.2649, Türkçe): kişiye mesaj 4,7 sn, metin açıklamaya geçti. Kişi seçmeli akış yalnızca sahte pencerede denendi.
 - **Durum** da otomatik: Durum → Durum ekle → Fotoğraflar ve Videolar → dosya penceresi. Fotoğraf 7,7 sn, video 5,9 sn; önizlemede duruyor, gönder okuna basılmıyor (adında gönder/paylaş geçen düğmeye basmayı kod reddeder). Düğme adları `config/platforms.json`'da; WhatsApp bir adı değiştirirse oraya eklenir.
 - **İkinci gerçek deneme, üç düzeltme:** (1) WhatsApp odağı bir kez alınca Ctrl+V'yi çoğu zaman yok sayıyordu; odak artık iki kez veriliyor (ölçüm: iki kez 6/6, tek 5/6 ve daha az). (2) Aynı sohbette ikinci denemede WhatsApp metni eskisinin arkasına ekliyor; yalnızca bizim metnimizin tekrarıysa teke indiriliyor, danışmanın kendi taslağı varsa durulur. (3) Dosya penceresi yeni bir klasörde dosyayı almadan yalnızca klasöre gidebiliyor; pencere açık kaldıkça dosya yeniden veriliyor. Sonuç: mesaj 4/4, yeni klasörden Durum 2/2.
-- Instagram gerçek ekranları hâlâ bakılamadı: Canberk'in Chrome'u giriş sayfasında, Claude in Chrome eklentisi kurulu değil.
+
+## Gerçek Instagram ekranları (26 Aralık 2026)
+
+Canberk'in izniyle, girişli olduğu Firefox'ta ayrı bir pencerede bakıldı (Türkçe arayüz). Deneme dosyalarıyla son ekrana kadar gidildi, Paylaş'a basılmadı, taslaklar silindi.
+
+- **Gönderi:** menüde doğrudan "Gönderi" (Oluştur yok) → Bilgisayardan seç → Kırp ("Kırpmayı seç" → Orijinal) → İleri → Düzenle → İleri → "Bir açıklama ekle..." → Paylaş.
+- **Reels:** aynı yol; dosyadan sonra Kırp ekranının üstüne "Video gönderileri artık Reels videoları oldu / Tamam" geliyor. Düzenle ekranında Kapak fotoğrafı → Bilgisayardan seç çalışıyor.
+- **Hikaye:** bilgisayar sitesinde yok. Yapay zekanın Instagram hikaye denemesi kaldırıldı; kart Business Suite'i açıyor.
+- Eski ayarla uygulama gerçek sayfada ilk adımda dururdu. `config/publish.json`, `publish.ts` ve sahte sayfa gerçeğine göre düzeltildi (eski menü `?eski=1` ile hâlâ deneniyor).
+- Son ekranda "Şurada paylaş: Facebook" anahtarı var (kapalı geliyor); tek paylaşımla iki yere gönderebilir, uygulama dokunmuyor.
+- **YouTube:** `youtube.com/upload` girişli hesapta yükleme penceresini açıyor. Dosya seçilmedi, çünkü kanala taslak yükler.
+- **Denenmedi:** uygulamanın kendisi gerçek Instagram'da (kendi Chrome profilinde giriş yok); açıklama kutusuna yazma ve gizli dosya alanları yalnızca sahte sayfada denendi. Facebook'ta oturum kapalıydı.
 - **"Dosyayı göster" Belgelerim'i açıyordu:** yolda boşluk olunca Node bütün parametreyi tırnağa alıyor, Explorer anlamıyordu (`src/lib/reveal.ts`).
 
 ## Paylaşımda bekleme yok, WhatsApp Durum, Grok'a arama (26 Aralık 2026)

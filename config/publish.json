@@ -5,6 +5,7 @@
   "uploadWaitMs": 180000,
   "instagram": {
     "url": "https://www.instagram.com/",
+    "_comment": "Türkçe adlar 26 Aralık 2026'da gerçek instagram.com'dan alındı.",
     "kinds": [
       "reels",
       "gönderi"
@@ -14,8 +15,10 @@
       "create": [
         "Oluştur",
         "Yeni gönderi",
+        "Gönderi",
         "Create",
-        "New post"
+        "New post",
+        "Post"
       ],
       "post": [
         "Gönderi",
@@ -26,6 +29,7 @@
         "OK"
       ],
       "crop": [
+        "Kırpmayı seç",
         "Kırpma seç",
         "Select crop"
       ],
@@ -38,6 +42,8 @@
         "Next"
       ],
       "caption": [
+        "Bir açıklama ekle...",
+        "Bir açıklama ekle…",
         "Açıklama yaz...",
         "Açıklama yaz…",
         "Write a caption...",
@@ -85,15 +91,11 @@
         "pages": {
           "gönderi": {
             "url": "https://www.instagram.com/",
-            "goal": "Instagram'da yeni gönderi. Oluştur, Gönderi, dosyaları ekle, İleri ile ilerle, açıklamaya metni yaz."
+            "goal": "Instagram'da yeni gönderi. Sol menüde Gönderi (yoksa Oluştur, sonra Gönderi), dosyaları ekle, İleri ile ilerle, açıklamaya metni yaz."
           },
           "reels": {
             "url": "https://www.instagram.com/",
-            "goal": "Instagram'da videoyu yeni gönderi (Reels) olarak hazırla. Oluştur, Gönderi, dosyayı ekle, İleri ile ilerle, açıklamaya metni yaz."
-          },
-          "hikaye": {
-            "url": "https://www.instagram.com/",
-            "goal": "Instagram hikayesi. Oluştur menüsünde hikaye seçeneği varsa kullan; yoksa dur."
+            "goal": "Instagram'da videoyu yeni gönderi (Reels) olarak hazırla. Sol menüde Gönderi (yoksa Oluştur, sonra Gönderi), dosyayı ekle, çıkan bilgide Tamam, İleri ile ilerle, açıklamaya metni yaz."
           }
         }
       },

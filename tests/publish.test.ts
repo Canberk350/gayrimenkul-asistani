@@ -61,7 +61,7 @@ describe.skipIf(!CHROME)("filling Instagram", () => {
     expect(publisher.status()).toMatchObject({ state: "ready" });
     expect(fake.state()).toMatchObject({
       video: { name: "tanıtım videosu.mp4", size: 1000 }, cover: { name: "kapak.jpg", size: 100 },
-      crop: "Orijinal", step: "Yeni reels videosu", shared: 0,
+      crop: "Orijinal", step: "Yeni Reels videosu", shared: 0,
     });
     expect(String(fake.state().caption).replace(/\s+/g, " ").trim()).toBe(caption.replace(/\s+/g, " "));
     await publisher.close();
@@ -72,6 +72,14 @@ describe.skipIf(!CHROME)("filling Instagram", () => {
     await expect(safeClick(page.getByText("Paylaş"), 1000)).rejects.toThrow(/basmaz/);
     expect(await page.title()).toBe("");
     await browser.close();
+  });
+
+  it.each(["?eski=1", "?gec=1"])("also with the older menu, and when the note about Reels comes late (%s)", async (query) => {
+    const publisher = publisherFor(query);
+    await publisher.start(job());
+    expect(publisher.status()).toMatchObject({ state: "ready" });
+    expect(fake.state()).toMatchObject({ crop: "Orijinal", step: "Yeni Reels videosu", shared: 0 });
+    await publisher.close();
   });
 
   it("stops and says where when a button has another name", async () => {

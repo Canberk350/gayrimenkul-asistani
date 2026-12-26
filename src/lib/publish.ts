@@ -118,12 +118,16 @@ export async function fillInstagram(page: Page, job: PublishJob, config: Publish
   await visit(url, create, names.create[0], report);
 
   report("Yeni gönderi açılıyor");
-  await press(create, names.create[0]);
   const post = named(page, names.post);
+  // Either "Gönderi" stands in the side menu itself, or it comes after "Oluştur" (both exist).
+  const direct = await post.isVisible();
+  await press(direct ? post : create, names.create[0]);
   const input = dialog.locator("input[type=file]").first();
-  // Some accounts get a small menu first, others go straight to the file window.
-  await Promise.race([appears(post, config.stepWaitMs), input.waitFor({ state: "attached", timeout: config.stepWaitMs }).catch(() => {})]);
-  if ((await input.count()) === 0) await press(post, names.post[0]);
+  if (!direct) {
+    // Some accounts get a small menu first, others go straight to the file window.
+    await Promise.race([appears(post, config.stepWaitMs), input.waitFor({ state: "attached", timeout: config.stepWaitMs }).catch(() => {})]);
+    if ((await input.count()) === 0) await press(post, names.post[0]);
+  }
 
   report(job.files.length > 1 ? `${job.files.length} dosya yükleniyor` : "Dosya yükleniyor");
   await input.waitFor({ state: "attached", timeout: config.stepWaitMs }).catch(() => {
@@ -132,9 +136,10 @@ export async function fillInstagram(page: Page, job: PublishJob, config: Publish
   await input.setInputFiles(job.files, { timeout: config.uploadWaitMs });
   const next = named(dialog, names.next);
   const ok = named(page, names.ok);
-  await need(next.or(ok).first(), names.next[0], config.uploadWaitMs);
-  if (await ok.isVisible()) await safeClick(ok, config.stepWaitMs);
-  await need(next, names.next[0]);
+  // For a video, a note ("Video gönderileri artık Reels videoları oldu") lies over the page, sometimes a moment later.
+  await page.addLocatorHandler(ok, () => safeClick(ok, config.stepWaitMs));
+  // Pressed only by this handler, right before the next click: "İleri" already stands behind the note.
+  await need(next, names.next[0], config.uploadWaitMs);
 
   // Instagram crops to a square unless told otherwise. Not worth stopping for: the user sees it.
   const crop = named(dialog, names.crop);
@@ -156,7 +161,7 @@ export async function fillInstagram(page: Page, job: PublishJob, config: Publish
   };
   await forward();
 
-  const caption = names.caption.map((n) => page.getByLabel(n, { exact: true })).reduce((a, b) => a.or(b)).first();
+  const caption = names.caption.map((n) => page.getByLabel(n, { exact: true }).or(page.getByRole("textbox", { name: n, exact: true }))).reduce((a, b) => a.or(b)).first();
   const coverInput = dialog.locator("input[type=file][accept*=image]:not([accept*=video])").first();
   if (job.cover) {
     report("Kapak fotoğrafı ekleniyor");
