@@ -106,7 +106,9 @@ function tools(page: Page, site: string, config: PublishConfig, forbidden?: stri
     const password = page.locator("input[type=password]").filter({ visible: true }).first();
     await appears(home.or(password).first(), config.stepWaitMs);
     if (await home.isVisible()) return;
-    if (!(await password.isVisible())) await need(home, what, 1);
+    // Some sign-in pages show no password field yet: "continue as", a code, a notice.
+    const signIn = /\/(accounts|login|challenge|checkpoint|two_factor|two_step_verification)\b/.test(new URL(page.url()).pathname);
+    if (!signIn && !(await password.isVisible())) await need(home, what, 1);
     await toFront(page);
     report(`Açılan Chrome penceresinde ${site} hesabınıza giriş yapın; sonra kendiliğinden devam eder`, true);
     if (!(await appears(home, config.loginWaitMs))) throw new PublishStop(`${site} girişi yapılmadığı için durduruldu. Giriş yapıp yeniden başlatın.`, true);
@@ -247,6 +249,9 @@ export async function fillFacebook(page: Page, job: PublishJob, config: PublishC
   }
 }
 
+/** Chrome could not reach the site at all. */
+const OFFLINE = /net::ERR_(INTERNET_DISCONNECTED|NAME_NOT_RESOLVED|NETWORK_CHANGED|CONNECTION|UNSAFE_PORT|ADDRESS_UNREACHABLE|TIMED_OUT|PROXY)/;
+
 const SITES = { instagram: fillInstagram, facebook: fillFacebook };
 const siteOf = (platform: string) => (Object.hasOwn(SITES, platform) ? (platform as keyof typeof SITES) : null);
 
@@ -310,7 +315,7 @@ export function createPublisher(config: PublishConfig, launch: Launch = launchCh
         } catch (error) {
           // The page is not as expected: an AI looks for the way, from the start and in a new tab.
           const kind = job.kind ?? "gönderi";
-          if ((error instanceof PublishStop && error.final) || page.isClosed() || !decide || !canUseAi(job.platform, kind, job.files.length)) throw error;
+          if (OFFLINE.test(String(error)) || (error instanceof PublishStop && error.final) || page.isClosed() || !decide || !canUseAi(job.platform, kind, job.files.length)) throw error;
           log("warn", "publish.ai_takes_over", { share: job.shareId, error: String((error as Error).message ?? error).slice(0, 500) });
           report("Sayfa beklenenden farklı, yapay zeka devraldı");
           const again = await page.context().newPage();
@@ -331,6 +336,7 @@ export function createPublisher(config: PublishConfig, launch: Launch = launchCh
       current.text = error instanceof PublishStop ? message
         : !page && /executable|not found|channel/i.test(message) ? "Google Chrome bulunamadı. Chrome kurulu olmalı."
           : !page ? "Paylaşım penceresi açılamadı. Açık kalmış bir paylaşım penceresi varsa kapatıp tekrar deneyin."
+            : OFFLINE.test(message) ? "İnternet bağlantısı yok gibi görünüyor. Bağlantıyı kontrol edip Yeniden dene'ye basın."
             : page.isClosed() ? "Paylaşım penceresi kapatıldı." : "Sayfa beklendiği gibi davranmadı, durduruldu.";
       log("error", "publish.stopped", { share: job.shareId, at: current.text, error: message.slice(0, 1500) });
       if (page && !page.isClosed()) {

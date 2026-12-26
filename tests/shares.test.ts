@@ -8,7 +8,7 @@ import type { OfficeConfig } from "../src/lib/office";
 import type { Provider } from "../src/lib/providers/types";
 import type { Publisher } from "../src/lib/publish";
 import { revealArgument } from "../src/lib/reveal";
-import { fullText, loadPlatforms, pageLink, tooLong, normalizePhone, parseShareBlocks, phoneFromUser, whatsappLink } from "../src/lib/shares";
+import { dropStrangePhones, fullText, loadPlatforms, pageLink, tooLong, normalizePhone, parseShareBlocks, phoneFromUser, whatsappLink } from "../src/lib/shares";
 import { searchNames, type Attacher, type AttachJob } from "../src/lib/whatsapp";
 
 let dir: string;
@@ -126,6 +126,43 @@ describe("sharing", () => {
     expect(after.shares[0]).toMatchObject({ title: "Yeni ad", has_cover: true });
     expect(opened).toEqual([]);
     expect(fullText({ title: "", text: "a", tags: "" })).toBe("a");
+  });
+
+  it("changes a card's video for another one of the same listing, and only that", async () => {
+    const idle: Publisher = { status: () => null, canFill: () => false, canUseAi: () => false, isOpen: () => false, close: () => undefined, start: () => Promise.resolve() };
+    const dir = path.join(office.root, "MÜŞTERİLER", "ÖRNEK");
+    writeFileSync(path.join(dir, "ikinci.mp4"), "22");
+    writeFileSync(path.join(office.root, "MÜŞTERİLER", "baska.mp4"), "3");
+    const chat = chatAnswering("```paylaş\nplatform: instagram\ntür: reels\ndosya: MÜŞTERİLER/ÖRNEK/tanıtım videosu.mp4\nmetin: x\n```", async () => {}, idle);
+    const { shares: [card] } = await chat.send("paylaş");
+    expect(chat.shareVideos(card.id).videos).toEqual(["MÜŞTERİLER/ÖRNEK/tanıtım videosu.mp4", "MÜŞTERİLER/ÖRNEK/ikinci.mp4"]);
+    expect(() => chat.changeShareVideo(card.id, "MÜŞTERİLER/baska.mp4")).toThrow(/bulunamadı/);
+    expect(() => chat.changeShareVideo(card.id, "../gizli.mp4")).toThrow(/bulunamadı/);
+    expect(chat.changeShareVideo(card.id, "MÜŞTERİLER/ÖRNEK/ikinci.mp4").shares[0].files).toEqual([{ name: "ikinci.mp4", bytes: 2 }]);
+    await chat.startShare(card.id, { text: "x" });
+    expect(() => chat.changeShareVideo(card.id, "MÜŞTERİLER/ÖRNEK/tanıtım videosu.mp4")).toThrow(/işaretleyin/);
+  });
+
+  it("takes phone numbers out that the user did not type", () => {
+    const seen = "Satılık zeytinlik, 6.131,51 m².\n\nMesaj gönderebilir ya da arayabilirsiniz:\n0535 111 22 33";
+    expect(dropStrangePhones(seen, "paylaş")).toEqual({ text: "Satılık zeytinlik, 6.131,51 m².\n\nMesaj gönderebilir ya da arayabilirsiniz.", dropped: ["0535 111 22 33"] });
+    expect(dropStrangePhones(seen, "numaram 0535 1112233 yaz").text).toBe(seen);
+    expect(dropStrangePhones("📞 Tel: +90 (232) 111 22 33\nBekleriz", "").text).toBe("Bekleriz");
+    expect(dropStrangePhones("Bilgi için 5351112233 arayın.", "").text).toBe("Bilgi için arayın.");
+    const numbers = "Fiyat 2.681.922 TL – 3.277.905 TL, ada 165 / 430, https://a.com/ilan/1053511122334";
+    expect(dropStrangePhones(numbers, "")).toEqual({ text: numbers, dropped: [] });
+  });
+
+  it("keeps the adviser's own number in a post and takes a strange one out", async () => {
+    const block = "```paylaş\nplatform: facebook\nmetin: Arayın: 0535 111 22 33\n```";
+    const chat = chatAnswering(block, async () => {});
+    const before = await chat.send("facebookta paylaş");
+    expect(before.shares[0].text).toBe("Arayın");
+    expect(before.messages.at(-1)!.content).toContain("0535 111 22 33");
+    expect(() => chat.setAgentPhone("12")).toThrow(/okunamadı/);
+    chat.setAgentPhone(" 0535 111  22 33 ");
+    expect(chat.officeInfo().phone).toBe("0535 111 22 33");
+    expect((await chat.send("facebookta paylaş")).shares.at(-1)!.text).toBe("Arayın: 0535 111 22 33");
   });
 
   it("looks for a named person in WhatsApp, also when there is only a text", async () => {

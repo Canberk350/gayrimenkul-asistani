@@ -55,6 +55,7 @@ export default function SettingsPage() {
   const [sessions, setSessions] = useState<SessionSummary[]>([]);
   const [today, setToday] = useState<string | null>(null);
   const [office, setOffice] = useState<OfficeInfo | null>(null);
+  const [phone, setPhone] = useState("");
   const [loading, setLoading] = useState(false);
   const [working, setWorking] = useState<string | null>(null);
   const [confirm, setConfirm] = useState<Account | null>(null);
@@ -108,7 +109,7 @@ export default function SettingsPage() {
       .then((r) => r.json())
       .then((s) => { setSessions(s.sessions ?? []); setToday(s.today ?? null); })
       .catch(() => {});
-    fetch("/api/office", { cache: "no-store" }).then((r) => r.json()).then(setOffice).catch(() => {});
+    fetch("/api/office", { cache: "no-store" }).then((r) => r.json()).then((o) => { setOffice(o); setPhone(o.phone ?? ""); }).catch(() => {});
   }, [load]);
 
   // After "Giriş yap", re-check for a while so the card turns green by itself.
@@ -144,6 +145,16 @@ export default function SettingsPage() {
       notify("Uygulamaya ulaşılamadı.", "action");
     } finally {
       setWorking(null);
+    }
+  }
+
+  async function savePhone() {
+    try {
+      const response = await fetch("/api/office", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ phone }) });
+      const body = await response.json();
+      notify(response.ok ? (body.phone ? "Numaranız kaydedildi." : "Numara kaldırıldı.") : body.error ?? "Kaydedilemedi.", "action");
+    } catch {
+      notify("Uygulamaya ulaşılamadı.", "action");
     }
   }
 
@@ -208,6 +219,15 @@ export default function SettingsPage() {
               </dl>
             </section>
           )}
+
+          <section>
+            <h2 className="section-title">Telefonunuz</h2>
+            <p className="muted section-lead">Paylaşım ve ilan metinlerinin sonuna yazılır. Belgelerden gelen başka numaralar metinden çıkarılır.</p>
+            <form className="phone-form" onSubmit={(e) => { e.preventDefault(); void savePhone(); }}>
+              <input className="share-input" type="tel" value={phone} maxLength={25} placeholder="0532 111 22 33" aria-label="Telefonunuz" onChange={(e) => setPhone(e.target.value)} />
+              <button className="primary">Kaydet</button>
+            </form>
+          </section>
 
           <section>
             <h2 className="section-title">Yapay zeka hesapları</h2>

@@ -1,12 +1,12 @@
 import { lookup } from "node:dns/promises";
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, writeFileSync, statSync } from "node:fs";
 import path from "node:path";
 import type { AppConfig } from "./config";
 import { loadConfig, loadRole } from "./config";
 import { getDb, type Db } from "./db";
 import { agyResetTime } from "./accounts";
 import {
-  addEvent, addMessage, addMoves, addShare, approveShare, createChat, currentChat, failStaleRunning, finishMessage, followCustomer, getProviderStatuses, getSession, getShare,
+  addEvent, addMessage, addMoves, addShare, approveShare, setShareFiles, createChat, currentChat, failStaleRunning, finishMessage, followCustomer, getProviderStatuses, getSession, getShare,
   getSessionState, getSetting, listSessions, localDay, messageMoves, markShareOpened, messageSession, sessionEvents, sessionMessages, sessionMoves, sessionShares, setCustomer,
   setMoveStatus, setProviderStatus, setSessionState, setSetting, updateMessage,
   type FileMove, type Message, type Session, type SessionSummary,
@@ -24,7 +24,7 @@ import {
 import {
   createListing, findFinished, finishMove, listingFolder, matchListing, parseListingBlocks, reopenMove,
 } from "./listings";
-import { moveOne, parseMoveBlocks, planMoves, reason } from "./moves";
+import { moveOne, parseMoveBlocks, planMoves, reason, findEntry } from "./moves";
 import { providerFor } from "./providers";
 import type { Provider, RunContext } from "./providers/types";
 import {
@@ -32,10 +32,10 @@ import {
   readableTime, tierFor, type Selection,
 } from "./routing";
 import {
-  fullText, isStatus, loadPlatforms, openInWindows, pageFor, parseShareBlocks, pathsForDialog, phoneFromUser, resolveShareFiles, whatsappKind, whatsappLink,
+  dropStrangePhones, normalizePhone, fullText, isStatus, loadPlatforms, openInWindows, pageFor, parseShareBlocks, pathsForDialog, phoneFromUser, resolveShareFiles, whatsappKind, whatsappLink,
   type Opener, type ShareFile,
 } from "./shares";
-import { isMedia } from "./media";
+import { isMedia, isVideo, listVideos } from "./media";
 import {
   DetailError, NO_DETAILS, detailLines, ensureListing, getListing, readDetails, saveDetails, syncStatus, type ListingDetails,
 } from "./listing-details";
@@ -143,6 +143,8 @@ export interface ChatDeps {
 const BROWSER_ANSWER_MS = 25_000;
 const SELECTION_KEY = "selection";
 const NAMES_KEY = "listing_labels";
+/** The adviser's own number: the only one that may stand in a public text without being typed in the chat. */
+const PHONE_KEY = "agent.phone";
 const MAX_LISTING_NAME = 80;
 const TEXT_ATTACHMENT = /\.(txt|md|csv|json|html?)$/i;
 
@@ -476,7 +478,16 @@ export function createChatService(deps: ChatDeps) {
     const names = listingNames();
     const labels: Record<string, ListingLabel> = Object.fromEntries(listings.map((l) => [l, listingLabel(office, l, names[l])]));
     const details: Record<string, ListingDetails> = Object.fromEntries(listings.map((l) => [l, getListing(deps.db, l) ?? NO_DETAILS]));
-    return { root: office.root, exists, customersDir: office.customersDir, customers: exists ? listCustomers(office) : [], listings, labels, details };
+    return { root: office.root, exists, customersDir: office.customersDir, customers: exists ? listCustomers(office) : [], listings, labels, details, phone: agentPhone() };
+  }
+
+  const agentPhone = () => getSetting<string>(deps.db, PHONE_KEY) ?? "";
+
+  function setAgentPhone(raw: string): { phone: string } {
+    const phone = raw.replace(/\s+/g, " ").trim();
+    if (phone && (phone.length > 25 || !normalizePhone(phone))) throw new UserError("Telefon numarası okunamadı. Örnek: 0532 111 22 33");
+    setSetting(deps.db, PHONE_KEY, phone);
+    return { phone };
   }
 
   /** Remembers a name or owner for a listing; empty values go back to what the folder says. */
@@ -792,6 +803,11 @@ export function createChatService(deps: ChatDeps) {
         problems.push("WhatsApp Durum için fotoğraf ya da video gerekiyor. Hangisi paylaşılsın?");
         continue;
       }
+      const checked = dropStrangePhones(share.text, `${userText}\n${agentPhone()}`);
+      if (checked.dropped.length) {
+        share.text = checked.text;
+        problems.push(`${platform.label}: metindeki telefon numarası (${checked.dropped.join(", ")}) çıkarıldı, çünkü siz yazmadınız; belgelerden gelmiş olabilir. Kendi numaranızsa bir kez **Ayarlar**'a yazın`);
+      }
       const social = share.platform !== "whatsapp" && !platform.form;
       const words = social ? { text: lowerTagsIn(share.text), tags: tagLine(share.tags, loadTags(), platform.tagLimit) } : { text: share.text, tags: share.tags };
       addShare(deps.db, messageId, {
@@ -814,6 +830,31 @@ export function createChatService(deps: ChatDeps) {
     const gone = files.find((f) => !existsSync(f.path));
     if (gone) throw new UserError(`${gone.name} artık yerinde değil. Paylaşımı yeniden hazırlatın.`);
     return { share, sessionId, platform, files };
+  }
+
+  /** The other videos of the listing a card's video lies in, to change it for. */
+  function shareVideos(id: number): { videos: string[] } {
+    const { files } = storedShare(id);
+    if (!deps.office || files.length !== 1 || !isVideo(files[0].name)) return { videos: [] };
+    const own = path.relative(deps.office.root, files[0].path).replaceAll("\\", "/");
+    if (own.startsWith("..") || path.isAbsolute(own)) return { videos: [] }; // came with the chat
+    const base = [...listActiveListings(deps.office), ...listCustomers(deps.office)]
+      .map((c) => path.relative(deps.office!.root, customerDir(deps.office!, c) ?? deps.office!.root).replaceAll("\\", "/")).find((dir) => dir && own.startsWith(`${dir}/`));
+    if (!base) return { videos: [] };
+    const videos = listVideos(deps.office).map((v) => v.path).filter((p) => p.startsWith(`${base}/`));
+    return { videos: [own, ...videos.filter((p) => p !== own)] };
+  }
+
+  function changeShareVideo(id: number, wanted: unknown): ChatState {
+    const { share, sessionId } = storedShare(id);
+    if (publisher.status()?.state === "running") throw new UserError("Bir paylaşım dolduruluyor. Bitmesini bekleyin.");
+    const status = publicationOf(share.publication_id)?.status;
+    if (status && status !== "abandoned") throw new UserError("Bu kart açılmış. Önce paylaşıp paylaşmadığınızı işaretleyin.");
+    // Only from the list the card itself offers.
+    if (!shareVideos(id).videos.includes(String(wanted))) throw new UserError("Bu video bulunamadı.");
+    const { full } = findEntry(deps.office!, String(wanted));
+    setShareFiles(deps.db, id, JSON.stringify([{ name: path.basename(full), path: full, bytes: statSync(full).size }]));
+    return state(sessionId);
   }
 
   /** "Onayla ve başlat": stores what the user approved, then fills the form or opens the page. */
@@ -1026,6 +1067,7 @@ export function createChatService(deps: ChatDeps) {
           stateForPrompt(getSessionState<ConversationState>(db, session.id)),
           eventSummary(sessionEvents(db, session.id, SUMMARY_EVENTS, config.history.eventSummaryMax), labelOf, office?.root),
           handover ? HANDOVER : "",
+          sharing && agentPhone() ? `Danışmanın kendi telefonu: ${agentPhone()}. Sosyal medya ve ilan metinlerinin sonuna iletişim için bunu yaz (danışman istemediyse yazma).` : "",
           report ? `Uygulamanın kayıtlarından çıkan rapor:\n${report}\n\nUygulama bu raporu cevabının altına kendisi ekler. Sen en çok üç cümlelik sade bir özet yaz: tabloyu tekrarlama, rakam yazma, kayıtta olmayan bir şey ekleme. "Kayıt bulunamadı" yazıyorsa yalnızca bunu söyle. Dosya oluşturma.` : "",
         ].filter(Boolean).join("\n\n");
         const prompt = buildPrompt(role, history, text, config.history,
@@ -1175,7 +1217,7 @@ export function createChatService(deps: ChatDeps) {
     return true;
   }
 
-  return { state, newChat, chooseCustomer, officeInfo, nameListing, keepUploads, send, retry, runMoves, startShare, openShare, settleShare, shareFile, shareCover, publishStatus, needShareWindowClosed, videoInfo, startVideo, cancelVideo, stop, activity, isBusy, selection, setSelection };
+  return { state, newChat, chooseCustomer, officeInfo, nameListing, setAgentPhone, keepUploads, send, retry, runMoves, startShare, openShare, settleShare, shareVideos, changeShareVideo, shareFile, shareCover, publishStatus, needShareWindowClosed, videoInfo, startVideo, cancelVideo, stop, activity, isBusy, selection, setSelection };
 }
 
 export type ChatService = ReturnType<typeof createChatService>;

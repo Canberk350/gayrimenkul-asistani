@@ -5,7 +5,7 @@
 import { spawn } from "node:child_process";
 import { existsSync } from "node:fs";
 import path from "node:path";
-import { ROOT, appPort, health, isBuilt, keepLock, openBrowser, sleep, startServer, takeLock, waitHealthy } from "./lib/app-control.mjs";
+import { ROOT, appPort, health, isBuilt, isStale, keepLock, openBrowser, sleep, startServer, stopServer, takeLock, waitHealthy } from "./lib/app-control.mjs";
 import { UPDATE_BRANCH, failedLately, findUpdate, isInstalled, rememberFailure } from "./lib/updates.mjs";
 
 const port = appPort();
@@ -55,6 +55,10 @@ async function main() {
     await update(now).catch(() => {}); // whatever goes wrong here, the app still opens
     now = await health(port);
     if (now === "other") return 2;
+    if (now && !now.busy && isStale(now)) {
+      await stopServer(port);
+      now = null;
+    }
     if (!now) {
       if (!isBuilt()) return 4;
       startServer(port);

@@ -132,6 +132,30 @@ export function normalizePhone(raw: string): string | null {
   return /^\d{10,15}$/.test(digits) ? digits : null;
 }
 
+const PHONE = /(?<![\d.,])(?:(?:\+|00)?90[\s-]?|0)?\(?5\d{2}\)?[\s.-]?\d{3}[\s.-]?\d{2}[\s.-]?\d{2}(?![\d])|(?<![\d.,])(?:\+90[\s-]?|0)\(?[2-4]\d{2}\)?[\s.-]?\d{3}[\s.-]?\d{2}[\s.-]?\d{2}(?![\d])/g;
+
+/**
+ * Takes out phone numbers the user did not type. The papers of a listing hold the owner's number,
+ * and an AI once put such a number into a public post.
+ */
+export function dropStrangePhones(text: string, userText: string): { text: string; dropped: string[] } {
+  const typed = userText.replace(/\D/g, "");
+  const dropped: string[] = [];
+  const lines = text.split("\n").flatMap((line) => {
+    const before = dropped.length;
+    const rest = line.replace(PHONE, (number) => {
+      if (typed.includes(number.replace(/\D/g, "").slice(-10))) return number;
+      dropped.push(number.trim());
+      return "";
+    });
+    if (dropped.length === before) return [line];
+    // Nothing but the number, a sign and a word like "Tel:" was there.
+    return /\p{L}{2}/u.test(rest.replace(/tel(efon)?|gsm|cep|whatsapp|iletişim/giu, "")) ? [rest.replace(/[ \t]{2,}/g, " ").replace(/[\s:(/-]+$/, "")] : [];
+  });
+  if (dropped.length === 0) return { text, dropped };
+  return { text: lines.join("\n").trim().replace(/:$/, "."), dropped };
+}
+
 /** Only a number the user typed is used, so text inside a document can never pick the recipient. */
 export function phoneFromUser(raw: string | null, userText: string): string | null {
   const phone = raw && normalizePhone(raw);

@@ -57,6 +57,8 @@ export default function ChatPage() {
   const { toasts, notify, close } = useToasts();
   const listRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
+  /** A new chat that is still being opened; a message written meanwhile waits for it. */
+  const opening = useRef<Promise<ChatState | null> | null>(null);
 
   const busy = sending || state?.busy === true;
   const busyHere = sending || (state !== null && state.busy && state.runningSessionId === state.sessionId);
@@ -92,15 +94,22 @@ export default function ChatPage() {
 
   const newChat = useCallback(async () => {
     setMenuOpen(false);
-    try {
-      const { ok, body } = await post("/api/chat/new");
-      if (ok) show(body);
-      else notify(body.error ?? "Yeni sohbet açılamadı.");
-    } catch {
-      notify("Uygulamaya ulaşılamadı.", "action");
-    }
-    setText("");
+    setText(""); // now, not afterwards: the user may already be writing the next question
     inputRef.current?.focus();
+    const opened = post("/api/chat/new").then(({ ok, body }) => {
+      if (ok) {
+        show(body);
+        return body as ChatState;
+      }
+      notify(body.error ?? "Yeni sohbet açılamadı.");
+      return null;
+    }, () => {
+      notify("Uygulamaya ulaşılamadı.", "action");
+      return null;
+    });
+    opening.current = opened;
+    await opened;
+    if (opening.current === opened) opening.current = null;
   }, [show, notify]);
 
   // /?session=12 opens that chat; /?yeni=1 (from the settings screen) opens a new one.
@@ -272,9 +281,17 @@ export default function ChatPage() {
     }
   }
 
-  const send = (raw = text) => {
+  const send = async (raw = text) => {
     const message = raw.trim();
-    if (message && uploading === 0) run("/api/chat", { text: message, attachments: pending.map((a) => a.id) }, message);
+    if (!message || uploading > 0) return;
+    if (opening.current) {
+      setText(""); // a second Enter must not send it again
+      const chat = await opening.current;
+      if (!chat) setText(message);
+      else await run("/api/chat", { text: message, attachments: [] }, message, chat, []);
+      return;
+    }
+    await run("/api/chat", { text: message, attachments: pending.map((a) => a.id) }, message);
   };
 
   async function stop() {
@@ -403,6 +420,16 @@ export default function ChatPage() {
       notify("Uygulamaya ulaşılamadı.", "action");
     } finally {
       setMoving(false);
+    }
+  }
+
+  async function changeVideo(share: ShareCard, path: string) {
+    try {
+      const { ok, body } = await post("/api/share", { id: share.id, action: "video", path });
+      if (ok) show(body);
+      else notify(body.error ?? "Video değiştirilemedi.");
+    } catch {
+      notify("Uygulamaya ulaşılamadı.", "action");
     }
   }
 
@@ -627,7 +654,7 @@ export default function ChatPage() {
                     {state?.shares.filter((s) => s.message_id === m.id).map((s) => (
                       <ShareCardView
                         key={s.id} share={s} publish={state.publish} disabled={moving}
-                        onStart={(approved) => openShare(s, approved)} onOpen={() => openShare(s)} onCopy={copy} onShow={(what) => showShareFile(s, what)} onSettle={(answer) => settleShare(s, answer)}
+                        onStart={(approved) => openShare(s, approved)} onOpen={() => openShare(s)} onCopy={copy} onShow={(what) => showShareFile(s, what)} onSettle={(answer) => settleShare(s, answer)} onVideo={(path) => changeVideo(s, path)}
                       />
                     ))}
                     <SavedFiles files={parseList<WrittenFile>(m.files_json)} root={office?.root} onOpen={openFile} />

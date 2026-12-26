@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { size } from "./attachments";
 import { CoverPicker } from "./cover-picker";
 import { dateTime } from "./format";
@@ -26,6 +26,7 @@ interface Props {
   onOpen: () => void;
   onCopy: (text: string) => void;
   onShow: (what: "show" | "cover") => void;
+  onVideo: (path: string) => void;
   onSettle: (answer: "published" | "abandoned" | "unknown") => void;
 }
 
@@ -43,7 +44,7 @@ function planOf(share: ShareCard, auto: boolean, text: string, cover: boolean): 
 }
 
 /** Everything on one screen: the files, the text, what will happen. The button starts it; nothing here ever sends. */
-export function ShareCardView({ share, publish, disabled, onStart, onOpen, onCopy, onShow, onSettle }: Props) {
+export function ShareCardView({ share, publish, disabled, onStart, onOpen, onCopy, onShow, onVideo, onSettle }: Props) {
   const [title, setTitle] = useState(share.title);
   const [text, setText] = useState(share.text);
   const [tags, setTags] = useState(share.tags);
@@ -57,7 +58,17 @@ export function ShareCardView({ share, publish, disabled, onStart, onOpen, onCop
   // WhatsApp on the computer needs no sign-in, so it goes first there; elsewhere an AI does what has no fixed steps.
   const byAi = share.ai && !share.fills && !whatsapp;
   const auto = share.fills || byAi;
-  const source = `/api/share/video?share=${share.id}`;
+  const file = share.files[0]?.name;
+  // The name is only there so that the browser does not keep showing the video from before a change.
+  const source = `/api/share/video?share=${share.id}&v=${encodeURIComponent(file ?? "")}`;
+  const [videos, setVideos] = useState<string[]>([]);
+  useEffect(() => {
+    if (!editing || !video) return;
+    let gone = false;
+    setCoverAt(null);
+    fetch(`/api/share?videos=${share.id}`, { cache: "no-store" }).then((r) => r.json()).then((b) => !gone && setVideos(b.videos ?? [])).catch(() => {});
+    return () => { gone = true; };
+  }, [editing, video, share.id, file]);
   const to = share.person ?? (share.phone ? `+${share.phone}` : null);
   const mine = publish?.shareId === share.id ? publish : null;
   const running = publish?.state === "running";
@@ -95,9 +106,16 @@ export function ShareCardView({ share, publish, disabled, onStart, onOpen, onCop
       {editing && outcome !== "published" && !hasCover && share.files.some((f) => isVideo(f.name) || isPicture(f.name)) && (
         <div className={`share-media${share.files.length > 1 ? " many" : ""}`}>
           {share.files.map((f, i) => isVideo(f.name)
-            ? <video key={f.name} controls preload="metadata" src={`/api/share/video?share=${share.id}&file=${i}`} />
+            ? <video key={f.name} controls preload="metadata" src={`${source}&file=${i}`} />
             : isPicture(f.name) && <img key={f.name} src={`/api/share/video?share=${share.id}&file=${i}`} alt={f.name} />)}
         </div>
+      )}
+      {editing && videos.length > 1 && outcome !== "published" && (
+        <label className="share-video">Bu ilanın videoları
+          <select value={videos[0]} disabled={disabled || running || outcome === "awaiting_user" || outcome === "unknown"} onChange={(e) => onVideo(e.target.value)}>
+            {videos.map((v) => <option key={v} value={v}>{v.split("/").at(-1)}</option>)}
+          </select>
+        </label>
       )}
       {share.files.map((f) => (
         <div key={f.name} className="saved-file">
@@ -124,7 +142,7 @@ export function ShareCardView({ share, publish, disabled, onStart, onOpen, onCop
           {hasCover && (
             <>
               <p className="share-step">Kapak fotoğrafı</p>
-              <CoverPicker src={source} at={coverAt} onChange={setCoverAt} />
+              <CoverPicker key={source} src={source} at={coverAt} onChange={setCoverAt} />
             </>
           )}
           <div className="move-actions">

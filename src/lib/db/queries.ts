@@ -251,6 +251,11 @@ export function approveShare(db: Db, id: number, share: Pick<ShareRow, "title" |
     .run({ ...share, id, at: new Date().toISOString() });
 }
 
+/** Another file on a card that was not shared; the old cover belongs to the old video. */
+export function setShareFiles(db: Db, id: number, filesJson: string): void {
+  db.prepare("UPDATE shares SET files_json = ?, cover_path = NULL, approved_at = NULL WHERE id = ?").run(filesJson, id);
+}
+
 export function markShareOpened(db: Db, id: number): void {
   db.prepare("UPDATE shares SET opened_at = ? WHERE id = ?").run(new Date().toISOString(), id);
 }

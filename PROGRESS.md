@@ -1,5 +1,18 @@
 # İlerleme
 
+## Yazarak paylaşım denemeleri: gerçek Gemini, Instagram ve WhatsApp (26 Aralık 2026, yalnızca `ai-media-automation`)
+
+- **Eski sunucu:** uygulama açıkken yeniden derlenirse kısayol eskisini açmaya devam ediyordu. Artık sunucu derlemeden eskiyse (`startedAt`) ve meşgul değilse yeniden başlatılıyor.
+- **Soru yerine kart:** ilanda birden çok video varsa yapay zeka seçip kartı hazırlıyor; karttaki **Bu ilanın videoları** listesinden değiştiriliyor (`changeShareVideo`, yalnızca aynı ilanın videoları).
+- **"Yapmadı", "devam et"** deyince kart yeniden geliyor.
+- **Gemini'ye daha çok süre:** paylaşımda sessizlik sınırı 25 → 45 sn, toplam 60 → 120 sn. Dosyaları incelerken ChatGPT'ye geçiyordu.
+- **Telefon:** danışmanın yazmadığı ve Ayarlar'da olmayan numara metinden çıkarılıyor (`dropStrangePhones`). Danışmanın kendi numarası **Ayarlar → Telefonunuz**'da.
+- **Gizli not:** başlığı bozuk yazılan durum notu da ayıklanıyor (ChatGPT'de görüldü).
+- **Kaybolan mesaj:** "Yeni sohbet"e basıp hemen yazılan mesaj, sohbet açılana kadar bekletiliyor; önce sessizce siliniyordu.
+- **İnternet yoksa** paylaşım bunu söylüyor, yapay zekaya devretmiyor.
+- **Gerçekte denendi, Paylaş/Gönder'e basılmadı:** Instagram Reels (kaydırılan kapakla, 12 sn), iki fotoğraflı Instagram gönderisi (6 sn), numaraya video + yazı (6 sn), iki fotoğraflı Durum (11 sn).
+- **Denenmedi:** Facebook ve YouTube (uygulamanın Chrome'unda giriş yok), gerçek Instagram'da giriş yaptıktan sonra devam etme.
+
 ## Kısayoldan güncelleme, WhatsApp'ta kişi bulma, kapak şeridi, etiketler (26 Aralık 2026, yalnızca `ai-media-automation`)
 
 - **Güncelleme** (`scripts/launch.mjs`, `scripts/lib/updates.mjs`): simgeye her tıklamada GitHub'daki bütün dallara bakılır. Kurulu sürümün devamı olan en yeni sürüm kurulur; `ai-media-automation`'da yenisi varsa önce o. Kurulumu yine `update.mjs` yapar (yedek, geri dönüş).

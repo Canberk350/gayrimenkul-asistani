@@ -105,6 +105,8 @@ export interface ListingDetails {
 }
 
 export interface OfficeInfo {
+  /** The adviser's own number for public texts; empty until given in Ayarlar. */
+  phone: string;
   root: string;
   exists: boolean;
   customersDir: string;

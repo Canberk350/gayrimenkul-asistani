@@ -46,6 +46,15 @@ export function portOpen(port) {
 
 export const isBuilt = (root = ROOT) => existsSync(path.join(root, ".next", "BUILD_ID"));
 
+/** Whether the server was started before the app was last built: it still runs the old code. */
+export function isStale(h, root = ROOT) {
+  try {
+    return !(h.startedAt > statSync(path.join(root, ".next", "BUILD_ID")).mtimeMs);
+  } catch {
+    return false; // no build: nothing newer to start
+  }
+}
+
 /** Starts `next start` hidden and detached, output to the app's log folder. Returns the pid. */
 export function startServer(port, root = ROOT) {
   const logs = path.join(dataRoot(), "logs");

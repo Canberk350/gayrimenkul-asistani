@@ -17,5 +17,5 @@ function isBusy(): boolean {
 // "app" tells our server apart from anything else that may be listening on the port.
 export async function GET(request: Request) {
   if (!isLocalRequest("GET", request.headers)) return forbidden();
-  return Response.json({ app: "emlak-asistani", pid: process.pid, busy: isBusy(), ...appVersion() });
+  return Response.json({ app: "emlak-asistani", pid: process.pid, busy: isBusy(), startedAt: Math.round(Date.now() - process.uptime() * 1000), ...appVersion() });
 }

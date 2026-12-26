@@ -14,6 +14,7 @@ export async function GET(request: Request) {
 export async function POST(request: Request) {
   if (!isLocalRequest("POST", request.headers)) return forbidden();
   const body = await readBody(request);
+  if (typeof body.phone === "string") return respond("api.office.phone_failed", () => getChat().setAgentPhone(String(body.phone)));
   return respond("api.office.name_failed", () => getChat().nameListing(String(body.listing ?? ""), String(body.name ?? ""), String(body.owner ?? ""),
     body.details && typeof body.details === "object" ? (body.details as Record<string, unknown>) : undefined));
 }

@@ -29,6 +29,10 @@ Asistan bilmediği bilgiyi (fiyat, metrekare, kat…) uydurmaz, size sorar. Bilm
 4. Instagram ve Facebook'ta ayrı bir Chrome penceresi açılır; dosya ve metin kendiliğinden eklenir. Karttan ne yapıldığını izleyebilirsiniz. Sayfa değişmişse yapay zeka yolu kendisi arar; bu 1-2 dakika sürebilir, o pencereye dokunmayın.
 5. Bitince Chrome öne gelir. Kontrol edin, eksik kalan varsa tamamlayın ve **Paylaş**'a (varsa önce **İleri**'ye) siz basın.
 
+**Yanlış video seçildiyse:** karttaki **Bu ilanın videoları** listesinden doğrusunu seçin.
+
+**Telefonunuz:** **Ayarlar → Telefonunuz**'a bir kez yazın; paylaşım metinlerinin sonuna eklenir. Belgelerden gelen başka numaralar metinden çıkarılır.
+
 **Hesaplarınız:** **Ayarlar → Sosyal medya hesapları**'nda her site için **Giriş yap**'a basın. Açılan Chrome penceresinde girişi yapıp pencereyi kapatın; bir kez yeter.
 
 **Birden çok fotoğraf:** ilk fotoğrafı seçince altında diğerleri çıkar. Sırayla üstlerine basın (en çok 10); tek gönderide yana kaydırılır.
@@ -46,6 +50,8 @@ Asistan bilmediği bilgiyi (fiyat, metrekare, kat…) uydurmaz, size sorar. Bilm
 Paylaşımda Gemini yoğunsa beklemeden ChatGPT, o da olmazsa Grok hazırlar. Grok yalnızca yazıyı hazırlar; tarayıcıdaki işi Gemini ya da ChatGPT yapar.
 
 Diğer yerlerde (LinkedIn, YouTube, Instagram hikaye) sayfa açılır; metin kopyalanmış olur, altındaki adımları izlersiniz.
+
+**Olmadıysa** *"yapmadı"* ya da *"tekrar dene"* yazın; kart yeniden gelir.
 
 **Yazarak da isteyebilirsiniz:**
 1. Ne istediğinizi yazın: *"Bornova 3+1'in bilgilerini ve videosunu WhatsApp'tan Ayşe Hanım'a gönder"* ya da *"Bu ilanı Instagram, Facebook ve LinkedIn için hazırla."*

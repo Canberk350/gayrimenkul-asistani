@@ -108,6 +108,18 @@ describe.skipIf(!CHROME)("filling Instagram", () => {
     await publisher.close();
   });
 
+  it("says so when there is no internet, and asks no AI for the way", async () => {
+    const config = loadPublishConfig();
+    config.instagram = { ...config.instagram, url: "http://127.0.0.1:9/" };
+    let asked = 0;
+    const publisher = createPublisher(config, launch, async () => { asked++; return ""; });
+    await publisher.start({ ...job(), kind: "reels" });
+    // Port 9 is closed, or refused by Chrome itself.
+    expect(publisher.status()).toMatchObject({ state: "stopped", text: expect.stringContaining("İnternet bağlantısı yok") });
+    expect(asked).toBe(0);
+    await publisher.close();
+  });
+
   it("waits for the user to sign in and never types there", async () => {
     const publisher = publisherFor("?giris=1", { stepWaitMs: 800, loginWaitMs: 1500 });
     const running = publisher.start(job());

@@ -24,6 +24,14 @@ describe("hidden state", () => {
     expect(two.rest).toBe("a");
   });
 
+  it("hides a state whose mark an AI garbled or left out", () => {
+    // Seen from ChatGPT on 26 December 2026.
+    const seen = 'Hangisini göndereyim?\n\n- `a.mp4`\n\n dur\u06C7m\n{"konu":"Video gönderme","dosyalar":[]}\n```';
+    expect(extractState(seen, 3000)).toEqual({ rest: "Hangisini göndereyim?\n\n- `a.mp4`", state: { konu: "Video gönderme" }, invalid: false });
+    expect(extractState('Tamam.\n{"konu": "x"}', 3000).rest).toBe("Tamam.");
+    expect(extractState('Örnek:\n{"ad": "x"}', 3000).rest).toBe('Örnek:\n{"ad": "x"}');
+  });
+
   it("an answer without a block leaves the state alone", () => {
     expect(extractState("Merhaba.", 3000)).toEqual({ rest: "Merhaba.", state: null, invalid: false });
   });
