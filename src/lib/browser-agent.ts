@@ -9,7 +9,8 @@ import { PublishStop, isPublishButton, safeClick, toFront, type PublishJob, type
 
 export interface AgentConfig {
   maxSteps: number;
-  sites: Record<string, { hosts: string[]; pages: Record<string, { url: string; goal: string }> }>;
+  /** forbidden: buttons that send on this site only, e.g. "Post" on Facebook (on Instagram it opens the form). */
+  sites: Record<string, { hosts: string[]; forbidden?: string[]; pages: Record<string, { url: string; goal: string }> }>;
 }
 
 /** Sends one prompt to an AI and returns its answer. */
@@ -90,6 +91,9 @@ export async function prepareWithAi(
   const site = Object.hasOwn(config.sites, job.platform) ? config.sites[job.platform] : null;
   const start = site?.pages[job.kind ?? "gönderi"];
   if (!site || !start) throw new PublishStop("Yapay zeka bu paylaşımı tarayıcıda hazırlayamıyor.");
+  const own = (label: string) => site.forbidden?.includes(label.trim()) ?? false;
+  const sendsHere = (label: string) => own(label) || sends(label);
+  const offHere = (label: string) => own(label) || offLimits(label);
   const onSite = () => site.hosts.includes(new URL(page.url()).host);
   const password = page.locator("input[type=password]").filter({ visible: true }).first();
   const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
@@ -131,7 +135,7 @@ export async function prepareWithAi(
     const list = await settled();
     if (await password.isVisible()) continue;
     const textIn = !job.caption || list.some((c) => c.type === "metin kutusu" && squash(c.value) === squash(job.caption));
-    const ready = list.some((c) => c.type === "düğme" && sends(c.name) && !c.off);
+    const ready = list.some((c) => c.type === "düğme" && sendsHere(c.name) && !c.off);
     if (filesIn && textIn && ready) return;
 
     // What leaves no choice is done without asking: the only file field, then the only text box.
@@ -156,16 +160,16 @@ export async function prepareWithAi(
       continue;
     }
     // Everything is in and the last button is only waiting for the upload.
-    if (filesIn && textIn && list.some((c) => c.type === "düğme" && sends(c.name))) {
+    if (filesIn && textIn && list.some((c) => c.type === "düğme" && sendsHere(c.name))) {
       report("Yükleme bekleniyor", true);
       const deadline = Date.now() + waits.uploadWaitMs;
-      while (Date.now() < deadline && !(await controls(page).catch(() => [])).some((c) => c.type === "düğme" && sends(c.name) && !c.off)) await sleep(500);
+      while (Date.now() < deadline && !(await controls(page).catch(() => [])).some((c) => c.type === "düğme" && sendsHere(c.name) && !c.off)) await sleep(500);
       if (Date.now() < deadline) continue;
       throw new PublishStop("Dosyanın yüklenmesi bitmedi. Penceredeki sayfayı kontrol edin.");
     }
 
     report(`Yapay zeka sayfaya bakıyor (${step + 1}. adım)`, true);
-    const shown = list.map((c) => `${c.no}. ${c.type}: "${c.name.replaceAll('"', "'")}"${c.type === "metin kutusu" ? (squash(c.value) ? (squash(c.value) === squash(job.caption) ? " (metin yazıldı)" : " (dolu)") : " (boş)") : ""}${c.off ? " (kapalı)" : ""}${c.type === "düğme" && offLimits(c.name) ? " (YASAK)" : ""}`);
+    const shown = list.map((c) => `${c.no}. ${c.type}: "${c.name.replaceAll('"', "'")}"${c.type === "metin kutusu" ? (squash(c.value) ? (squash(c.value) === squash(job.caption) ? " (metin yazıldı)" : " (dolu)") : " (boş)") : ""}${c.off ? " (kapalı)" : ""}${c.type === "düğme" && offHere(c.name) ? " (YASAK)" : ""}`);
     const answer = readAction(await decide([
       "Bir web sayfasında paylaşım formunu adım adım hazırlıyorsun. Tıklamayı uygulama yapar; sen yalnızca sıradaki TEK adımı seçersin.",
       `Hedef: ${start.goal} Dosya sayısı: ${job.files.length}. Metin: ${job.caption ? "var" : "yok"}. Son gönderme düğmesine danışman basar; sen hazırlayıp durursun.`,
@@ -210,7 +214,7 @@ export async function prepareWithAi(
       if (control.type === "dosya alanı") await target.setInputFiles(job.files, { timeout: waits.uploadWaitMs });
       else {
         const chooser = page.waitForEvent("filechooser", { timeout: 5000 }).catch(() => null);
-        await safeClick(target, waits.stepWaitMs, offLimits);
+        await safeClick(target, waits.stepWaitMs, offHere);
         const window = await chooser;
         if (!window) { done.push(`${name} düğmesine basıldı, dosya penceresi açılmadı; ekranda yeni ne var bak`); continue; }
         await window.setFiles(job.files, { timeout: waits.uploadWaitMs });
@@ -218,8 +222,8 @@ export async function prepareWithAi(
       filesIn = true;
       done.push("dosyalar eklendi");
     } else if (answer.yap === "tikla" && control.type === "düğme" && !control.off) {
-      if (offLimits(control.name)) { done.push(`${name} yasak, basılmadı`); continue; }
-      await safeClick(target, waits.stepWaitMs, offLimits);
+      if (offHere(control.name)) { done.push(`${name} yasak, basılmadı`); continue; }
+      await safeClick(target, waits.stepWaitMs, offHere);
       done.push(`${name} düğmesine basıldı`);
     } else done.push(`${answer.yap} ${name} için yapılamaz`);
     await sleep(500);

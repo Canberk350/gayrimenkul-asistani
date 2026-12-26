@@ -19,8 +19,11 @@ export interface PublishConfig {
   uploadWaitMs: number;
   /** maxFiles: photos and videos in one post; more than that is shared by hand. */
   instagram: { url: string; kinds: string[]; maxFiles: number; names: Names };
-  /** composer: how the box on the home page starts, e.g. "Ne düşünüyorsun, Ali?" */
-  facebook: { url: string; kinds: string[]; maxFiles: number; names: Record<"composer" | "photo" | "last", string[]> };
+  /** composer: how the box on the home page starts, e.g. "Ne düşünüyorsun, Ali?"; last: ends a post; share: ends a Reels video or story. */
+  facebook: { url: string; reelsUrl: string; storyUrl: string; kinds: string[]; maxFiles: number; names: Record<"composer" | "photo" | "last" | "next" | "story" | "share", string[]> };
+  linkedin: { url: string; kinds: string[]; maxFiles: number; names: Record<"start" | "media" | "next" | "last", string[]> };
+  /** at: places on the page as CSS, the same in every language. last: buttons that end it. */
+  youtube: { url: string; kinds: string[]; maxFiles: number; at: Record<"pick" | "file" | "title" | "text" | "cover" | "notForKids" | "next" | "public" | "last", string>; last: string[] };
   ai: AgentConfig;
 }
 
@@ -43,6 +46,9 @@ export interface PublishJob {
   files: string[];
   cover: string | null;
   caption: string;
+  /** The same text in two parts, for sites with a field for the title. */
+  title?: string;
+  body?: string;
 }
 
 export interface PublishStatus {
@@ -63,7 +69,7 @@ export class PublishStop extends Error {
 /** passing = only says what is going on; does not belong in the list of what was done. */
 export type Report = (text: string, passing?: boolean) => void;
 
-const FORBIDDEN = /^(paylaş|share|şimdi paylaş|share now|yayınla|publish|gönder|send)$/;
+const FORBIDDEN = /^(paylaş|share|hikayede paylaş|share to story|şimdi paylaş|share now|yayınla|publish|gönder|send)$/;
 
 /** True for a button that would send something out into the world. */
 export const isPublishButton = (label: string) => FORBIDDEN.test(label.trim().toLocaleLowerCase("tr-TR")) || FORBIDDEN.test(label.trim().toLowerCase());
@@ -100,15 +106,24 @@ function tools(page: Page, site: string, config: PublishConfig, forbidden?: stri
     await safeClick(target, config.stepWaitMs, forbidden);
   };
   /** Opens the site; when it asks for a password, waits for the user to sign in by hand. */
-  const visit = async (url: string, home: Locator, what: string, report: Report) => {
+  const visit = async (url: string, home: Locator, what: string, report: Report, signInHere = true) => {
     report(`${site} açılıyor`);
     await page.goto(url, { waitUntil: "domcontentloaded", timeout: 60_000 });
     const password = page.locator("input[type=password]").filter({ visible: true }).first();
-    await appears(home.or(password).first(), config.stepWaitMs);
-    if (await home.isVisible()) return;
     // Some sign-in pages show no password field yet: "continue as", a code, a notice.
-    const signIn = /\/(accounts|login|challenge|checkpoint|two_factor|two_step_verification)\b/.test(new URL(page.url()).pathname);
-    if (!signIn && !(await password.isVisible())) await need(home, what, 1);
+    const signIn = async () => {
+      const { hostname, pathname } = new URL(page.url());
+      return hostname === "accounts.google.com" || /\/(accounts|login|authwall|challenge|checkpoint|two_factor|two_step_verification)\b/.test(pathname) || password.isVisible();
+    };
+    const deadline = Date.now() + config.stepWaitMs;
+    let asked = 0; // a signed-in user may only pass through such a page
+    while (Date.now() < deadline && asked < 8) {
+      if (await home.isVisible()) return;
+      asked = (await signIn()) ? asked + 1 : 0;
+      await new Promise((r) => setTimeout(r, 250));
+    }
+    if (!asked) await need(home, what, 1);
+    if (!signInHere) throw new PublishStop(`${site} girişi yapılmamış. Bu Chrome penceresini kapatın, Ayarlar'daki Sosyal medya hesapları bölümünden giriş yapın, sonra Yeniden dene'ye basın.`, true);
     await toFront(page);
     report(`Açılan Chrome penceresinde ${site} hesabınıza giriş yapın; sonra kendiliğinden devam eder`, true);
     if (!(await appears(home, config.loginWaitMs))) throw new PublishStop(`${site} girişi yapılmadığı için durduruldu. Giriş yapıp yeniden başlatın.`, true);
@@ -120,7 +135,33 @@ function tools(page: Page, site: string, config: PublishConfig, forbidden?: stri
       throw new PublishStop("Metin tam yazılamadı. Penceredeki metni kontrol edip Metni kopyala ile kendiniz yapıştırın.");
     }
   };
-  return { named, appears, need, press, visit, write };
+  /** The last button stays off until the upload is over. */
+  const enabled = async (last: Locator) => {
+    const deadline = Date.now() + config.uploadWaitMs;
+    while (!(await last.isEnabled())) {
+      if (Date.now() > deadline) throw new PublishStop("Dosyanın yüklenmesi bitmedi. Penceredeki gönderiyi kontrol edin.");
+      await new Promise((r) => setTimeout(r, 250));
+    }
+  };
+  const upload = async (input: Locator, files: string[], report: Report) => {
+    report(files.length > 1 ? `${files.length} dosya yükleniyor` : "Dosya yükleniyor");
+    await input.waitFor({ state: "attached", timeout: config.stepWaitMs }).catch(() => {
+      throw new PublishStop(`${site} sayfasında dosya seçme alanı bulunamadı. Sayfa değişmiş olabilir.`);
+    });
+    await input.setInputFiles(files, { timeout: config.uploadWaitMs });
+  };
+  /** Presses "next" page by page until the wanted thing is there. */
+  const until = async (target: Locator, next: Locator, what: string, pages: number) => {
+    for (let i = 0; i < pages && !(await target.isVisible()); i++) {
+      await need(next.or(target).first(), what);
+      if (await target.isVisible()) return;
+      await enabled(next);
+      await safeClick(next, config.stepWaitMs, forbidden);
+      await appears(target, 1500);
+    }
+    await need(target, what);
+  };
+  return { named, appears, need, press, visit, write, enabled, upload, until };
 }
 
 export async function fillInstagram(page: Page, job: PublishJob, config: PublishConfig, report: Report): Promise<void> {
@@ -215,8 +256,10 @@ export async function fillInstagram(page: Page, job: PublishJob, config: Publish
 
 /** A post with photos, a video or only a text. Stops at the last button, whether it says "Paylaş" or "İleri". */
 export async function fillFacebook(page: Page, job: PublishJob, config: PublishConfig, report: Report): Promise<void> {
+  if (job.kind === "reels") return fillFacebookReels(page, job, config, report);
+  if (job.kind === "hikaye") return fillFacebookStory(page, job, config, report);
   const { names, url } = config.facebook;
-  const { named, appears, need, press, visit, write } = tools(page, "Facebook", config, names.last);
+  const { named, need, press, visit, write, enabled, upload } = tools(page, "Facebook", config, names.last);
   const starts = new RegExp(`^(${names.composer.map((n) => n.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|")})`, "i");
   const composer = page.getByRole("button", { name: starts }).filter({ visible: true }).first();
   await visit(url, composer, names.composer[0], report);
@@ -228,31 +271,110 @@ export async function fillFacebook(page: Page, job: PublishJob, config: PublishC
   await need(box, "Metin kutusu");
 
   if (job.files.length > 0) {
-    report(job.files.length > 1 ? `${job.files.length} dosya yükleniyor` : "Dosya yükleniyor");
     const input = dialog.locator("input[type=file][accept*=image]").first();
     if ((await input.count()) === 0) await press(named(dialog, names.photo), names.photo[0]);
-    await input.waitFor({ state: "attached", timeout: config.stepWaitMs }).catch(() => {
-      throw new PublishStop("Facebook sayfasında dosya seçme alanı bulunamadı. Sayfa değişmiş olabilir.");
-    });
-    await input.setInputFiles(job.files, { timeout: config.uploadWaitMs });
+    await upload(input, job.files, report);
   }
   report("Metin yazılıyor");
   if (job.caption) await write(box, job.caption);
 
-  // The last button stays off until the upload is over.
   const last = named(dialog, names.last);
   await need(last, names.last[0]);
-  const deadline = Date.now() + config.uploadWaitMs;
-  while (!(await last.isEnabled())) {
-    if (Date.now() > deadline) throw new PublishStop("Dosyanın yüklenmesi bitmedi. Penceredeki gönderiyi kontrol edin.");
-    await new Promise((r) => setTimeout(r, 250));
+  await enabled(last);
+}
+
+async function fillFacebookReels(page: Page, job: PublishJob, config: PublishConfig, report: Report): Promise<void> {
+  const { names, reelsUrl } = config.facebook;
+  const { named, need, visit, write, enabled, upload, until } = tools(page, "Facebook", config, names.share);
+  const dialog = page.getByRole("dialog").filter({ visible: true }).last();
+  const input = dialog.locator("input[type=file][accept*=video]").first();
+  await visit(reelsUrl, dialog.filter({ has: page.locator("input[type=file]") }), "Reels videosu oluştur", report);
+  await upload(input, job.files, report);
+  const share = named(dialog, names.share);
+  await until(share, named(dialog, names.next), names.next[0], 4);
+  report("Metin yazılıyor");
+  const box = dialog.getByRole("textbox").first();
+  await need(box, "Metin kutusu");
+  if (job.caption) await write(box, job.caption);
+  await enabled(share);
+}
+
+/** The picture or video only: a story on the web has no caption. */
+async function fillFacebookStory(page: Page, job: PublishJob, config: PublishConfig, report: Report): Promise<void> {
+  const { names, storyUrl } = config.facebook;
+  const { named, need, visit, enabled, upload } = tools(page, "Facebook", config, names.share);
+  await visit(storyUrl, named(page, names.story), names.story[0], report);
+  await upload(page.locator("input[type=file][accept*=image]").first(), job.files, report);
+  const share = named(page, names.share);
+  await need(share, names.share[0], config.uploadWaitMs);
+  await enabled(share);
+}
+
+/** Files first, then the text: LinkedIn shows the files on a page of their own, ended by "İleri". */
+export async function fillLinkedin(page: Page, job: PublishJob, config: PublishConfig, report: Report): Promise<void> {
+  const { names, url } = config.linkedin;
+  const { named, need, press, visit, write, enabled, upload, until } = tools(page, "LinkedIn", config, names.last);
+  const start = named(page, names.start);
+  await visit(url, start, names.start[0], report);
+  report("Yeni gönderi açılıyor");
+  await press(start, names.start[0]);
+  const dialog = page.getByRole("dialog").filter({ visible: true }).last();
+  const box = dialog.getByRole("textbox").first();
+  await need(box, "Metin kutusu");
+  if (job.files.length > 0) {
+    await press(named(dialog, names.media), names.media[0]);
+    await upload(page.locator("input[type=file]").last(), job.files, report);
+    await need(named(dialog, names.next), names.next[0], config.uploadWaitMs);
+    await until(box, named(dialog, names.next), names.next[0], 2);
   }
+  report("Metin yazılıyor");
+  if (job.caption) await write(box, job.caption);
+  const last = named(dialog, names.last);
+  await need(last, names.last[0]);
+  await enabled(last);
+}
+
+/** Every page of the upload window up to "Yayınla". YouTube keeps the video as a private draft from the moment the file is in. */
+export async function fillYoutube(page: Page, job: PublishJob, config: PublishConfig, report: Report): Promise<boolean> {
+  const { url, at, last } = config.youtube;
+  const { need, press, visit, write, enabled, upload, until } = tools(page, "YouTube", config, last);
+  const place = (css: string) => page.locator(css).filter({ visible: true }).first();
+  // Google does not let anyone sign in inside a window that a program has opened.
+  await visit(url, place(at.pick), "Dosya seç", report, false);
+  await upload(page.locator(at.file).first(), job.files, report);
+
+  const title = place(at.title);
+  await need(title, "Başlık", config.uploadWaitMs);
+  // YouTube puts the name of the file there a moment later; writing before that would be lost.
+  const deadline = Date.now() + 10_000;
+  while (!squash(await title.innerText()) && Date.now() < deadline) await new Promise((r) => setTimeout(r, 100));
+  report("Başlık ve açıklama yazılıyor");
+  await write(place(at.text), job.body ?? job.caption);
+  if (job.title) await write(title, job.title);
+
+  let coverLeft = false;
+  if (job.cover) {
+    // Only a channel with a confirmed phone may have a cover of its own.
+    const input = page.locator(at.cover).first();
+    coverLeft = !(await input.waitFor({ state: "attached", timeout: 5000 }).then(() => input.setInputFiles(job.cover!, { timeout: config.stepWaitMs })).then(() => true, () => false));
+    if (!coverLeft) report("Kapak fotoğrafı eklendi");
+  }
+  await press(place(at.notForKids), "Çocuklara özel değil");
+  report("Görünürlük sayfasına geçiliyor");
+  const open = place(at.public);
+  await until(open, place(at.next), "İleri", 5);
+  await press(open, "Herkese açık");
+  const done = place(at.last);
+  await need(done, last[0]);
+  await enabled(done);
+  return coverLeft;
 }
 
 /** Chrome could not reach the site at all. */
 const OFFLINE = /net::ERR_(INTERNET_DISCONNECTED|NAME_NOT_RESOLVED|NETWORK_CHANGED|CONNECTION|UNSAFE_PORT|ADDRESS_UNREACHABLE|TIMED_OUT|PROXY)/;
 
-const SITES = { instagram: fillInstagram, facebook: fillFacebook };
+/** true = the cover could not be put in and is left to the user. */
+const SITES: Record<"instagram" | "facebook" | "linkedin" | "youtube", (page: Page, job: PublishJob, config: PublishConfig, report: Report) => Promise<boolean | void>> = { instagram: fillInstagram, facebook: fillFacebook, linkedin: fillLinkedin, youtube: fillYoutube };
 const siteOf = (platform: string) => (Object.hasOwn(SITES, platform) ? (platform as keyof typeof SITES) : null);
 
 /** Windows the user can see; those of the tests are hidden. */
@@ -311,7 +433,7 @@ export function createPublisher(config: PublishConfig, launch: Launch = launchCh
       if (job.ai && decide) await prepareWithAi(page, job, config.ai, config, decide, report);
       else if (site) {
         try {
-          await SITES[site](page, job, config, report);
+          coverLeft = (await SITES[site](page, job, config, report)) === true;
         } catch (error) {
           // The page is not as expected: an AI looks for the way, from the start and in a new tab.
           const kind = job.kind ?? "gönderi";
@@ -327,7 +449,9 @@ export function createPublisher(config: PublishConfig, launch: Launch = launchCh
       } else throw new PublishStop("Bu platformda form doldurulamıyor.");
       await toFront(page);
       current.state = "ready";
-      current.text = job.platform === "whatsapp" ? "Hazır. Chrome penceresinde kontrol edin; gönder tuşuna siz basın." : site === "facebook" ? "Hazır. Chrome penceresinde kontrol edin; İleri ve Paylaş'a siz basın." : "Hazır. Chrome penceresinde kontrol edin; Paylaş'a siz basın.";
+      current.text = job.platform === "whatsapp" ? "Hazır. Chrome penceresinde kontrol edin; gönder tuşuna siz basın." : site === "facebook" && (job.kind ?? "gönderi") === "gönderi" ? "Hazır. Chrome penceresinde kontrol edin; İleri ve Paylaş'a siz basın."
+        : site === "linkedin" ? "Hazır. Chrome penceresinde kontrol edin; Yayınla'ya siz basın."
+        : site === "youtube" ? "Hazır. Chrome penceresinde kontrol edin; Yayınla'ya siz basın. Vazgeçerseniz video YouTube Studio'da taslak kalır; oradan silebilirsiniz." : "Hazır. Chrome penceresinde kontrol edin; Paylaş'a siz basın.";
       if (coverLeft) current.text += " Kapak fotoğrafını da siz seçin.";
       log("info", "publish.ready", { share: job.shareId });
     } catch (error) {
@@ -352,7 +476,7 @@ export function createPublisher(config: PublishConfig, launch: Launch = launchCh
     canFill(platform: string, kind: string | null, files: number): boolean {
       const site = siteOf(platform);
       if (!site || !config[site].kinds.includes(kind ?? "gönderi") || files > config[site].maxFiles) return false;
-      return kind === "reels" ? files === 1 : files > 0 || site === "facebook";
+      return kind === "reels" || kind === "hikaye" ? files === 1 : files > 0 || site === "facebook" || site === "linkedin";
     },
     /** Whether an AI may prepare it in the browser. */
     canUseAi,

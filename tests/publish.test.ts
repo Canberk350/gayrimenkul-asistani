@@ -135,8 +135,8 @@ const photos = () => ["1 salon.jpg", "2 mutfak.jpg", "3 bahçe.jpg"].map((n) => 
 
 it("fills only the kinds and numbers of files a site takes", () => {
   const { canFill } = createPublisher(loadPublishConfig());
-  for (const [platform, kind, files] of [["instagram", "gönderi", 10], ["instagram", null, 1], ["instagram", "reels", 1], ["facebook", "gönderi", 0], ["facebook", null, 10]] as const) expect(canFill(platform, kind, files), `${platform} ${kind} ${files}`).toBe(true);
-  for (const [platform, kind, files] of [["instagram", "gönderi", 0], ["instagram", "gönderi", 11], ["instagram", "reels", 2], ["instagram", "hikaye", 1], ["facebook", "reels", 1], ["facebook", "hikaye", 1], ["linkedin", null, 1], ["youtube", null, 1], ["constructor", null, 1]] as const) expect(canFill(platform, kind, files), `${platform} ${kind} ${files}`).toBe(false);
+  for (const [platform, kind, files] of [["instagram", "gönderi", 10], ["instagram", null, 1], ["instagram", "reels", 1], ["facebook", "gönderi", 0], ["facebook", null, 10], ["facebook", "reels", 1], ["facebook", "hikaye", 1], ["linkedin", null, 0], ["linkedin", null, 9], ["youtube", null, 1], ["youtube", "shorts", 1]] as const) expect(canFill(platform, kind, files), `${platform} ${kind} ${files}`).toBe(true);
+  for (const [platform, kind, files] of [["instagram", "gönderi", 0], ["instagram", "gönderi", 11], ["instagram", "reels", 2], ["instagram", "hikaye", 1], ["facebook", "reels", 2], ["facebook", "hikaye", 2], ["linkedin", null, 10], ["youtube", null, 0], ["youtube", "shorts", 2], ["constructor", null, 1]] as const) expect(canFill(platform, kind, files), `${platform} ${kind} ${files}`).toBe(false);
 });
 
 it.skipIf(!CHROME)("puts several photos into one Instagram post, in order", async () => {

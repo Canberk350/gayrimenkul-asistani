@@ -57,9 +57,13 @@
   },
   "facebook": {
     "url": "https://www.facebook.com/",
-    "_comment": "Düğme adları gerçek Facebook sayfasında henüz denenmedi. Bulunamazsa uygulama durur ve kart elle paylaşım adımlarını gösterir.",
+    "reelsUrl": "https://www.facebook.com/reels/create/",
+    "storyUrl": "https://www.facebook.com/stories/create/",
+    "_comment": "Türkçe adlar 26 Aralık 2026'da gerçek facebook.com'dan alındı.",
     "kinds": [
-      "gönderi"
+      "gönderi",
+      "reels",
+      "hikaye"
     ],
     "maxFiles": 10,
     "names": {
@@ -77,11 +81,91 @@
         "İleri",
         "Post",
         "Next"
+      ],
+      "next": [
+        "İleri",
+        "Next"
+      ],
+      "story": [
+        "Bir fotoğraf veya video hikayesi oluştur",
+        "Fotoğraflı Hikaye Oluştur",
+        "Create a photo or video story",
+        "Create a photo story"
+      ],
+      "share": [
+        "Paylaş",
+        "Hikayede Paylaş",
+        "Share to story",
+        "Post",
+        "Publish",
+        "Share"
       ]
     }
   },
+  "linkedin": {
+    "_comment": "Adlar gerçek LinkedIn sayfasında henüz denenmedi.",
+    "url": "https://www.linkedin.com/feed/",
+    "kinds": [
+      "gönderi"
+    ],
+    "maxFiles": 9,
+    "names": {
+      "start": [
+        "Gönderi başlat",
+        "Gönderi oluştur",
+        "Gönderi oluşturun",
+        "Start a post",
+        "Create a post"
+      ],
+      "media": [
+        "Medya ekle",
+        "Medya ekleyin",
+        "Add media"
+      ],
+      "next": [
+        "İleri",
+        "Next"
+      ],
+      "last": [
+        "Yayınla",
+        "Gönder",
+        "Paylaş",
+        "Post"
+      ]
+    }
+  },
+  "youtube": {
+    "_comment": "Adlar yerine sayfadaki yerler; her dilde aynı. Gerçek YouTube Studio'da henüz denenmedi.",
+    "url": "https://www.youtube.com/upload",
+    "kinds": [
+      "gönderi",
+      "shorts"
+    ],
+    "maxFiles": 1,
+    "at": {
+      "pick": "ytcp-uploads-dialog #select-files-button",
+      "file": "ytcp-uploads-dialog input[type=file]",
+      "title": "#title-textarea #textbox",
+      "text": "#description-textarea #textbox",
+      "cover": "ytcp-uploads-dialog input[type=file][accept*=image]",
+      "notForKids": "[name=VIDEO_MADE_FOR_KIDS_NOT_MFK]",
+      "next": "ytcp-uploads-dialog #next-button",
+      "public": "ytcp-uploads-dialog [name=PUBLIC]",
+      "last": "ytcp-uploads-dialog #done-button"
+    },
+    "last": [
+      "Yayınla",
+      "Kaydet",
+      "Planla",
+      "Bitti",
+      "Publish",
+      "Save",
+      "Schedule",
+      "Done"
+    ]
+  },
   "ai": {
-    "_comment": "Tarayıcıda yapay zeka: sabit adımı olmayan sayfalarda formu hazırlar, gönderme düğmesine basamaz. LinkedIn ve YouTube otomatik araçları yasakladığı için burada yok.",
+    "_comment": "Tarayıcıda yapay zeka: sabit adımlar tutmazsa formu hazırlar, gönderme düğmesine basamaz. LinkedIn ve YouTube'da yok; orada yalnızca sabit adımlar çalışır.",
     "maxSteps": 14,
     "sites": {
       "instagram": {
@@ -102,6 +186,9 @@
       "facebook": {
         "hosts": [
           "www.facebook.com"
+        ],
+        "forbidden": [
+          "Post"
         ],
         "pages": {
           "gönderi": {

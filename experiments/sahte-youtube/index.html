@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="tr">
+<meta charset="utf-8">
+<title>Sahte YouTube (deneme)</title>
+<style>body { font: 15px system-ui; } [hidden] { display: none; } [contenteditable] { border: 1px solid #999; min-height: 40px; white-space: pre-wrap; }</style>
+<main id="main"></main><p style="color:#999">Bu gerçek YouTube değil, yerel bir deneme sayfasıdır. Gerçek sayfayla henüz karşılaştırılmadı.</p>
+<script>
+const q = new URLSearchParams(location.search), $ = (s) => document.querySelector(s);
+const send = (o) => fetch("/olay", { method: "POST", body: JSON.stringify(o) });
+const later = (f) => setTimeout(f, 300);
+// ?giris=1 signed out, ?kapaksiz=1 the channel may not add a cover
+if (q.has("giris")) $("#main").innerHTML = `<input type="password">`;
+else {
+  $("#main").innerHTML = `<ytcp-uploads-dialog><input type="file" id="file" hidden><button id="select-files-button">Dosya seç</button><div id="rest"></div></ytcp-uploads-dialog>`;
+  $("#file").onchange = (e) => {
+    send({ files: [...e.target.files].map((f) => f.name) });
+    $("#select-files-button").hidden = true;
+    $("#rest").innerHTML = `<div class="page"><div id="title-textarea"><div id="textbox" contenteditable="true"></div></div><div id="description-textarea"><div id="textbox" contenteditable="true"></div></div>
+      ${q.has("kapaksiz") ? "" : `<input type="file" id="cover" hidden accept="image/jpeg,image/png">`}<div role="radio" name="VIDEO_MADE_FOR_KIDS_NOT_MFK">Hayır, çocuklara özel değil</div></div>
+      <div class="page" hidden>Video öğeleri</div><div class="page" hidden>Kontroller</div>
+      <div class="page" hidden><div role="radio" name="PRIVATE">Özel</div><div role="radio" name="PUBLIC">Herkese açık</div></div>
+      <button id="next-button">İleri</button><button id="done-button" hidden>Kaydet</button>`;
+    const [title, text] = document.querySelectorAll("#textbox");
+    later(() => { title.innerText = "dosyanin adi"; });
+    title.oninput = () => send({ title: title.innerText });
+    text.oninput = () => send({ caption: text.innerText });
+    if ($("#cover")) $("#cover").onchange = (e) => send({ cover: e.target.files[0].name });
+    for (const r of document.querySelectorAll("[role=radio]")) r.onclick = () => { send({ [r.getAttribute("name")]: true }); if (r.getAttribute("name") === "PUBLIC") $("#done-button").textContent = "Yayınla"; };
+    let at = 0;
+    const pages = [...document.querySelectorAll(".page")];
+    $("#next-button").onclick = () => later(() => { pages[at].hidden = true; pages[++at].hidden = false; send({ step: at }); if (at === 3) { $("#next-button").hidden = true; $("#done-button").hidden = false; } });
+    $("#done-button").onclick = () => send({ share: true });
+  };
+}
+</script>
+</html>

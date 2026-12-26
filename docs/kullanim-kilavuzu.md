@@ -26,7 +26,7 @@ Asistan bilmediği bilgiyi (fiyat, metrekare, kat…) uydurmaz, size sorar. Bilm
 1. Yukarıdaki **Paylaşım hazırla** düğmesine basın. İlanı, videoyu ya da fotoğrafı (ilan kartı) ve nerede paylaşacağınızı seçin.
 2. Asistan yazınca cevabın altında kart çıkar. Kartta videonun ya da fotoğrafın kendisi, metin ve sırayla ne olacağı görünür. **Yazıyı değiştir** ile metni düzeltin; video paylaşırken alttaki şeritte **beyaz çerçeveyi sağa sola kaydırıp** kapağı seçin, büyük resim kapağın kendisidir.
 3. **Paylaşıma ilerle**'ye basın. Siz basmadan hiçbir sayfa açılmaz.
-4. Instagram ve Facebook'ta ayrı bir Chrome penceresi açılır; dosya ve metin kendiliğinden eklenir. Karttan ne yapıldığını izleyebilirsiniz. Sayfa değişmişse yapay zeka yolu kendisi arar; bu 1-2 dakika sürebilir, o pencereye dokunmayın.
+4. Instagram, Facebook, YouTube ve LinkedIn'de ayrı bir Chrome penceresi açılır; dosya ve metin kendiliğinden eklenir. Karttan ne yapıldığını izleyebilirsiniz. Sayfa değişmişse yapay zeka yolu kendisi arar; bu 1-2 dakika sürebilir, o pencereye dokunmayın.
 5. Bitince Chrome öne gelir. Kontrol edin, eksik kalan varsa tamamlayın ve **Paylaş**'a (varsa önce **İleri**'ye) siz basın.
 
 **Yanlış video seçildiyse:** karttaki **Bu ilanın videoları** listesinden doğrusunu seçin.
@@ -49,7 +49,9 @@ Asistan bilmediği bilgiyi (fiyat, metrekare, kat…) uydurmaz, size sorar. Bilm
 
 Paylaşımda Gemini yoğunsa beklemeden ChatGPT, o da olmazsa Grok hazırlar. Grok yalnızca yazıyı hazırlar; tarayıcıdaki işi Gemini ya da ChatGPT yapar.
 
-Diğer yerlerde (LinkedIn, YouTube, Instagram hikaye) sayfa açılır; metin kopyalanmış olur, altındaki adımları izlersiniz.
+YouTube'da video, pencere açıldığı anda gizli taslak olarak yüklenir. **Yayınla**'ya basmazsanız YouTube Studio'da taslak kalır; istemiyorsanız oradan silin. YouTube'a girişi yalnızca **Ayarlar → Sosyal medya hesapları**'ndan yapın.
+
+Diğer yerlerde (Instagram hikaye) sayfa açılır; metin kopyalanmış olur, altındaki adımları izlersiniz.
 
 **Olmadıysa** *"yapmadı"* ya da *"tekrar dene"* yazın; kart yeniden gelir.
 

@@ -1,5 +1,5 @@
 // A rough stand-in for Instagram's "Oluştur" flow, for testing who can fill it without sharing.
-// Usage: node experiments/sahte-instagram/server.mjs [port] [sahte-facebook]   (listens on 127.0.0.1 only)
+// Usage: node experiments/sahte-instagram/server.mjs [port] [sahte-facebook|sahte-youtube|sahte-linkedin]   (listens on 127.0.0.1 only)
 //   /            the page; ?giris=1 starts signed out, ?bozuk=1 has a renamed button
 //   /durum       what has been filled in so far, as JSON;  POST /sifirla clears it
 import { createServer } from "node:http";
@@ -10,7 +10,7 @@ import { fileURLToPath } from "node:url";
 const here = path.dirname(fileURLToPath(import.meta.url));
 const EMPTY = { video: null, crop: "1:1", cover: null, caption: "", step: "ana sayfa", shared: 0, clicks: 0 };
 
-/** page: which fake site, "sahte-instagram" or "sahte-facebook". */
+/** page: which fake site, the name of its folder. */
 export function startFakeInstagram(port = 0, site = "sahte-instagram") {
   const page = path.join(here, "..", site, "index.html");
   let state = { ...EMPTY };

@@ -122,7 +122,7 @@ describe("sharing", () => {
     await expect(chat.startShare(card.id, { text: "x", cover: "data:image/jpeg;base64,AAAA" })).rejects.toThrow(/Kapak/);
     expect(jobs).toEqual([]);
     const after = await chat.startShare(card.id, { title: "Yeni ad", text: "Yeni metin", tags: "#c", cover: "data:image/jpeg;base64,/9j/" });
-    expect(jobs).toEqual([{ platform: "instagram", shareId: card.id, files: [expect.stringMatching(/tanıtım videosu\.mp4$/)], cover: chat.shareCover(card.id), caption: "Yeni ad\n\nYeni metin\n\n#c", kind: "reels", phone: null, ai: false }]);
+    expect(jobs).toEqual([{ platform: "instagram", shareId: card.id, files: [expect.stringMatching(/tanıtım videosu\.mp4$/)], cover: chat.shareCover(card.id), caption: "Yeni ad\n\nYeni metin\n\n#c", title: "Yeni ad", body: "Yeni metin\n\n#c", kind: "reels", phone: null, ai: false }]);
     expect(after.shares[0]).toMatchObject({ title: "Yeni ad", has_cover: true });
     expect(opened).toEqual([]);
     expect(fullText({ title: "", text: "a", tags: "" })).toBe("a");

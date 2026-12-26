@@ -886,7 +886,7 @@ export function createChatService(deps: ChatDeps) {
     const ai = input.ai === true && publisher.canUseAi(share.platform, aiKind(share), files.length);
     if (!ai && !fillsFor(share, files.length)) return openShare(id);
     attacher?.clear();
-    const started = publisher.start({ platform: share.platform, shareId: id, files: files.map((f) => f.path), cover, caption: text, kind: aiKind(share), phone: share.phone, ai });
+    const started = publisher.start({ platform: share.platform, shareId: id, files: files.map((f) => f.path), cover, caption: text, title: approved.title, body: fullText({ ...approved, title: "" }), kind: aiKind(share), phone: share.phone, ai });
     if (!started && reserved !== null && share.opened_at === null) settle(deps.db, reserved, "abandoned");
     if (!started) throw new UserError("Başka bir paylaşım dolduruluyor. Bitmesini bekleyin.");
     void started.then(() => {

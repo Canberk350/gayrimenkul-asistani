@@ -1,5 +1,14 @@
 # İlerleme
 
+## Bütün siteler Instagram gibi: son düğmeye kadar dolar (26 Aralık 2026, yalnızca `ai-media-automation`)
+
+- **Canberk'in kararı:** YouTube ve LinkedIn de sabit adımlarla doluyor. İkisinin koşulları otomatik araçları yasaklıyor; hesap kısıtlanma riski biliniyor ve Ayarlar'da yazıyor. Bu iki sitede yapay zeka devralmaz.
+- **Facebook:** gönderi, Reels (`reelsUrl`) ve hikaye (`storyUrl`). Üçü de gerçek hesapta Paylaş'a kadar denendi (10, 10 ve 5 sn). Hikayede metin yok.
+- **YouTube video ve Shorts:** başlık, açıklama, kapak, "çocuklara özel değil", "Herkese açık"; Yayınla'da durur. Kapak eklenemezse kullanıcıya bırakılır. Dosya seçilince kanalda gizli taslak oluşur. Google otomatik pencerede girişe izin vermediği için giriş Ayarlar'dan.
+- **LinkedIn:** metin, fotoğraflar (en çok 9) ya da video.
+- **Denenmedi:** YouTube ve LinkedIn gerçek sayfada (giriş yok); yalnızca `experiments/sahte-youtube` ve `sahte-linkedin` ile.
+- Facebook'ta "Post" düğmesi yapay zekaya da yasak (`forbidden`).
+
 ## Yazarak paylaşım denemeleri: gerçek Gemini, Instagram ve WhatsApp (26 Aralık 2026, yalnızca `ai-media-automation`)
 
 - **Eski sunucu:** uygulama açıkken yeniden derlenirse kısayol eskisini açmaya devam ediyordu. Artık sunucu derlemeden eskiyse (`startedAt`) ve meşgul değilse yeniden başlatılıyor.
@@ -11,7 +20,7 @@
 - **Kaybolan mesaj:** "Yeni sohbet"e basıp hemen yazılan mesaj, sohbet açılana kadar bekletiliyor; önce sessizce siliniyordu.
 - **İnternet yoksa** paylaşım bunu söylüyor, yapay zekaya devretmiyor.
 - **Gerçekte denendi, Paylaş/Gönder'e basılmadı:** Instagram Reels (kaydırılan kapakla, 12 sn), iki fotoğraflı Instagram gönderisi (6 sn), numaraya video + yazı (6 sn), iki fotoğraflı Durum (11 sn).
-- **Denenmedi:** Facebook ve YouTube (uygulamanın Chrome'unda giriş yok), gerçek Instagram'da giriş yaptıktan sonra devam etme.
+- **Denenmedi:** gerçek Instagram'da giriş yaptıktan sonra devam etme.
 
 ## Kısayoldan güncelleme, WhatsApp'ta kişi bulma, kapak şeridi, etiketler (26 Aralık 2026, yalnızca `ai-media-automation`)
 

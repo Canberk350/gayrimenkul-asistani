@@ -40,7 +40,12 @@ function planOf(share: ShareCard, auto: boolean, text: string, cover: boolean): 
     return { app: [share.kind === "durum" ? "WhatsApp'ta Durum açılır" : share.person && !share.phone ? `WhatsApp'ta ${share.person} bulunur, sohbeti açılır` : "WhatsApp'ta sohbet açılır", ...files, ...(text && share.kind !== "durum" ? ["Metin yazılır"] : [])], user: share.kind !== "durum" && !share.phone && !share.person ? "Kişiyi seçer, kontrol edip göndermeye basarsınız" : share.kind !== "durum" ? "Kişiyi ve metni kontrol edip Gönder'e basarsınız" : "Kontrol edip göndermeye basarsınız" };
   }
   if (!auto) return { app: [`${share.label} açılır`, ...(text ? ["Metin kopyalanır"] : [])], user: "Kalan adımları karttaki sırayla siz yaparsınız" };
-  return { app: [`Chrome'da ${share.label} açılır`, ...files, ...(cover ? ["Seçili kare kapak yapılır"] : []), ...(text ? ["Metin yazılır"] : []), "Chrome öne gelir"], user: "Kontrol edip Paylaş'a basarsınız" };
+  const youtube = share.platform === "youtube";
+  const written = !text || (share.platform === "facebook" && share.kind === "hikaye") ? [] : [youtube ? "Başlık ve açıklama yazılır" : "Metin yazılır"];
+  return {
+    app: [`Chrome'da ${share.label} açılır`, ...files, ...(cover ? ["Seçili kare kapak yapılır"] : []), ...written, ...(youtube ? ["\"Çocuklara özel değil\" ve \"Herkese açık\" seçilir"] : []), "Chrome öne gelir"],
+    user: `Kontrol edip ${youtube || share.platform === "linkedin" ? "Yayınla" : "Paylaş"}'a basarsınız`.replace("Yayınla'a", "Yayınla'ya"),
+  };
 }
 
 /** Everything on one screen: the files, the text, what will happen. The button starts it; nothing here ever sends. */

@@ -1,8 +1,8 @@
 {
   "_comment": "Ayarlar'daki sosyal medya hesapları. cookies: giriş yapılınca Chrome'da oluşan çerezlerin adları; yalnızca var olup olmadıklarına bakılır, değerleri okunmaz. WhatsApp Web çerezle anlaşılmaz.",
   "instagram": { "label": "Instagram", "url": "https://www.instagram.com/", "domain": "instagram.com", "cookies": ["sessionid"], "use": "Gönderi ve Reels formu kendiliğinden dolar; hikaye için Meta Business Suite açılır." },
-  "facebook": { "label": "Facebook", "url": "https://www.facebook.com/", "domain": "facebook.com", "cookies": ["c_user"], "use": "Gönderi formu kendiliğinden dolar; Reels ve hikayeyi yapay zeka hazırlayabilir." },
+  "facebook": { "label": "Facebook", "url": "https://www.facebook.com/", "domain": "facebook.com", "cookies": ["c_user"], "use": "Gönderi, Reels ve hikaye formu kendiliğinden dolar." },
   "whatsapp": { "label": "WhatsApp Web", "url": "https://web.whatsapp.com/", "domain": "whatsapp.com", "cookies": [], "use": "Telefonunuzdan kare kodu okutun. Mesaj ve Durum'u yapay zeka tarayıcıda hazırlayabilir. Bilgisayardaki WhatsApp ayrıca çalışmaya devam eder." },
-  "linkedin": { "label": "LinkedIn", "url": "https://www.linkedin.com/login", "domain": "linkedin.com", "cookies": ["li_at"], "use": "LinkedIn otomatik araçları yasakladığı için burada elle paylaşılır." },
-  "youtube": { "label": "YouTube", "url": "https://studio.youtube.com/", "domain": "youtube.com", "cookies": ["LOGIN_INFO"], "use": "YouTube otomatik araçları yasakladığı için burada elle yüklenir." }
+  "linkedin": { "label": "LinkedIn", "url": "https://www.linkedin.com/login", "domain": "linkedin.com", "cookies": ["li_at"], "use": "Gönderi formu kendiliğinden dolar. LinkedIn otomatik araçları yasaklıyor; hesabın kısıtlanma riski vardır." },
+  "youtube": { "label": "YouTube", "url": "https://studio.youtube.com/", "domain": "youtube.com", "cookies": ["LOGIN_INFO"], "use": "Video ve Shorts formu Yayınla'ya kadar kendiliğinden dolar. YouTube otomatik araçları yasaklıyor; hesabın kısıtlanma riski vardır." }
 }
