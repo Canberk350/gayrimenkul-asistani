@@ -121,7 +121,7 @@ export function ShareCardView({ share, publish, disabled, onStart, onOpen, onCop
               : <button className="primary" disabled={step === "cover" && frames === null} onClick={() => setIndex(index + 1)}>Tamam, devam</button>}
           </div>
           {step === "check" && (
-            <p className="muted small">{share.fills ? "Chrome açılır ve form doldurulur. Paylaş'a siz basarsınız." : `${share.label} açılır. Son tuşa siz basarsınız.`}</p>
+            <p className="muted small">{share.fills ? "Chrome açılır ve form doldurulur. Paylaş'a siz basarsınız." : whatsapp && !status && share.files.length > 0 ? "WhatsApp açılır; metin ve dosya eklenir. Gönder'e siz basarsınız." : `${share.label} açılır. Son tuşa siz basarsınız.`}</p>
           )}
         </>
       ) : (
@@ -129,10 +129,10 @@ export function ShareCardView({ share, publish, disabled, onStart, onOpen, onCop
           {fullText(share) && <div className="share-text">{fullText(share)}</div>}
           {mine && <p className={mine.state === "stopped" ? "share-warning" : "share-status"} role="status">{mine.text}{mine.state === "running" ? "…" : ""}</p>}
           {!mine && share.opened_at && <p className="share-warning">Bu paylaşımı {dateTime(share.opened_at)} tarihinde açtınız. İki kez paylaşmamaya dikkat edin.</p>}
-          {(!share.fills || mine?.state === "stopped") && <ol className="share-steps">{share.steps.map((s) => <li key={s}>{s}</li>)}</ol>}
+          {(mine ? mine.state === "stopped" : !share.fills) && <ol className="share-steps">{share.steps.map((s) => <li key={s}>{s}</li>)}</ol>}
           <div className="move-actions">
-            {mine?.state === "stopped" && <button className="primary" disabled={disabled} onClick={onOpen}>{share.label} aç, kendim yapayım</button>}
-            {!share.fills && <button className="primary" disabled={disabled} onClick={onOpen}>{share.label} aç</button>}
+            {share.fills && mine?.state === "stopped" && <button className="primary" disabled={disabled} onClick={onOpen}>{share.label} aç, kendim yapayım</button>}
+            {!share.fills && <button className={share.opened_at ? "ghost" : "primary"} disabled={disabled} onClick={onOpen}>{share.opened_at ? "Yeniden aç" : `${share.label} aç`}</button>}
             {fullText(share) && <button className="ghost" onClick={() => onCopy(fullText(share))}><IconCopy /> Metni kopyala</button>}
             {share.files.length > 0 && <button className="ghost" onClick={() => onShow("show")}><IconFolder /> Dosyayı göster</button>}
             {share.has_cover && <button className="ghost" onClick={() => onShow("cover")}><IconFolder /> Kapağı göster</button>}

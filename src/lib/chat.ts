@@ -36,6 +36,7 @@ import {
   type Opener, type ShareFile,
 } from "./shares";
 import { isMedia } from "./media";
+import { createAttacher, type Attacher } from "./whatsapp";
 import { createPublisher, loadPublishConfig, type PublishStatus, type Publisher } from "./publish";
 import { dataDir } from "./paths";
 import { extractState, stateForPrompt, type ConversationState } from "./state";
@@ -120,6 +121,7 @@ export interface ChatDeps {
   /** Opens a chat or page in Windows; replaced in tests. */
   opener?: Opener;
   publisher?: Publisher;
+  attacher?: Attacher;
 }
 
 const SELECTION_KEY = "selection";
@@ -305,6 +307,10 @@ export function createChatService(deps: ChatDeps) {
   const platforms = loadPlatforms();
   const opener = deps.opener ?? openInWindows;
   const publisher = deps.publisher ?? createPublisher(loadPublishConfig());
+  // With its own opener (tests) nothing is typed into the real WhatsApp.
+  const attacher = deps.attacher ?? (deps.opener ? undefined : createAttacher());
+  /** The share being prepared outside the app: a form in Chrome or a WhatsApp message. */
+  const publishStatus = () => (publisher.status()?.state === "running" ? publisher.status() : attacher?.status() ?? publisher.status());
   let running: { controller: AbortController; sessionId: number; activity: string | null } | null = null;
 
   /** AIs whose servers were full during sharing work, until when. */
@@ -377,7 +383,7 @@ export function createChatService(deps: ChatDeps) {
       messages: sessionMessages(deps.db, session.id),
       moves: sessionMoves(deps.db, session.id),
       shares: shareCards(session.id),
-      publish: publisher.status(),
+      publish: publishStatus(),
       sessions,
     };
   }
@@ -624,6 +630,7 @@ export function createChatService(deps: ChatDeps) {
     addEvent(deps.db, sessionId, "share.approved", { platform: platform.label });
 
     if (!fillsFor(share, files.length)) return openShare(id);
+    attacher?.clear();
     const started = publisher.start({ shareId: id, file: files[0].path, cover, caption: text });
     if (!started) throw new UserError("Başka bir paylaşım dolduruluyor. Bitmesini bekleyin.");
     void started.then(() => {
@@ -635,7 +642,7 @@ export function createChatService(deps: ChatDeps) {
     return { ...state(sessionId), hasText: true };
   }
 
-  /** Opens the chat or page. For WhatsApp the files go to the clipboard, ready for Ctrl+V. */
+  /** Opens the chat or page. In a WhatsApp message the files are added too, or else wait on the clipboard for Ctrl+V. */
   async function openShare(id: number): Promise<ChatState & { hasText: boolean }> {
     const { share, sessionId, platform, files } = storedShare(id);
     if (!share.approved_at) throw new UserError("Önce paylaşımı onaylayın.");
@@ -644,7 +651,9 @@ export function createChatService(deps: ChatDeps) {
     const link = status ? { url: pageFor(platform, share.kind).url, hasText: true } : whatsapp ? whatsappLink(platform.url, fullText(share), share.phone) : { url: pageFor(platform, share.kind).url, hasText: false };
     try {
       const paths = files.map((f) => f.path);
-      await opener(status ? { url: link.url, text: pathsForDialog(paths) } : { url: link.url, files: whatsapp ? paths : [] });
+      if (whatsapp && !status && attacher && files.length > 0 && fullText(share) && link.hasText) {
+        await attacher.start({ shareId: id, url: link.url, files: paths, text: fullText(share), hasPhone: Boolean(share.phone) });
+      } else await opener(status ? { url: link.url, text: pathsForDialog(paths) } : { url: link.url, files: whatsapp ? paths : [] });
     } catch (error) {
       // The command line of the error is noise; the link may hold a phone number.
       log("error", "share.open_failed", { platform: share.platform, code: (error as { code?: unknown }).code });
@@ -938,7 +947,7 @@ export function createChatService(deps: ChatDeps) {
     return true;
   }
 
-  return { state, newChat, chooseCustomer, officeInfo, nameListing, send, retry, runMoves, startShare, openShare, shareFile, shareCover, publishStatus: publisher.status, stop, activity, selection, setSelection };
+  return { state, newChat, chooseCustomer, officeInfo, nameListing, send, retry, runMoves, startShare, openShare, shareFile, shareCover, publishStatus, stop, activity, selection, setSelection };
 }
 
 export type ChatService = ReturnType<typeof createChatService>;

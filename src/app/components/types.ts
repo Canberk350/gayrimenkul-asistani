@@ -61,7 +61,7 @@ export interface ShareCard {
   opened_at: string | null;
 }
 
-/** The form being filled in Chrome, or the last one. */
+/** The form being filled in Chrome or the WhatsApp message being prepared, or the last one. */
 export interface PublishStatus {
   shareId: number;
   state: "running" | "ready" | "stopped";

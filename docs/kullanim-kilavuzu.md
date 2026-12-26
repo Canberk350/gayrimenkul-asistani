@@ -24,7 +24,7 @@ Asistan bilmediği bilgiyi (fiyat, metrekare, kat…) uydurmaz, size sorar. Bilm
 ## Paylaşmak
 **Video paylaşmak:**
 1. Yukarıdaki **Paylaşım hazırla** düğmesine basın. İlanı, videoyu ya da fotoğrafı (ilan kartı) ve nerede paylaşacağınızı seçin.
-2. Asistan yazınca cevabın altında kart çıkar. Sırayla videonun adını, metni, etiketleri ve kapağı gösterir. İstediğinizi değiştirin, **Tamam, devam**'a basın.
+2. Asistan yazınca cevabın altında kart çıkar. Sırayla başlığı, metni, etiketleri ve kapağı gösterir. İstediğinizi değiştirin, **Tamam, devam**'a basın.
 3. **Onayla ve başlat**'a basın. Siz basmadan hiçbir sayfa açılmaz.
 4. Instagram'da ayrı bir Chrome penceresi açılır ve form kendiliğinden dolar. **İlk seferde** o pencerede Instagram'a bir kez giriş yapın; asistan şifrenizi görmez.
 5. "Hazır" yazınca pencereyi kontrol edin ve **Paylaş**'a siz basın. Bir şey bulunamazsa asistan durur ve ne yapacağınızı yazar.
@@ -38,7 +38,7 @@ Diğer yerlerde (Facebook, LinkedIn, YouTube, hikaye) sayfa açılır; metin kop
 **Yazarak da isteyebilirsiniz:**
 1. Ne istediğinizi yazın: *"Bornova 3+1'in bilgilerini ve videosunu WhatsApp'tan Ayşe Hanım'a gönder"* ya da *"Bu ilanı Instagram, Facebook ve LinkedIn için hazırla."*
 2. Cevabın altında her platform için bir kart çıkar. Metni ve dosyayı kontrol edin.
-3. Karttaki **Onayla ve başlat** düğmesine basın ve altındaki adımları izleyin. WhatsApp'ta kişiyi seçip **Ctrl + V** ile videoyu ekleyin.
+3. Karttaki **Onayla ve başlat** düğmesine basın ve altındaki adımları izleyin. WhatsApp'ta kişiyi seçin; metin ve video kendiliğinden eklenir. Eklenene kadar birkaç saniye bekleyin, başka yere tıklamayın. Eklenmezse mesaj kutusunda **Ctrl + V**'ye basın.
 4. Son **Gönder** ya da **Paylaş** tuşuna her zaman siz basarsınız; asistan kendiliğinden göndermez.
 
 ## Dosya eklemek

@@ -1,5 +1,13 @@
 # İlerleme
 
+## WhatsApp mesajına dosyayı kendiliğinden ekleme (26 Aralık 2026)
+
+- **Dal:** iş `ai-media-automation` dalında. `guncelle.cmd` artık bu dalı izler (`UPDATE_BRANCH`, `scripts/update.mjs`); dal GitHub'dan silinirse `main`'e döner. Babamda geçiş için bir kez **iki defa** çalıştırılmalı.
+- **`src/lib/whatsapp.ts`:** sohbet metni hazır açılır, Windows erişilebilirlik arayüzüyle (UIA) içinde bizim metnimiz olan mesaj kutusu beklenir, yalnızca oraya Ctrl+V yapılır. Başka tuşa ve Gönder'e basılmaz. Kutu bulunamazsa durur, elle yapılacak adımı yazar.
+- Sahte bir pencerede üç durum denendi (numaralı, kişi seçmeli, açıklaması boş). **Gerçek WhatsApp'ta denenmedi:** önizlemenin tanınması ve metnin açıklamaya geçmesi orada doğrulanmalı.
+- **Durum** hâlâ elle: düğme adları gerçek WhatsApp'ta görülmeden otomatik yapılmadı.
+- **"Dosyayı göster" Belgelerim'i açıyordu:** yolda boşluk olunca Node bütün parametreyi tırnağa alıyor, Explorer anlamıyordu (`src/lib/reveal.ts`).
+
 ## Paylaşımda bekleme yok, WhatsApp Durum, Grok'a arama (26 Aralık 2026)
 
 - **Sebep:** agy bir cevap için birçok sunucu isteği yapıyor (bak, oku, düşün, yaz), her biri 503 sırasına girebiliyor; yeniden başlatma yapılan işi de siliyordu, araya giren başarılı adım sayacı sıfırlıyordu.

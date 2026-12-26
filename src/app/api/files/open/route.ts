@@ -1,8 +1,8 @@
-import { spawn } from "node:child_process";
 import { readBody, respond } from "../../../../lib/api";
 import { UserError } from "../../../../lib/chat";
 import { forbidden, isLocalRequest } from "../../../../lib/local-request";
 import { isAppOutput, loadOffice } from "../../../../lib/office";
+import { revealInExplorer } from "../../../../lib/reveal";
 
 export const dynamic = "force-dynamic";
 
@@ -13,7 +13,7 @@ export async function POST(request: Request) {
   return respond("api.files.open_failed", () => {
     const target = typeof body.path === "string" ? body.path : "";
     if (!isAppOutput(loadOffice(), target)) throw new UserError("Bu dosya açılamıyor.");
-    spawn("explorer.exe", [`/select,${target}`], { detached: true, stdio: "ignore", windowsHide: false }).unref();
+    revealInExplorer(target);
     return { ok: true };
   });
 }

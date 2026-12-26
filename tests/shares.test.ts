@@ -7,7 +7,9 @@ import { openDb, type Db } from "../src/lib/db";
 import type { OfficeConfig } from "../src/lib/office";
 import type { Provider } from "../src/lib/providers/types";
 import type { Publisher } from "../src/lib/publish";
+import { revealArgument } from "../src/lib/reveal";
 import { fullText, loadPlatforms, normalizePhone, parseShareBlocks, phoneFromUser, whatsappLink } from "../src/lib/shares";
+import type { Attacher, AttachJob } from "../src/lib/whatsapp";
 
 let dir: string;
 let db: Db;
@@ -44,7 +46,7 @@ Merhaba Canberk Bey,
 Fiyat: 5.250.000 TL & krediye uygun
 \`\`\``;
 
-function chatAnswering(answer: string, opener: (t: { url?: string; files?: string[]; text?: string }) => Promise<void>, publisher?: Publisher) {
+function chatAnswering(answer: string, opener: (t: { url?: string; files?: string[]; text?: string }) => Promise<void>, publisher?: Publisher, attacher?: Attacher) {
   const provider: Provider = {
     id: "agy", label: "Gemini", readsFiles: true, isAvailable: () => true, modelId: (c) => c.model,
     run: async () => ({ exitCode: 0, stdout: answer, stderr: "", ms: 1, timedOut: false, cancelled: false }),
@@ -52,7 +54,7 @@ function chatAnswering(answer: string, opener: (t: { url?: string; files?: strin
   };
   const tier = { model: "m", effort: "low" };
   return createChatService({
-    db, role: "ROL", office, opener, publisher, isOnline: async () => true, providerFor: () => provider, loadCatalog: async () => [],
+    db, role: "ROL", office, opener, publisher, attacher, isOnline: async () => true, providerFor: () => provider, loadCatalog: async () => [],
     config: {
       order: ["agy"], switching: { unknownResetRetryMinutes: 1 },
       routing: { strongMinChars: 400, strongWithAttachments: true, strongWithCustomer: false, strongKeywords: [] },
@@ -150,6 +152,32 @@ describe("sharing", () => {
     expect(state.shares[0].steps[0]).toContain("Business Suite");
     expect(state.messages.at(-1)!.content).toContain("../gizli.txt");
     expect(state.messages.at(-1)!.content).toContain("tiktok: bu platform desteklenmiyor");
+  });
+
+  it("adds the file to a WhatsApp message by itself, but only after approval and only with a text to find the chat by", async () => {
+    const jobs: AttachJob[] = [];
+    const opened: unknown[] = [];
+    const attacher: Attacher = {
+      status: () => (jobs.length ? { shareId: jobs.at(-1)!.shareId, state: "running", text: "…" } : null),
+      clear: () => undefined, start: async (job) => void jobs.push(job),
+    };
+    const chat = chatAnswering(block(), async (t) => void opened.push(t), undefined, attacher);
+    const { shares: [card] } = await chat.send("Canberk Yılmaz'a WhatsApp'tan gönder");
+    expect(jobs).toEqual([]);
+    const after = await chat.startShare(card.id, { text: card.text });
+    expect(jobs).toEqual([{
+      shareId: card.id, url: expect.stringMatching(/^whatsapp:\/\/send\?text=/), text: card.text, hasPhone: false,
+      files: [expect.stringMatching(/tanıtım videosu\.mp4$/)],
+    }]);
+    expect(after.publish).toMatchObject({ shareId: card.id, state: "running" });
+    expect(opened).toEqual([]);
+    await chat.startShare(card.id, { text: "" });
+    expect(jobs).toHaveLength(1);
+    expect(opened).toHaveLength(1);
+  });
+
+  it("quotes only the path for Explorer, so a folder with spaces does not open Documents", () => {
+    expect(revealArgument("C:/Ofis/AKTİF İLANLARIM/video, son.mp4")).toBe('/select,"C:\\Ofis\\AKTİF İLANLARIM\\video, son.mp4"');
   });
 
   it("only ever opens https pages or WhatsApp", () => {

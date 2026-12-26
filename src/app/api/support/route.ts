@@ -1,4 +1,3 @@
-import { spawn } from "node:child_process";
 import path from "node:path";
 import { readBody, respond } from "../../../lib/api";
 import { loadAppSettings } from "../../../lib/app-config";
@@ -6,6 +5,7 @@ import { UserError } from "../../../lib/chat";
 import { getDb } from "../../../lib/db";
 import { forbidden, isLocalRequest } from "../../../lib/local-request";
 import { dataDir } from "../../../lib/paths";
+import { revealInExplorer } from "../../../lib/reveal";
 import { SUPPORT_NAME, createSupportFile, supportDir } from "../../../lib/support";
 import { appVersion } from "../../../lib/version";
 
@@ -21,7 +21,7 @@ export async function POST(request: Request) {
     if (body.action === "show") {
       const name = typeof body.name === "string" ? body.name : "";
       if (!SUPPORT_NAME.test(name) || path.basename(name) !== name) throw new UserError("Bu dosya açılamıyor.");
-      spawn("explorer.exe", [`/select,${path.join(outDir, name)}`], { detached: true, stdio: "ignore" }).unref();
+      revealInExplorer(path.join(outDir, name));
       return { ok: true };
     }
     const settings = loadAppSettings().support;
