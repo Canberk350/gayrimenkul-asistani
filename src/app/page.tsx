@@ -364,7 +364,7 @@ export default function ChatPage() {
   }
 
   /** The "Paylaşım hazırla" window: a new chat on that listing, with the request already written. */
-  async function prepareShare({ customer, message, sheet }: ShareRequest) {
+  async function prepareShare({ customer, message }: ShareRequest) {
     setSharing(false);
     try {
       let { ok, body } = await post("/api/chat/new");
@@ -374,16 +374,8 @@ export default function ChatPage() {
         return;
       }
       const chat = body as ChatState;
-      let files: AttachmentInfo[] = [];
-      if (sheet) {
-        const form = new FormData();
-        form.append("session", String(chat.sessionId));
-        form.append("file", sheet);
-        const response = await fetch("/api/uploads", { method: "POST", body: form });
-        if (response.ok) files = (await response.json()).files;
-      }
       show(chat);
-      await run("/api/chat", { text: message, attachments: files.map((f) => f.id) }, message, chat, files);
+      await run("/api/chat", { text: message, attachments: [] }, message, chat, []);
     } catch {
       notify("Uygulamaya ulaşılamadı.", "action");
     }

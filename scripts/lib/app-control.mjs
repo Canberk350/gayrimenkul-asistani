@@ -2,7 +2,7 @@
 // the updater (update.mjs). Only a server that answers /api/health as "emlak-asistani" is ever
 // stopped; anything else on the port is left alone.
 import { spawn, spawnSync } from "node:child_process";
-import { closeSync, existsSync, mkdirSync, openSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { closeSync, existsSync, mkdirSync, openSync, readFileSync, rmSync, statSync, utimesSync, writeFileSync } from "node:fs";
 import net from "node:net";
 import { homedir } from "node:os";
 import path from "node:path";
@@ -107,6 +107,15 @@ export function takeLock(name) {
   } catch {
     return null;
   }
+}
+
+/** Keeps a lock fresh through long work such as an update. Returns the way to stop. */
+export function keepLock(name) {
+  const file = path.join(dataRoot(), `${name}.lock`);
+  const timer = setInterval(() => {
+    try { utimesSync(file, new Date(), new Date()); } catch { /* gone: nothing to keep */ }
+  }, 20_000);
+  return () => clearInterval(timer);
 }
 
 export const sleep = (ms) => new Promise((r) => setTimeout(r, ms));

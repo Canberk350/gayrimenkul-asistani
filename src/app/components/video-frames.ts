@@ -1,5 +1,4 @@
 // Still pictures from a video, made by the browser itself: nothing to install, no AI involved.
-export const FRAME_COUNT = 8;
 
 function once(video: HTMLVideoElement, event: string): Promise<void> {
   return new Promise((resolve, reject) => {
@@ -17,11 +16,8 @@ function once(video: HTMLVideoElement, event: string): Promise<void> {
   });
 }
 
-const toJpeg = (canvas: HTMLCanvasElement, quality: number) =>
-  new Promise<Blob>((resolve, reject) => canvas.toBlob((b) => (b ? resolve(b) : reject(new Error("no picture"))), "image/jpeg", quality));
-
-/** Evenly spread frames, in order. Throws if this browser cannot play the video. */
-export async function grabFrames(src: string, height = Infinity): Promise<Blob[]> {
+/** Loads the video out of sight, hands it over, and lets go of it. Throws if this browser cannot play it. */
+async function withVideo<T>(src: string, use: (video: HTMLVideoElement, seek: (seconds: number) => Promise<void>) => Promise<T>): Promise<T> {
   const video = document.createElement("video");
   video.muted = true;
   video.preload = "auto";
@@ -29,51 +25,63 @@ export async function grabFrames(src: string, height = Infinity): Promise<Blob[]
     const ready = once(video, "loadeddata");
     video.src = src;
     await ready;
-    const frames: Blob[] = [];
-    for (let n = 1; n <= FRAME_COUNT; n++) {
+    return await use(video, async (seconds) => {
       const seeked = once(video, "seeked");
-      video.currentTime = (video.duration * (n - 0.5)) / FRAME_COUNT;
+      video.currentTime = seconds;
       await seeked;
-      const scale = Math.min(1, height / video.videoHeight);
-      const canvas = document.createElement("canvas");
-      canvas.width = Math.round(video.videoWidth * scale);
-      canvas.height = Math.round(video.videoHeight * scale);
-      canvas.getContext("2d")!.drawImage(video, 0, 0, canvas.width, canvas.height);
-      frames.push(await toJpeg(canvas, 0.9));
-    }
-    return frames;
+    });
   } finally {
     video.removeAttribute("src");
     video.load();
   }
 }
 
-/** The frames side by side with their numbers, as one small picture for the AI. */
-export async function contactSheet(frames: Blob[]): Promise<File> {
-  const images = await Promise.all(frames.map((f) => createImageBitmap(f)));
-  const { width, height } = images[0];
+function draw(video: HTMLVideoElement, height = Infinity): HTMLCanvasElement {
+  const scale = Math.min(1, height / video.videoHeight);
   const canvas = document.createElement("canvas");
-  canvas.width = width * 4;
-  canvas.height = height * Math.ceil(images.length / 4);
-  const g = canvas.getContext("2d")!;
-  g.font = "bold 40px sans-serif";
-  images.forEach((image, i) => {
-    const x = (i % 4) * width;
-    const y = Math.floor(i / 4) * height;
-    g.drawImage(image, x, y);
-    g.fillStyle = "#000";
-    g.fillRect(x, y, 48, 52);
-    g.fillStyle = "#fff";
-    g.fillText(String(i + 1), x + 12, y + 40);
-  });
-  return new File([await toJpeg(canvas, 0.8)], "video-kareleri.jpg", { type: "image/jpeg" });
+  canvas.width = Math.round(video.videoWidth * scale);
+  canvas.height = Math.round(video.videoHeight * scale);
+  canvas.getContext("2d")!.drawImage(video, 0, 0, canvas.width, canvas.height);
+  return canvas;
 }
 
-export const asDataUrl = (blob: Blob) => new Promise<string>((resolve, reject) => {
-  const reader = new FileReader();
-  reader.onload = () => resolve(String(reader.result));
-  reader.onerror = () => reject(reader.error);
-  reader.readAsDataURL(blob);
+export interface Strip {
+  /** Small pictures, evenly spread over the video, in order. */
+  frames: string[];
+  duration: number;
+  /** Width divided by height. */
+  ratio: number;
+}
+
+/** The film strip under the cover: small frames that together fill a line of the given width. */
+export const filmStrip = (src: string, width: number, height: number): Promise<Strip> => withVideo(src, async (video, seek) => {
+  const ratio = video.videoWidth / video.videoHeight;
+  const count = Math.min(16, Math.max(4, Math.round(width / (height * ratio))));
+  const frames: string[] = [];
+  for (let n = 0; n < count; n++) {
+    await seek((video.duration * (n + 0.5)) / count);
+    frames.push(draw(video, height * 2).toDataURL("image/jpeg", 0.7));
+  }
+  return { frames, duration: video.duration, ratio };
+});
+
+export const FRAME_COUNT = 8;
+
+/** Evenly spread frames, in order. */
+export const grabFrames = (src: string, height: number): Promise<Blob[]> => withVideo(src, async (video, seek) => {
+  const frames: Blob[] = [];
+  for (let n = 1; n <= FRAME_COUNT; n++) {
+    await seek((video.duration * (n - 0.5)) / FRAME_COUNT);
+    const canvas = draw(video, height);
+    frames.push(await new Promise<Blob>((resolve, reject) => canvas.toBlob((b) => (b ? resolve(b) : reject(new Error("no picture"))), "image/jpeg", 0.9)));
+  }
+  return frames;
+});
+
+/** One frame in full size, as a JPEG data URL. */
+export const frameAt = (src: string, seconds: number): Promise<string> => withVideo(src, async (video, seek) => {
+  await seek(seconds);
+  return draw(video).toDataURL("image/jpeg", 0.9);
 });
 
 /** The length of a video in seconds. */

@@ -9,7 +9,7 @@ import type { Provider } from "../src/lib/providers/types";
 import type { Publisher } from "../src/lib/publish";
 import { revealArgument } from "../src/lib/reveal";
 import { fullText, loadPlatforms, pageLink, tooLong, normalizePhone, parseShareBlocks, phoneFromUser, whatsappLink } from "../src/lib/shares";
-import type { Attacher, AttachJob } from "../src/lib/whatsapp";
+import { searchNames, type Attacher, type AttachJob } from "../src/lib/whatsapp";
 
 let dir: string;
 let db: Db;
@@ -70,7 +70,7 @@ describe("sharing", () => {
     expect(rest).toBe("Hazırladım.");
     expect(shares).toEqual([{
       platform: "whatsapp", kind: null, person: "Canberk Yılmaz", phone: null,
-      title: "", tags: "", cover: null,
+      title: "", tags: "",
       files: ["MÜŞTERİLER/ÖRNEK/tanıtım videosu.mp4"], text: "Merhaba Canberk Bey,\nFiyat: 5.250.000 TL & krediye uygun",
     }]);
   });
@@ -113,11 +113,11 @@ describe("sharing", () => {
       status: () => null, canFill: (p) => p === "instagram", canUseAi: () => false, isOpen: () => false, close: () => undefined,
       start: (job) => (jobs.push(job), Promise.resolve()),
     };
-    const answer = "```paylaş\nplatform: instagram\ntür: reels\ndosya: MÜŞTERİLER/ÖRNEK/tanıtım videosu.mp4\nbaşlık: Eski ad\netiketler: #a #b\nkapak: 3\nmetin:\nEski metin\n```";
+    const answer = "```paylaş\nplatform: instagram\ntür: reels\ndosya: MÜŞTERİLER/ÖRNEK/tanıtım videosu.mp4\nbaşlık: Eski ad\netiketler: #A #b\nmetin:\nEski metin\n```";
     const opened: unknown[] = [];
     const chat = chatAnswering(answer, async (t) => void opened.push(t), publisher);
     const { shares: [card] } = await chat.send("paylaş");
-    expect(card).toMatchObject({ title: "Eski ad", tags: "#a #b", cover_frame: 3, text: "Eski metin", fills: true, approved_at: null });
+    expect(card).toMatchObject({ title: "Eski ad", tags: "#a #b #remaxflex #remaxflextürkiye", text: "Eski metin", fills: true, approved_at: null });
     expect(jobs).toEqual([]);
     await expect(chat.startShare(card.id, { text: "x", cover: "data:image/jpeg;base64,AAAA" })).rejects.toThrow(/Kapak/);
     expect(jobs).toEqual([]);
@@ -126,6 +126,18 @@ describe("sharing", () => {
     expect(after.shares[0]).toMatchObject({ title: "Yeni ad", has_cover: true });
     expect(opened).toEqual([]);
     expect(fullText({ title: "", text: "a", tags: "" })).toBe("a");
+  });
+
+  it("looks for a named person in WhatsApp, also when there is only a text", async () => {
+    const jobs: unknown[] = [];
+    const attacher: Attacher = { status: () => null, clear: () => undefined, start: async (job) => void jobs.push(job) };
+    const chat = chatAnswering("```paylaş\nplatform: whatsapp\nkişi: Mehmet Yılmaz\nmetin: Mutlu yıllar!\n```", async () => { throw new Error("not opened by link"); }, undefined, attacher);
+    const { shares: [card] } = await chat.send("Mehmet Yılmaz'a yılbaşı tebriği at");
+    await chat.startShare(card.id, { text: "Mutlu yıllar!" });
+    expect(jobs).toEqual([expect.objectContaining({ person: "Mehmet Yılmaz", hasPhone: false, files: [], text: "Mutlu yıllar!" })]);
+    expect(searchNames("  Ayşe  Hanım ")).toEqual(["Ayşe Hanım", "Ayşe"]);
+    expect(searchNames("Mehmet Yılmaz")).toEqual(["Mehmet Yılmaz"]);
+    expect(searchNames("?")).toEqual([]);
   });
 
   it("shares in WhatsApp Status with the file's place on the clipboard; a message to a person stays a message", async () => {
@@ -157,7 +169,7 @@ describe("sharing", () => {
     expect(state.messages.at(-1)!.content).toContain("tiktok: bu platform desteklenmiyor");
   });
 
-  it("adds the file to a WhatsApp message by itself, but only after approval and only with a text to find the chat by", async () => {
+  it("adds the file to a WhatsApp message by itself, but only after approval", async () => {
     const jobs: AttachJob[] = [];
     const opened: unknown[] = [];
     const attacher: Attacher = {
@@ -169,14 +181,14 @@ describe("sharing", () => {
     expect(jobs).toEqual([]);
     const after = await chat.startShare(card.id, { text: card.text });
     expect(jobs).toEqual([{
-      shareId: card.id, url: expect.stringMatching(/^whatsapp:\/\/send\?text=/), text: card.text, hasPhone: false,
+      shareId: card.id, url: expect.stringMatching(/^whatsapp:\/\/send\?text=/), text: card.text, hasPhone: false, person: "Canberk Yılmaz",
       files: [expect.stringMatching(/tanıtım videosu\.mp4$/)],
     }]);
     expect(after.publish).toMatchObject({ shareId: card.id, state: "running" });
     expect(opened).toEqual([]);
     await chat.startShare(card.id, { text: "" });
-    expect(jobs).toHaveLength(1);
-    expect(opened).toHaveLength(1);
+    expect(jobs[1]).toMatchObject({ text: "", person: "Canberk Yılmaz" }); // found by name, so no text is needed
+    expect(opened).toEqual([]);
   });
 
   it("puts a file into WhatsApp Status through buttons that never send", async () => {

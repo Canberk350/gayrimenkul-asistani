@@ -3,7 +3,6 @@
 import { useEffect, useState } from "react";
 import { size } from "./attachments";
 import { folderName, officePath, type OfficeInfo } from "./types";
-import { contactSheet, grabFrames } from "./video-frames";
 
 const TARGETS = [
   { id: "instagram", label: "Instagram Reels", picture: "Instagram gönderi" },
@@ -25,7 +24,6 @@ const isPicture = (p: string) => /\.(jpe?g|png|webp)$/i.test(p);
 export interface ShareRequest {
   customer: string | null;
   message: string;
-  sheet: File | null;
 }
 
 interface Props {
@@ -81,23 +79,20 @@ export function ShareDialog({ office, folders, current, onClose, onStart }: Prop
     return <option key={v.path} value={v.path}>{parts.at(-1)}{where} ({size(v.bytes)})</option>;
   };
 
-  async function start() {
+  function start() {
     setPreparing(true);
-    // If the frames cannot be made, everything else still works and the user picks the cover.
-    const sheet = picture ? null : await grabFrames(`/api/share/video?path=${encodeURIComponent(video)}`, 360).then(contactSheet).catch(() => null);
     const names = chosen.map((t) => t.label).join(", ");
     const what = more.length ? `${more.length + 1} fotoğrafı` : picture ? "fotoğrafı" : "videoyu";
     const status = chosen.some((t) => t.id === "whatsapp");
     const others = chosen.some((t) => t.id !== "whatsapp");
     onStart({
-      customer: customer || null, sheet,
+      customer: customer || null,
       message: [
         `${customer ? `"${folderName(customer, office, Infinity)}" için bu ${what}` : `Bu ${what}`} paylaşmak istiyorum: ${names}.`,
         more.length ? `Dosyalar, bu sırayla ve her kartta hepsi:\n${[video, ...more].map((p, i) => `${i + 1}. ${p}`).join("\n")}` : `Dosya: ${video}`,
         `Olduğu gibi paylaşacağım. Her platform için ayrı paylaşım kartı hazırla${others ? ": başlık, metin ve etiketler" : ""}.`,
         chosen.some((t) => t.id === "sahibinden" || t.id === "myremax") ? "sahibinden.com ve MyRemax kartında uzun, bilgilendirici ilan metni olsun; etiket yazma." : "",
         status ? "WhatsApp Durum kartında (tür: durum) yalnızca dosya olsun, metin yazma." : "",
-        sheet ? "Ekte videonun 1'den 8'e numaralı kareleri var; kapağa en uygun olanın numarasını yaz." : "",
         note.trim() && `Notum: ${note.trim()}`,
       ].filter(Boolean).join("\n"),
     });

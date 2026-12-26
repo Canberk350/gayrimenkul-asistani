@@ -44,9 +44,10 @@ import { VideoError, createVideoMaker, loadVideoConfig, musicFiles, parseVideoBl
 import { buildReport, reportMarkdown, reportRequest } from "./reports";
 import { DAILY_LIMIT, copyFields, pageLink, tooLong } from "./shares";
 import { PublicationError, claim, contentHash, getPublication, settle, type Publication } from "./publications";
-import { createAttacher, type Attacher } from "./whatsapp";
+import { createAttacher, searchNames, type Attacher } from "./whatsapp";
 import { PublishStop, createPublisher, launchChrome, loadPublishConfig, type PublishStatus, type Publisher } from "./publish";
 import { dataDir } from "./paths";
+import { loadTags, lowerTagsIn, tagLine } from "./tags";
 import { extractState, stateForPrompt, type ConversationState } from "./state";
 import { findUpload, uploadsDir, type Attachment } from "./uploads";
 
@@ -97,7 +98,6 @@ export interface ShareCard {
   title: string;
   text: string;
   tags: string;
-  cover_frame: number | null;
   has_cover: boolean;
   files: { name: string; bytes: number }[];
   steps: string[];
@@ -792,9 +792,11 @@ export function createChatService(deps: ChatDeps) {
         problems.push("WhatsApp Durum için fotoğraf ya da video gerekiyor. Hangisi paylaşılsın?");
         continue;
       }
+      const social = share.platform !== "whatsapp" && !platform.form;
+      const words = social ? { text: lowerTagsIn(share.text), tags: tagLine(share.tags, loadTags(), platform.tagLimit) } : { text: share.text, tags: share.tags };
       addShare(deps.db, messageId, {
         platform: share.platform, kind, person: share.person,
-        phone: phoneFromUser(share.phone, userText), title: share.title, text: share.text, tags: share.tags, cover_frame: share.cover, files_json: JSON.stringify(files),
+        phone: phoneFromUser(share.phone, userText), title: share.title, ...words, files_json: JSON.stringify(files),
       });
       addEvent(deps.db, session.id, "share.proposed", { platform: platform.label });
       ready++;
@@ -866,8 +868,9 @@ export function createChatService(deps: ChatDeps) {
     try {
       const paths = files.map((f) => f.path);
       const buttons = status ? pageFor(platform, share.kind).buttons : undefined;
-      if (whatsapp && attacher && files.length > 0 && (buttons || (!status && fullText(share) && link.hasText))) {
-        await attacher.start({ shareId: id, url: link.url, files: paths, text: fullText(share), hasPhone: Boolean(share.phone), status: buttons });
+      const byName = !status && share.person && !share.phone && searchNames(share.person).length ? share.person : null;
+      if (whatsapp && attacher && (byName ? files.length > 0 || fullText(share) : files.length > 0 && (buttons || (!status && fullText(share) && link.hasText)))) {
+        await attacher.start({ shareId: id, url: link.url, files: paths, text: fullText(share), hasPhone: Boolean(share.phone), person: byName, status: buttons });
       } else await opener(status ? { url: link.url, text: pathsForDialog(paths) } : { url: link.url, files: whatsapp ? paths : [] });
     } catch (error) {
       // The command line of the error is noise; the link may hold a phone number.
@@ -1163,13 +1166,16 @@ export function createChatService(deps: ChatDeps) {
     return { busy: running !== null, activity: running?.activity ?? null };
   }
 
+  /** Something would be lost if the app stopped now; an update waits for it (scripts/launch.mjs). */
+  const isBusy = () => running !== null || publishStatus()?.state === "running" || publisher.isOpen() || videoMaker.status()?.state === "running";
+
   function stop(): boolean {
     if (!running) return false;
     running.controller.abort();
     return true;
   }
 
-  return { state, newChat, chooseCustomer, officeInfo, nameListing, keepUploads, send, retry, runMoves, startShare, openShare, settleShare, shareFile, shareCover, publishStatus, needShareWindowClosed, videoInfo, startVideo, cancelVideo, stop, activity, selection, setSelection };
+  return { state, newChat, chooseCustomer, officeInfo, nameListing, keepUploads, send, retry, runMoves, startShare, openShare, settleShare, shareFile, shareCover, publishStatus, needShareWindowClosed, videoInfo, startVideo, cancelVideo, stop, activity, isBusy, selection, setSelection };
 }
 
 export type ChatService = ReturnType<typeof createChatService>;

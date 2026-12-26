@@ -33,6 +33,8 @@ export interface PlatformConfig extends PlatformPage {
   dailyLimit?: number;
   /** A listing site: values are copied one by one into its own form, by hand. */
   form?: boolean;
+  /** Most hashtags the site takes in one post. */
+  tagLimit?: number;
   /** Longest title and text the site takes. With a title of its own, the text is counted without it. */
   limits?: { title?: number; text: number };
   /** A link that opens the site's own post box with the text in it. */
@@ -81,8 +83,6 @@ export interface ShareDraft {
   title: string;
   text: string;
   tags: string;
-  /** Number of the frame suggested as cover, from the numbered frames sent with the request. */
-  cover: number | null;
   files: string[];
 }
 
@@ -95,10 +95,10 @@ const lower = (s: string) => s.trim().toLocaleLowerCase("tr-TR");
 export function parseShareBlocks(text: string): { shares: ShareDraft[]; rest: string } {
   const shares: ShareDraft[] = [];
   const rest = text.replace(BLOCK, (_, body: string) => {
-    const draft: ShareDraft = { platform: "", kind: null, person: null, phone: null, title: "", text: "", tags: "", cover: null, files: [] };
+    const draft: ShareDraft = { platform: "", kind: null, person: null, phone: null, title: "", text: "", tags: "", files: [] };
     const lines = body.split(/\r?\n/);
     for (let i = 0; i < lines.length; i++) {
-      const match = /^\s*(platform|tür|tur|kişi|kisi|telefon|dosya|başlık|baslik|etiketler|kapak|metin)\s*:\s*(.*)$/i.exec(lines[i]);
+      const match = /^\s*(platform|tür|tur|kişi|kisi|telefon|dosya|başlık|baslik|etiketler|metin)\s*:\s*(.*)$/i.exec(lines[i]);
       if (!match) continue;
       const value = match[2].trim();
       const key = lower(match[1]);
@@ -113,7 +113,6 @@ export function parseShareBlocks(text: string): { shares: ShareDraft[]; rest: st
       else if (key === "dosya") draft.files.push(value);
       else if (key === "başlık" || key === "baslik") draft.title = value;
       else if (key === "etiketler") draft.tags = value;
-      else if (key === "kapak") draft.cover = /^[1-8]$/.test(value) ? Number(value) : null;
       else draft.person = value;
     }
     if (shares.length < MAX_SHARES) shares.push(draft);

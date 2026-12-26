@@ -50,8 +50,6 @@ export interface ShareCard {
   title: string;
   text: string;
   tags: string;
-  /** The cover frame the AI suggested, 1-8. */
-  cover_frame: number | null;
   has_cover: boolean;
   files: { name: string; bytes: number }[];
   steps: string[];

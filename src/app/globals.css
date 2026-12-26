@@ -478,3 +478,17 @@ button:disabled { opacity: 0.45; cursor: not-allowed; }
 .share-frames.more { max-height: 230px; overflow-y: auto; }
 .share-frames.more img { height: 90px; object-fit: cover; }
 .share-frames .order { position: absolute; top: 4px; right: 4px; min-width: 26px; padding: 2px 6px; border-radius: 13px; background: var(--green); color: #fff; font-weight: 700; }
+
+/* Cover: the film strip with the white frame, as on Instagram */
+.cover-picker { display: grid; gap: 10px; justify-items: center; }
+.cover-large { max-width: 100%; height: 340px; border-radius: 10px; background: #000; }
+.cover-strip { position: relative; width: 100%; display: grid; place-items: center; }
+.cover-film { position: absolute; inset: 0; display: flex; border-radius: 8px; overflow: hidden; opacity: 0.55; background: #000; }
+.cover-film img { flex: 1 1 0; min-width: 0; height: 100%; object-fit: cover; }
+.cover-window { position: absolute; top: -5px; bottom: -5px; border: 4px solid #fff; border-radius: 8px; overflow: hidden; box-shadow: 0 0 0 2px var(--green), 0 2px 10px rgb(0 0 0 / 0.45); background: #000; pointer-events: none; }
+.cover-window canvas { display: block; width: 100%; height: 100%; object-fit: cover; }
+.cover-strip input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: grab; touch-action: none; appearance: none; }
+.cover-strip input:active { cursor: grabbing; }
+.cover-strip input::-webkit-slider-thumb { appearance: none; width: var(--frame); height: 72px; }
+.cover-strip input::-moz-range-thumb { width: var(--frame); height: 72px; border: 0; }
+.cover-strip:focus-within .cover-window { box-shadow: 0 0 0 4px var(--green); }

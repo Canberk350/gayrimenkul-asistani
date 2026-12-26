@@ -24,7 +24,7 @@ Asistan bilmediği bilgiyi (fiyat, metrekare, kat…) uydurmaz, size sorar. Bilm
 ## Paylaşmak
 **Video paylaşmak:**
 1. Yukarıdaki **Paylaşım hazırla** düğmesine basın. İlanı, videoyu ya da fotoğrafı (ilan kartı) ve nerede paylaşacağınızı seçin.
-2. Asistan yazınca cevabın altında kart çıkar. Kartta videonun ya da fotoğrafın kendisi, metin ve sırayla ne olacağı görünür. **Yazıyı değiştir** ile metni düzeltin; **Kapak seç** ile kapağı seçin.
+2. Asistan yazınca cevabın altında kart çıkar. Kartta videonun ya da fotoğrafın kendisi, metin ve sırayla ne olacağı görünür. **Yazıyı değiştir** ile metni düzeltin; video paylaşırken alttaki şeritte **beyaz çerçeveyi sağa sola kaydırıp** kapağı seçin, büyük resim kapağın kendisidir.
 3. **Paylaşıma ilerle**'ye basın. Siz basmadan hiçbir sayfa açılmaz.
 4. Instagram ve Facebook'ta ayrı bir Chrome penceresi açılır; dosya ve metin kendiliğinden eklenir. Karttan ne yapıldığını izleyebilirsiniz. Sayfa değişmişse yapay zeka yolu kendisi arar; bu 1-2 dakika sürebilir, o pencereye dokunmayın.
 5. Bitince Chrome öne gelir. Kontrol edin, eksik kalan varsa tamamlayın ve **Paylaş**'a (varsa önce **İleri**'ye) siz basın.
@@ -39,7 +39,9 @@ Asistan bilmediği bilgiyi (fiyat, metrekare, kat…) uydurmaz, size sorar. Bilm
 
 **sahibinden.com ve MyRemax:** asistan bu sitelerde hiçbir şeye basmaz. Sayfayı açar; kartta her bilginin yanındaki **Kopyala**'ya basıp formdaki yerine yapıştırırsınız.
 
-**WhatsApp Durum:** kartta dosyayı görüp onaylayın. WhatsApp açılır ve dosya Durum'a kendiliğinden eklenir; o sırada birkaç saniye fareye dokunmayın. Kontrol edip yeşil gönder okuna siz basın. Bir kişiye mesaj atmak için: *"Bu ilanı WhatsApp'tan Ayşe Hanım'a gönder."*
+**WhatsApp Durum:** kartta dosyayı görüp onaylayın. WhatsApp açılır ve dosya Durum'a kendiliğinden eklenir; o sırada birkaç saniye fareye dokunmayın. Kontrol edip yeşil gönder okuna siz basın.
+
+**Bir kişiye mesaj:** *"Mehmet Yılmaz'a yılbaşı tebriği at"* yazın. Kartta **Paylaşıma ilerle**'ye basınca kişi WhatsApp'ta bulunur, sohbeti açılır, mesaj yazılır ve durur. O sırada birkaç saniye fareye ve klavyeye dokunmayın. Kişiyi kontrol edip **Gönder**'e siz basın. Aynı adda birden çok kişi varsa WhatsApp'taki listeden doğrusuna siz basarsınız; gerisi yine kendiliğinden olur.
 
 Paylaşımda Gemini yoğunsa beklemeden ChatGPT, o da olmazsa Grok hazırlar. Grok yalnızca yazıyı hazırlar; tarayıcıdaki işi Gemini ya da ChatGPT yapar.
 
@@ -48,8 +50,11 @@ Diğer yerlerde (LinkedIn, YouTube, Instagram hikaye) sayfa açılır; metin kop
 **Yazarak da isteyebilirsiniz:**
 1. Ne istediğinizi yazın: *"Bornova 3+1'in bilgilerini ve videosunu WhatsApp'tan Ayşe Hanım'a gönder"* ya da *"Bu ilanı Instagram, Facebook ve LinkedIn için hazırla."*
 2. Cevabın altında her platform için bir kart çıkar. Metni ve dosyayı kontrol edin.
-3. Karttaki **Paylaşıma ilerle** düğmesine basın ve altındaki adımları izleyin. WhatsApp'ta kişiyi seçin; metin ve video kendiliğinden eklenir. Eklenene kadar birkaç saniye bekleyin, başka yere tıklamayın. Eklenmezse mesaj kutusunda **Ctrl + V**'ye basın.
+3. Karttaki **Paylaşıma ilerle** düğmesine basın ve altındaki adımları izleyin. WhatsApp'ta kişi, metin ve video kendiliğinden gelir. Eklenene kadar birkaç saniye bekleyin, başka yere tıklamayın. Eklenmezse mesaj kutusunda **Ctrl + V**'ye basın.
 4. Son **Gönder** ya da **Paylaş** tuşuna her zaman siz basarsınız; asistan kendiliğinden göndermez.
+
+## Güncelleme
+Masaüstü simgesine tıklayınca yeni sürüm varsa kendiliğinden kurulur. Siyah bir pencere açılır; kapatmayın, birkaç dakikada biter ve uygulama açılır. İnternet yoksa uygulama eski haliyle açılır.
 
 ## İlan bilgileri
 Üstten ilanı seçip **İlan bilgileri**'ne basın; fiyatı, metrekareyi, konumu yazın. Asistan ilan metninde, videoda ve raporda bu rakamları kullanır.

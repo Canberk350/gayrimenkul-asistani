@@ -1,31 +1,70 @@
-// Desktop shortcut (via launch.vbs, no console window): opens the app, starting it if needed.
+// Desktop shortcut (via launch.vbs, no console window): brings the newest version if there is one,
+// then opens the app, starting it if needed.
 // Exit codes are turned into plain messages by launch.vbs:
 //   0 opened, 2 the port is used by another program, 3 not built yet, 4 did not start, 5 busy starting
-import { appPort, health, isBuilt, openBrowser, sleep, startServer, takeLock, waitHealthy } from "./lib/app-control.mjs";
+import { spawn } from "node:child_process";
+import { existsSync } from "node:fs";
+import path from "node:path";
+import { ROOT, appPort, health, isBuilt, keepLock, openBrowser, sleep, startServer, takeLock, waitHealthy } from "./lib/app-control.mjs";
+import { UPDATE_BRANCH, failedLately, findUpdate, isInstalled, rememberFailure } from "./lib/updates.mjs";
 
 const port = appPort();
+/** An update that was cut off leaves the old build aside and none in its place. */
+const unfinished = () => !isBuilt() && existsSync(path.join(ROOT, ".next-prev"));
+
+/** The update in a window of its own, so the user sees why the app is not there yet. */
+function runUpdate({ branch }) {
+  return new Promise((resolve) => {
+    // "start" gives it a window although this program has none. Values go in variables, not in the command.
+    const child = spawn("cmd.exe", ["/d", "/s", "/c", "\"start \"Emlak Asistani\" /wait \"%EMLAK_NODE%\" \"%EMLAK_SCRIPT%\" --auto\""], {
+      cwd: ROOT, windowsHide: true, windowsVerbatimArguments: true, stdio: "ignore",
+      env: { ...process.env, EMLAK_NODE: process.execPath, EMLAK_SCRIPT: path.join(ROOT, "scripts", "update.mjs"), EMLAK_UPDATE_BRANCH: branch },
+    });
+    child.on("error", resolve);
+    child.on("close", resolve);
+  });
+}
+
+async function update(now) {
+  // An answer, a share or a video in the making is not cut off; the next click brings the update.
+  if (now?.busy) return;
+  const found = !now && unfinished() ? null : await findUpdate();
+  // Asked again: looking took a moment.
+  if (found && !failedLately(found.commit) && !(await health(port))?.busy) {
+    await runUpdate(found);
+    if (!(await isInstalled(found.commit))) rememberFailure(found.commit);
+  }
+  // Cut off, just now or last time: finished before anything else, or there is no app to open.
+  if (unfinished()) await runUpdate({ branch: UPDATE_BRANCH });
+}
 
 async function main() {
-  const now = await health(port);
-  if (now && now !== "other") { openBrowser(port); return 0; }
+  let now = await health(port);
   if (now === "other") return 2;
-  if (!isBuilt()) return 3;
+  if (!now && !isBuilt() && !unfinished()) return 3;
 
   const release = takeLock("launch");
   if (!release) {
-    // Another click is starting it: wait for that one instead of starting a second server.
+    // Another click is starting or updating it: wait for that one instead of starting a second server.
     const h = await waitHealthy(port, 60_000);
     if (h) { openBrowser(port); return 0; }
     return 5;
   }
+  const rest = keepLock("launch");
   try {
-    startServer(port);
-    const h = await waitHealthy(port, 90_000);
-    if (!h) return 4;
-    await sleep(300);
+    await update(now).catch(() => {}); // whatever goes wrong here, the app still opens
+    now = await health(port);
+    if (now === "other") return 2;
+    if (!now) {
+      if (!isBuilt()) return 4;
+      startServer(port);
+      if (!(await waitHealthy(port, 90_000))) return 4;
+      await sleep(300);
+    }
     openBrowser(port);
     return 0;
   } finally {
+    rest();
     release();
   }
 }

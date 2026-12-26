@@ -1,11 +1,12 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { size } from "./attachments";
+import { CoverPicker } from "./cover-picker";
 import { dateTime } from "./format";
 import { IconCopy, IconFile, IconFolder } from "./icons";
 import { fullText, type PublishStatus, type ShareCard } from "./types";
-import { asDataUrl, grabFrames } from "./video-frames";
+import { frameAt } from "./video-frames";
 
 export interface ApprovedShare {
   title: string;
@@ -35,7 +36,7 @@ const isPicture = (name: string) => /\.(jpe?g|png|webp)$/i.test(name);
 function planOf(share: ShareCard, auto: boolean, text: string, cover: boolean): { app: string[]; user: string } {
   const files = share.files.length === 0 ? [] : share.files.length > 1 ? [`${share.files.length} dosya eklenir`] : [isVideo(share.files[0].name) ? "Video eklenir" : isPicture(share.files[0].name) ? "Fotoğraf eklenir" : "Dosya eklenir"];
   if (share.platform === "whatsapp") {
-    return { app: [share.kind === "durum" ? "WhatsApp'ta Durum açılır" : "WhatsApp'ta sohbet açılır", ...files, ...(text && share.kind !== "durum" ? ["Metin yazılır"] : [])], user: share.kind !== "durum" && !share.phone ? "Kişiyi seçer, kontrol edip göndermeye basarsınız" : "Kontrol edip göndermeye basarsınız" };
+    return { app: [share.kind === "durum" ? "WhatsApp'ta Durum açılır" : share.person && !share.phone ? `WhatsApp'ta ${share.person} bulunur, sohbeti açılır` : "WhatsApp'ta sohbet açılır", ...files, ...(text && share.kind !== "durum" ? ["Metin yazılır"] : [])], user: share.kind !== "durum" && !share.phone && !share.person ? "Kişiyi seçer, kontrol edip göndermeye basarsınız" : share.kind !== "durum" ? "Kişiyi ve metni kontrol edip Gönder'e basarsınız" : "Kontrol edip göndermeye basarsınız" };
   }
   if (!auto) return { app: [`${share.label} açılır`, ...(text ? ["Metin kopyalanır"] : [])], user: "Kalan adımları karttaki sırayla siz yaparsınız" };
   return { app: [`Chrome'da ${share.label} açılır`, ...files, ...(cover ? ["Seçili kare kapak yapılır"] : []), ...(text ? ["Metin yazılır"] : []), "Chrome öne gelir"], user: "Kontrol edip Paylaş'a basarsınız" };
@@ -46,10 +47,8 @@ export function ShareCardView({ share, publish, disabled, onStart, onOpen, onCop
   const [title, setTitle] = useState(share.title);
   const [text, setText] = useState(share.text);
   const [tags, setTags] = useState(share.tags);
-  const [frames, setFrames] = useState<{ blob: Blob; url: string }[] | "failed" | null>(null);
-  const [frame, setFrame] = useState<number | null>(share.cover_frame);
+  const [coverAt, setCoverAt] = useState<number | null>(null);
   const [changing, setChanging] = useState(false);
-  const [covers, setCovers] = useState(share.cover_frame !== null);
   const [editing, setEditing] = useState(share.approved_at === null);
 
   const whatsapp = share.platform === "whatsapp";
@@ -58,17 +57,7 @@ export function ShareCardView({ share, publish, disabled, onStart, onOpen, onCop
   // WhatsApp on the computer needs no sign-in, so it goes first there; elsewhere an AI does what has no fixed steps.
   const byAi = share.ai && !share.fills && !whatsapp;
   const auto = share.fills || byAi;
-  useEffect(() => {
-    if (!editing || !hasCover || !covers || frames !== null) return;
-    let gone = false;
-    grabFrames(`/api/share/video?share=${share.id}`)
-      .then((blobs) => !gone && setFrames(blobs.map((blob) => ({ blob, url: URL.createObjectURL(blob) }))))
-      .catch(() => !gone && setFrames("failed"));
-    return () => { gone = true; };
-  }, [editing, hasCover, covers, frames, share.id]);
-  useEffect(() => () => { if (Array.isArray(frames)) frames.forEach((f) => URL.revokeObjectURL(f.url)); }, [frames]);
-
-  const chosen = Array.isArray(frames) && frame !== null ? frames[frame - 1] : null;
+  const source = `/api/share/video?share=${share.id}`;
   const to = share.person ?? (share.phone ? `+${share.phone}` : null);
   const mine = publish?.shareId === share.id ? publish : null;
   const running = publish?.state === "running";
@@ -86,13 +75,14 @@ export function ShareCardView({ share, publish, disabled, onStart, onOpen, onCop
     </div>
   );
   const byHand = share.fields.length > 0 && (mine ? mine.state === "stopped" : !auto);
-  const plan = planOf(share, auto, all, chosen !== null);
+  const plan = planOf(share, auto, all, hasCover && coverAt !== null);
   const link = share.needs_link && !/https?:\/\//.test(text) && (
     <p className="share-warning">Metinde ilanın bağlantısı yok. Haberlere göre Ticaret Bakanlığı, emlakçıların sosyal medyada yalnızca EİDS ile doğrulanmış ilanın bağlantısını paylaşmasını istiyor. Bağlantıyı <strong>İlan bilgileri</strong>'ne yazın ya da metne ekleyin.</p>
   );
 
   async function start(ai = byAi) {
-    onStart({ title, text, tags, ai, cover: hasCover && chosen ? await asDataUrl(chosen.blob) : null });
+    const cover = hasCover && coverAt !== null ? await frameAt(source, coverAt).catch(() => null) : null;
+    onStart({ title, text, tags, ai, cover });
     setEditing(false);
   }
 
@@ -102,7 +92,7 @@ export function ShareCardView({ share, publish, disabled, onStart, onOpen, onCop
         <strong className="share-platform">{share.label}</strong>
         {[share.kind, to && `Kime: ${to}${share.person && share.phone ? ` (+${share.phone})` : ""}`].filter(Boolean).join(" · ")}
       </p>
-      {editing && outcome !== "published" && share.files.some((f) => isVideo(f.name) || isPicture(f.name)) && (
+      {editing && outcome !== "published" && !hasCover && share.files.some((f) => isVideo(f.name) || isPicture(f.name)) && (
         <div className={`share-media${share.files.length > 1 ? " many" : ""}`}>
           {share.files.map((f, i) => isVideo(f.name)
             ? <video key={f.name} controls preload="metadata" src={`/api/share/video?share=${share.id}&file=${i}`} />
@@ -131,26 +121,14 @@ export function ShareCardView({ share, publish, disabled, onStart, onOpen, onCop
               {!whatsapp && <textarea className="share-input" value={tags} rows={2} placeholder="Etiketler" onChange={(e) => setTags(e.target.value)} aria-label="Etiketler" />}
             </>
           ) : all && <div className="share-text">{all}</div>}
-          {hasCover && covers && (
+          {hasCover && (
             <>
               <p className="share-step">Kapak fotoğrafı</p>
-              {frames === null && <p className="muted">Videodan kareler alınıyor…</p>}
-              {frames === "failed" && <p className="muted">Bu videodan kare alınamadı. Kapağı paylaşım sayfasında siz seçebilirsiniz.</p>}
-              {Array.isArray(frames) && (
-                <div className="share-frames">
-                  {frames.map((f, i) => (
-                    <button key={f.url} className={frame === i + 1 ? "chosen" : ""} aria-pressed={frame === i + 1} onClick={() => setFrame(frame === i + 1 ? null : i + 1)}>
-                      <img src={f.url} alt={`${i + 1}. kare`} />
-                    </button>
-                  ))}
-                </div>
-              )}
-              <p className="muted small">{chosen ? "Seçili kare kapak olacak. Vazgeçmek için tekrar basın." : "Seçmezseniz kapağı paylaşım sayfasında siz seçersiniz."}</p>
+              <CoverPicker src={source} at={coverAt} onChange={setCoverAt} />
             </>
           )}
           <div className="move-actions">
             {!(whatsapp && share.kind === "durum" && !share.text) && <button className="ghost" onClick={() => setChanging(!changing)}>{changing ? "Yazı tamam" : "Yazıyı değiştir"}</button>}
-            {hasCover && !covers && <button className="ghost" onClick={() => setCovers(true)}>Kapak seç</button>}
           </div>
           <ol className="share-plan" aria-label="Ne olacak">
             {plan.app.map((line) => <li key={line}>{line}</li>)}
@@ -160,7 +138,7 @@ export function ShareCardView({ share, publish, disabled, onStart, onOpen, onCop
           {share.opened_at && !share.publication && <p className="share-warning">Bu paylaşımı {dateTime(share.opened_at)} tarihinde açtınız. İki kez paylaşmamaya dikkat edin.</p>}
           {question}
           <div className="move-actions">
-            <button className="primary" disabled={disabled || running || (hasCover && covers && frames === null)} onClick={() => start()}>Paylaşıma ilerle</button>
+            <button className="primary" disabled={disabled || running} onClick={() => start()}>Paylaşıma ilerle</button>
             {whatsapp && share.ai && <button className="ghost" disabled={disabled || running} onClick={() => start(true)}>WhatsApp Web&apos;de yapay zeka hazırlasın</button>}
           </div>
         </>

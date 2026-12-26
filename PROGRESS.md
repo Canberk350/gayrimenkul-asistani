@@ -1,5 +1,17 @@
 # İlerleme
 
+## Kısayoldan güncelleme, WhatsApp'ta kişi bulma, kapak şeridi, etiketler (26 Aralık 2026, yalnızca `ai-media-automation`)
+
+- **Güncelleme** (`scripts/launch.mjs`, `scripts/lib/updates.mjs`): simgeye her tıklamada GitHub'daki bütün dallara bakılır. Kurulu sürümün devamı olan en yeni sürüm kurulur; `ai-media-automation`'da yenisi varsa önce o. Kurulumu yine `update.mjs` yapar (yedek, geri dönüş).
+  - Cevap, paylaşım ya da video sürerken ve paylaşım penceresi açıkken güncellemez (`/api/health` → `busy`). Yerel değişiklik ya da internet yoksa dokunmaz.
+  - Açılmayan sürüm 24 saat yeniden denenmez. Penceresi kapatılan güncelleme hemen ya da sonraki tıklamada tamamlanır.
+  - **Dikkat:** başka bir daldan güncellenen bilgisayar, o dal `ai-media-automation`'a birleştirilmeden bu daldan yeni sürüm alamaz.
+  - Deneme kopyasında gerçek derlemeyle görüldü: başka daldan güncelleme, bozuk sürümden dönüş, yarıda kesilme.
+- **WhatsApp'ta kişi** (`src/lib/whatsapp.ts`, `PERSON`): numara yoksa ad WhatsApp'ın arama kutusunda aranır. Tek eşleşmede satıra tıklanır (o noktada o kişinin satırı olduğu doğrulanarak), yazı ve dosya eklenir, Gönder'de durulur. Birden çok ya da hiç eşleşme yoksa kişiyi danışman seçer. Kutuda yarım yazı varsa dokunulmaz. Yalnızca yazıdan oluşan mesajda da çalışır.
+  - Gerçek WhatsApp'ta Canberk'in kendi numarasıyla denendi, hiçbir şey gönderilmedi. Rehberde adla kayıtlı bir kişide denenmedi.
+- **Kapak** (`cover-picker.tsx`): Instagram'daki gibi film şeridi ve kaydırılan çerçeve. Yapay zeka kapak önermiyor, video kareleri artık ona gönderilmiyor.
+- **Etiketler** (`src/lib/tags.ts`, `config/tags.json`): hepsi küçük harf; `#remaxflex #remaxflextürkiye` her zaman eklenir. Instagram Aralık 2025'ten beri en çok 5 etiket kabul ediyor (`tagLimit`): 3 ilan + 2 ofis. Ofisin Instagram hesabının adı doğrulanamadı; bilinince `mention` alanına yazılacak.
+
 ## Kurulum, tek ekranlık kart, öne gelen Chrome (26 Aralık 2026, yalnızca `ai-media-automation`)
 
 - **`scripts/tools.ps1`:** eksik olan Gemini (agy), ChatGPT (codex), Grok ve Google Chrome'u kurar. `kur.cmd`, `Emlak-Asistani-Kurulum.cmd`, `guncelle.cmd` ve Ayarlar'daki **Bilgisayara kur** düğmesi bunu kullanır. Biri kurulamazsa diğerleri sürer.
