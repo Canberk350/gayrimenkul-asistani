@@ -50,6 +50,12 @@ Diğer yerlerde (Facebook, LinkedIn, YouTube, hikaye) sayfa açılır; metin kop
 ## İlan bilgileri
 Üstten ilanı seçip **İlan bilgileri**'ne basın; fiyatı, metrekareyi, konumu yazın. Asistan ilan metninde, videoda ve raporda bu rakamları kullanır.
 
+## Rapor ve arama
+- Soldaki **Rapor**'a basın, ilanı ve tarihleri seçin. O ilan için nerede kaç paylaşım yapıldığı, hangi dosya ve videoların hazırlandığı çıkar. **PDF indir** ile kaydedin.
+- Sohbette de isteyebilirsiniz: *"Bu ilanın bu ayki raporunu çıkar."*
+- Paylaşımların rapora geçmesi için karttaki **Evet, paylaştım**'a basın.
+- Soldaki arama kutusu ilanlarda, eski mesajlarda ve hazırlanan dosyalarda arar.
+
 ## Fotoğraflardan video
 1. Üstten ilanı seçin, **Video yap**'a basın.
 2. Fotoğraflara videoda görünmesini istediğiniz sırayla basın. Kendi videonuzdan sahne de ekleyebilirsiniz.

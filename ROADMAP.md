@@ -17,7 +17,7 @@
 | 5 | Video düzenleme | Reels, hikaye, YouTube videosu | [~] İki şablon hazır, onay bekliyor |
 | 6 | İlk paylaşım platformu | Yarı otomatik paylaşım | [x] |
 | 7 | Diğer platformlar | Her platform için bir çözüm | [x] |
-| 8 | Raporlar ve arama | İlan bazında rapor | [ ] |
+| 8 | Raporlar ve arama | İlan bazında rapor | [x] |
 
 Faz 4 ve sonrasının sırası, babamın kullanımına göre değişebilir.
 
@@ -216,8 +216,8 @@ Serbest text-to-SQL ekleme. Hazır raporlar yetmezse salt okunur bir tasarım ö
 ```
 
 **Bitti sayılır:**
-- [ ] Rapordaki sayılar veritabanıyla birebir aynı
-- [ ] Kayıt yoksa uydurmak yerine "kayıt bulunamadı" diyor
+- [x] Rapordaki sayılar veritabanıyla birebir aynı
+- [x] Kayıt yoksa uydurmak yerine "kayıt bulunamadı" diyor
 
 ---
 

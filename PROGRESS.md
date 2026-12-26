@@ -1,5 +1,13 @@
 # İlerleme
 
+## Faz 8: Raporlar ve arama (26 Aralık 2026)
+
+- **Arama** (`src/lib/search.ts`, şema 8, FTS5): soldaki kutu ilanlarda, mesajlarda ve yapılan işlerde arıyor. I/ı/İ/i ve ş/s, ğ/g gibi harfler aynı sayılıyor. Dizin veritabanı tetikleyicileriyle güncel kalıyor.
+- **Rapor** (`src/lib/reports.ts`, `/rapor`): ilan ve tarih aralığına göre hazır SQL. Platformlara göre paylaşımlar, paylaşım listesi, WhatsApp'ta açılan kişi mesajları (isim ve numara yok), hazırlanan dosyalar ve videolar. Kayıt yoksa "Kayıt bulunamadı".
+- **PDF:** bilgisayardaki Chrome (yoksa Edge) ile, görünmeden, internete kapalı olarak basılıyor (`src/lib/pdf.ts`).
+- **Sohbette:** "Bu ilanın raporunu çıkar" denince sayıları uygulama hesaplayıp cevabın altına ekliyor. Yapay zekaya yalnızca bu satırlar gidiyor ve ondan rakamsız özet isteniyor.
+- Serbest text-to-SQL yok. Paylaşım sayıları Faz 6'dan sonraki kayıtlardan geliyor; daha eski paylaşımlar raporda yok.
+
 ## Faz 7: Diğer platformlar (26 Aralık 2026)
 
 - Bütün platformlar aynı akışı kullanıyor: kart, onay, kayıt, günlük sınır, "paylaştınız mı?" sorusu. Tekrar engeli testi `config/platforms.json` içindeki her platform için dönüyor.

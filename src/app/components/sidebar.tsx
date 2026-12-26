@@ -3,8 +3,9 @@
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import { dayLabel } from "./format";
-import { IconHelp, IconPlus, IconSearch, IconSettings } from "./icons";
+import { IconHelp, IconPlus, IconReport, IconSearch, IconSettings } from "./icons";
 import { ThemeSwitch } from "./theme";
+import type { SearchResults } from "../../lib/search";
 import type { SessionSummary } from "./types";
 
 export type { SessionSummary };
@@ -15,7 +16,7 @@ interface Props {
   currentId: number | null;
   /** Today's date as the server sees it: earlier chats are read-only. */
   today: string | null;
-  page: "chat" | "settings" | "guide";
+  page: "chat" | "settings" | "guide" | "report";
   open: boolean;
   onSelect?: (id: number) => void;
   onNew?: () => void;
@@ -55,6 +56,25 @@ export function Sidebar({ sessions, currentId, today, page, open, onSelect, onNe
     return [...byDay].sort(([a], [b]) => b.localeCompare(a));
   }, [sessions, query]);
 
+  const [found, setFound] = useState<SearchResults | null>(null);
+  const wanted = query.trim();
+  useEffect(() => {
+    if (wanted.length < 2) { setFound(null); return; }
+    let gone = false;
+    const timer = setTimeout(() => {
+      fetch(`/api/search?q=${encodeURIComponent(wanted)}`, { cache: "no-store" })
+        .then((r) => (r.ok ? r.json() : null)).then((r) => !gone && setFound(r)).catch(() => {});
+    }, 250);
+    return () => { gone = true; clearTimeout(timer); };
+  }, [wanted]);
+  const hit = (key: string, sessionId: number, day: string, text: string) => {
+    const body = <><span className="h-title">{text}</span><span className="h-day">{dayLabel(day)}</span></>;
+    return page === "chat" && onSelect
+      ? <button key={key} className="h-item found" onClick={() => onSelect(sessionId)} title={text}>{body}</button>
+      : <Link key={key} className="h-item found" href={`/?session=${sessionId}`} title={text}>{body}</Link>;
+  };
+  const hits = found ? found.listings.length + found.messages.length + found.events.length : 0;
+
   const logo = <><span className="mark" aria-hidden>E</span><span>Emlak Asistanı</span></>;
 
   return (
@@ -79,14 +99,14 @@ export function Sidebar({ sessions, currentId, today, page, open, onSelect, onNe
             type="search"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            placeholder="Sohbetlerde ara"
-            aria-label="Sohbetlerde ara"
+            placeholder="İlan ve sohbetlerde ara"
+            aria-label="İlan ve sohbetlerde ara"
           />
         </label>
 
         <nav className="history" aria-label="Sohbetler">
           {sessions.length === 0 && <p className="muted small pad">Henüz sohbet yok.</p>}
-          {sessions.length > 0 && groups.length === 0 && <p className="muted small pad">Bulunamadı.</p>}
+          {sessions.length > 0 && groups.length === 0 && hits === 0 && <p className="muted small pad">Bulunamadı.</p>}
           {groups.map(([day, list]) => (
             <div key={day} className="h-group">
               <h2 className="side-title">{dayLabel(day)}</h2>
@@ -102,9 +122,24 @@ export function Sidebar({ sessions, currentId, today, page, open, onSelect, onNe
               })}
             </div>
           ))}
+          {found && found.listings.length > 0 && (
+            <div className="h-group">
+              <h2 className="side-title">İlanlar</h2>
+              {found.listings.map((l) => (
+                <a key={l.id} className="h-item found" href={`/rapor?ilan=${l.id}`} title="Raporunu aç"><span className="h-title">{l.title}</span><span className="h-day">Raporunu aç</span></a>
+              ))}
+            </div>
+          )}
+          {found && found.messages.length > 0 && (
+            <div className="h-group"><h2 className="side-title">Mesajlarda</h2>{found.messages.map((m, i) => hit(`m${i}`, m.sessionId, m.day, m.snippet))}</div>
+          )}
+          {found && found.events.length > 0 && (
+            <div className="h-group"><h2 className="side-title">Yapılan işler</h2>{found.events.map((e, i) => hit(`e${i}`, e.sessionId, e.day, e.text))}</div>
+          )}
         </nav>
 
         <div className="side-foot">
+          <a className={`side-link${page === "report" ? " active" : ""}`} href="/rapor"><IconReport /> Rapor</a>
           <Link className={`side-link${page === "guide" ? " active" : ""}`} href="/kilavuz">
             <IconHelp /> Nasıl kullanılır
           </Link>

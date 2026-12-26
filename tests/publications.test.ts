@@ -171,3 +171,12 @@ it("offers the values one by one, numbers as a form takes them", () => {
     ["Başlık", "Taş ev"], ["Açıklama", "Bahçeli"], ["Durumu", "Satılık"], ["Konum", "Urla"], ["Fiyat", "12.500.000"], ["Brüt metrekare", "240,5"], ["Oda sayısı", "4+1"],
   ]);
 });
+
+it("puts the counted report under the answer, not the AI's numbers", async () => {
+  const { card, chat, start } = service();
+  const c = await card("facebook", "Satılık ev");
+  await start(c);
+  chat.settleShare(c.id, "published");
+  const answer = (await chat.send("Bu ayın paylaşım raporunu ver")).messages.at(-1)!.content;
+  expect(answer).toContain("| Facebook | 1 | 0 | 0 |");
+});

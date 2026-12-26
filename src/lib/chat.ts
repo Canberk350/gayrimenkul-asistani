@@ -41,6 +41,7 @@ import {
 } from "./listing-details";
 import { copyIntoListing } from "./listing-files";
 import { VideoError, createVideoMaker, loadVideoConfig, musicFiles, parseVideoBlock, readSpec, type VideoMaker, type VideoStatus } from "./video";
+import { buildReport, reportMarkdown, reportRequest } from "./reports";
 import { DAILY_LIMIT, copyFields } from "./shares";
 import { PublicationError, claim, contentHash, getPublication, settle, type Publication } from "./publications";
 import { createAttacher, type Attacher } from "./whatsapp";
@@ -964,6 +965,9 @@ export function createChatService(deps: ChatDeps) {
       const role = deps.role.replaceAll("{officeRoot}", office?.root ?? "emlak-ofisim");
       const lastAnswer = history.findLast((m) => m.role === "assistant" && m.status === "done");
       let switched = false;
+      // Counted here, shown under the answer by the app; the AI only writes the words around it.
+      const range = attachments.length ? null : reportRequest(text, localDay(now()));
+      const report = range && reportMarkdown(buildReport(db, listingOf(session.id) ?? null, range, (p) => platforms[p]?.label ?? p));
 
       for (const [index, candidate] of candidates.entries()) {
         const provider = deps.providerFor(candidate.provider);
@@ -982,6 +986,7 @@ export function createChatService(deps: ChatDeps) {
           stateForPrompt(getSessionState<ConversationState>(db, session.id)),
           eventSummary(sessionEvents(db, session.id, SUMMARY_EVENTS, config.history.eventSummaryMax), labelOf, office?.root),
           handover ? HANDOVER : "",
+          report ? `Uygulamanın kayıtlarından çıkan rapor:\n${report}\n\nUygulama bu raporu cevabının altına kendisi ekler. Sen en çok üç cümlelik sade bir özet yaz: tabloyu tekrarlama, rakam yazma, kayıtta olmayan bir şey ekleme. "Kayıt bulunamadı" yazıyorsa yalnızca bunu söyle. Dosya oluşturma.` : "",
         ].filter(Boolean).join("\n\n");
         const prompt = buildPrompt(role, history, text, config.history,
           officeContext({ office, customer: session.customer, attachments, readsFiles: provider.readsFiles, images, labelOf: listingText, inline: Boolean(sharing), details: session.customer ? getListing(db, session.customer) : undefined }), memory);
@@ -1001,7 +1006,7 @@ export function createChatService(deps: ChatDeps) {
         if (kind === null) {
           const visible = plainFileLinks(keepState(session, reply.text, provider.id));
           const saved = saveFiles(session, proposeShares(session, answer.id, proposeMoves(session, answer.id, makeFolders(session, manageListings(session, answer.id, makeVideo(session, visible))))));
-          finishMessage(db, answer.id, "done", saved.content || FILES_SAVED_TEXT, { ...details, files: saved.files });
+          finishMessage(db, answer.id, "done", [saved.content || FILES_SAVED_TEXT, report].filter(Boolean).join("\n\n"), { ...details, files: saved.files });
           setProviderStatus(db, provider.id, "ready");
           addEvent(db, session.id, "chat.answered", { provider: provider.id, ms: result.ms, usage: reply.usage, files: saved.files.length });
           return;
