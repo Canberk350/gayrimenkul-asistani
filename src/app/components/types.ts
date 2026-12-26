@@ -79,6 +79,15 @@ export function parseList<T>(json: string | null): T[] {
   }
 }
 
+export interface ListingDetails {
+  location: string | null;
+  price: number | null;
+  gross_m2: number | null;
+  net_m2: number | null;
+  rooms: string | null;
+  deal_type: "sale" | "rent" | null;
+}
+
 export interface OfficeInfo {
   root: string;
   exists: boolean;
@@ -88,6 +97,8 @@ export interface OfficeInfo {
   listings: string[];
   /** Per listing: its name and its owner, null where unknown. */
   labels: Record<string, { title: string | null; owner: string | null }>;
+  /** Per listing: what the user filled in under "İlan bilgileri". */
+  details: Record<string, ListingDetails>;
 }
 
 const TITLE_MAX = 32;

@@ -36,6 +36,10 @@ import {
   type Opener, type ShareFile,
 } from "./shares";
 import { isMedia } from "./media";
+import {
+  DetailError, NO_DETAILS, detailLines, ensureListing, getListing, readDetails, saveDetails, syncStatus, type ListingDetails,
+} from "./listing-details";
+import { copyIntoListing } from "./listing-files";
 import { createAttacher, type Attacher } from "./whatsapp";
 import { createPublisher, loadPublishConfig, type PublishStatus, type Publisher } from "./publish";
 import { dataDir } from "./paths";
@@ -175,6 +179,8 @@ interface ContextInput {
   images?: string[];
   /** A listing's name and owner in one line, for the AI. */
   labelOf?: (listing: string) => string;
+  /** What the user filled in under "İlan bilgileri". */
+  details?: ListingDetails;
   /** Put the folder's text files in the prompt even for an AI that can open them: every file it opens is one more wait. */
   inline?: boolean;
 }
@@ -192,7 +198,7 @@ export function picturesFor(
 }
 
 /** What the AI is told about the office folder, this chat's customer and the uploads. */
-export function officeContext({ office, customer, attachments, readsFiles, images = [], labelOf = folderLabel, inline = false }: ContextInput): string {
+export function officeContext({ office, customer, attachments, readsFiles, images = [], labelOf = folderLabel, inline = false, details }: ContextInput): string {
   const parts: string[] = [];
   if (!office || !officeExists(office)) {
     parts.push(`Ofis klasörü bu bilgisayarda bulunamadı${office ? ` (${office.root})` : ""}. Dosyalara bakamazsın; yalnızca mesajlardaki bilgilerle çalış.`);
@@ -200,6 +206,8 @@ export function officeContext({ office, customer, attachments, readsFiles, image
     const dir = customer ? customerDir(office, customer) : null;
     if (dir && customer) {
       parts.push(`Bu sohbet ${isListing(customer) ? `**${labelOf(customer)}** aktif ilanıyla` : `**${customer}** müşterisiyle`} ilgili. Klasörü: ${dir}\nHazırladığın dosyalar bu klasörün \`${office.outputDir}/<tarih saat>/\` klasörüne kaydedilir.`);
+      const known = details ? detailLines(details) : [];
+      if (known.length) parts.push(`Danışmanın girdiği ilan bilgileri (kesin; dosyada farklısı varsa bunları kullan):\n${known.map(([k, v]) => `- ${k}: ${v}`).join("\n")}`);
       parts.push(`Klasörün içeriği:\n${folderTree(dir, office.treeMaxEntries)}`);
     } else {
       parts.push(`Bu sohbet belirli bir ilana ya da müşteriye bağlı değil. Hazırladığın dosyalar ofisin \`${office.outputDir}/<tarih saat>/\` klasörüne kaydedilir.\nMüşteriler: ${listCustomers(office).join(", ") || "(yok)"}\nAktif ilanlar: ${listActiveListings(office).map((l) => (labelOf(l) === folderLabel(l) ? labelOf(l) : `${labelOf(l)} [klasör: ${folderLabel(l)}]`)).join(", ") || "(yok)"}`);
@@ -244,7 +252,7 @@ export function officeContext({ office, customer, attachments, readsFiles, image
   return parts.join("\n\n");
 }
 
-const SUMMARY_EVENTS = ["chat.customer", "files.written", "folders.created", "files.move_proposed", "files.moved", "files.move_undone", "share.proposed", "share.approved", "share.opened", "provider.switched", "chat.queued"];
+const SUMMARY_EVENTS = ["chat.customer", "files.written", "files.copied", "folders.created", "files.move_proposed", "files.moved", "files.move_undone", "share.proposed", "share.approved", "share.opened", "provider.switched", "chat.queued"];
 
 const clock = (iso: string) =>
   new Date(iso).toLocaleString("tr-TR", { timeZone: "Europe/Istanbul", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
@@ -270,6 +278,10 @@ export function eventSummary(
       case "files.written": {
         const paths = Array.isArray(d.paths) ? d.paths.map((p) => (root ? path.relative(root, String(p)) : String(p))) : [];
         return paths.length ? [`${at}: Kaydedilen dosyalar (tamam, tekrar yazma): ${paths.join(", ")}`] : [];
+      }
+      case "files.copied": {
+        const paths = Array.isArray(d.paths) ? d.paths.map((p) => (root ? path.relative(root, String(p)) : String(p))) : [];
+        return paths.length ? [`${at}: Danışman şu dosyaları ilan klasörüne ekledi: ${paths.join(", ")}`] : [];
       }
       case "folders.created":
         return Array.isArray(d.paths) ? [`${at}: Açılan klasörler: ${d.paths.join(", ")}`] : [];
@@ -413,7 +425,8 @@ export function createChatService(deps: ChatDeps) {
     const listings = exists ? listActiveListings(office) : [];
     const names = listingNames();
     const labels: Record<string, ListingLabel> = Object.fromEntries(listings.map((l) => [l, listingLabel(office, l, names[l])]));
-    return { root: office.root, exists, customersDir: office.customersDir, customers: exists ? listCustomers(office) : [], listings, labels };
+    const details: Record<string, ListingDetails> = Object.fromEntries(listings.map((l) => [l, getListing(deps.db, l) ?? NO_DETAILS]));
+    return { root: office.root, exists, customersDir: office.customersDir, customers: exists ? listCustomers(office) : [], listings, labels, details };
   }
 
   /** Remembers a name or owner for a listing; empty values go back to what the folder says. */
@@ -473,6 +486,7 @@ export function createChatService(deps: ChatDeps) {
           setCustomer(deps.db, session.id, listing);
           session.customer = listing; // Files in this same answer belong there too.
         }
+        ensureListing(deps.db, listing, listingText(listing));
         addEvent(deps.db, session.id, "folders.created", { paths: [path.posix.join(office.customersDir, listing)] });
         notes.push(`**${listingText(listing)}** aktif ilanlara eklendi.`);
       } catch (error) {
@@ -491,10 +505,18 @@ export function createChatService(deps: ChatDeps) {
     return [rest, ...notes].filter(Boolean).join("\n\n");
   }
 
-  /** The user's own name for a listing, kept by the app; nothing in the office folder changes. */
-  function nameListing(listing: string, title: string, owner = "") {
+  /** The user's own name and details for a listing, kept by the app; nothing in the office folder changes. */
+  function nameListing(listing: string, title: string, owner = "", details?: Record<string, unknown>) {
     if (!deps.office || !isListing(listing) || !customerDir(deps.office, listing)) throw new UserError("Bu ilan bulunamadı. Sayfayı yenileyin.");
+    let clean: ListingDetails | undefined;
+    try {
+      clean = details && readDetails(details);
+    } catch (error) {
+      if (error instanceof DetailError) throw new UserError(error.message);
+      throw error;
+    }
     rememberListing(listing, { title, owner });
+    if (clean) saveDetails(deps.db, ensureListing(deps.db, listing, listingText(listing)).id, clean);
     return officeInfo();
   }
 
@@ -504,8 +526,28 @@ export function createChatService(deps: ChatDeps) {
     if (!session) throw new UserError(UNKNOWN_CUSTOMER_TEXT);
     if (customer !== null && !(deps.office && customerDir(deps.office, customer))) throw new UserError(UNKNOWN_CUSTOMER_TEXT);
     setCustomer(deps.db, sessionId, customer);
+    if (customer && isListing(customer)) ensureListing(deps.db, customer, listingText(customer));
     addEvent(deps.db, sessionId, "chat.customer", { customer });
     return state(sessionId);
+  }
+
+  /** "İlan klasörüne kaydet" under a message: copies its files into the chat's listing. */
+  function keepUploads(messageId: number): { folder: string; copied: number; skipped: number } {
+    const { db, office } = deps;
+    const sessionId = messageSession(db, messageId);
+    const session = sessionId === undefined ? undefined : getSession(db, sessionId);
+    if (!session?.customer || !office || !customerDir(office, session.customer)) throw new UserError("Önce yukarıdan ilanı seçin.");
+    const ids = JSON.parse(sessionMessages(db, session.id).find((m) => m.id === messageId)?.attachments_json ?? "[]") as { id: string }[];
+    const uploads = ids.flatMap(({ id }) => findUpload(session.id, id) ?? []);
+    if (uploads.length === 0) throw new UserError("Bu mesajdaki dosyalar bulunamadı.");
+    try {
+      const { copied, skipped } = copyIntoListing(office, session.customer, uploads);
+      if (copied.length) addEvent(db, session.id, "files.copied", { paths: copied.map((f) => f.path) });
+      return { folder: listingText(session.customer), copied: copied.length, skipped: skipped.length };
+    } catch (error) {
+      log("error", "files.copy_failed", { error: String(error) });
+      throw new UserError("Dosyalar kaydedilemedi. Klasördeki bir dosya başka programda açıksa kapatıp tekrar deneyin.");
+    }
   }
 
   /** Makes the folders asked for and says in the answer what really happened, whatever the AI wrote. */
@@ -708,6 +750,7 @@ export function createChatService(deps: ChatDeps) {
         setSetting(db, NAMES_KEY, { ...others, [to]: name });
       }
     }
+    if (moved.length) syncStatus(db, listActiveListings(office));
     if (moved.length) addEvent(db, sessionId, action === "apply" ? "files.moved" : "files.move_undone", { moves: moved });
     if (moveErrors.length) log("warn", "files.move_failed", { action, count: moveErrors.length });
     return { ...state(sessionId), moveErrors };
@@ -805,7 +848,7 @@ export function createChatService(deps: ChatDeps) {
           handover ? HANDOVER : "",
         ].filter(Boolean).join("\n\n");
         const prompt = buildPrompt(role, history, text, config.history,
-          officeContext({ office, customer: session.customer, attachments, readsFiles: provider.readsFiles, images, labelOf: listingText, inline: Boolean(sharing) }), memory);
+          officeContext({ office, customer: session.customer, attachments, readsFiles: provider.readsFiles, images, labelOf: listingText, inline: Boolean(sharing), details: session.customer ? getListing(db, session.customer) : undefined }), memory);
         const note = config.providers[provider.id]?.note;
 
         current.activity = progressText({ phase: "starting" }, provider.label);
@@ -948,7 +991,7 @@ export function createChatService(deps: ChatDeps) {
     return true;
   }
 
-  return { state, newChat, chooseCustomer, officeInfo, nameListing, send, retry, runMoves, startShare, openShare, shareFile, shareCover, publishStatus, stop, activity, selection, setSelection };
+  return { state, newChat, chooseCustomer, officeInfo, nameListing, keepUploads, send, retry, runMoves, startShare, openShare, shareFile, shareCover, publishStatus, stop, activity, selection, setSelection };
 }
 
 export type ChatService = ReturnType<typeof createChatService>;

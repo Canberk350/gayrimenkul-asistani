@@ -14,7 +14,7 @@ Asistan bilmediği bilgiyi (fiyat, metrekare, kat…) uydurmaz, size sorar. Bilm
 - **Yeni ilan:** sahibinden'e girdiğiniz ilanın adını asistana yazın: *"Sahibinden'e Urla Taş Ev ilanını girdim, sahibi Reyhan Çelik."* `İLANLARIM → AKTİF İLANLARIM` içinde klasörü açılır ve üstteki listeye eklenir. Belgeleri ve fotoğrafları o klasöre koyun.
 - **Biten ilan:** *"Urla Taş Ev satıldı"* yazın, sonra **Taşı**'ya basın. Klasör `İLANLARIM` içine geçer, listeden kalkar; hiçbir şey silinmez.
 - Sayfanın üstündeki listeden **aktif ilanı** seçin. Asistan o ilanın klasöründeki belgeleri ve fotoğrafları okur. Yeni açtığınız klasör, sayfaya dönünce listede çıkar.
-- Listede ilanın adı, yanında parantez içinde sahibi yazar: *Urla Taş Ev (Reyhan Çelik)*. "İlan adı yok" yazıyorsa ilanı seçip yanındaki **İlana ad ver** düğmesine basın.
+- Listede ilanın adı, yanında parantez içinde sahibi yazar: *Urla Taş Ev (Reyhan Çelik)*. "İlan adı yok" yazıyorsa ilanı seçip yanındaki **İlan bilgileri** düğmesine basın.
 - Henüz aktif ilan klasörü yoksa listede müşteriler görünür.
 - Hazırladığı dosyalar o ilanın klasöründe **yapay-zeka** klasörüne, tarih ve saatle kaydedilir. Cevaptaki **Klasörde göster** ile açabilirsiniz.
 - Yeni klasörü asistana da açtırabilirsiniz: *"Urla Taş Ev'in içine PLANLAR klasörü aç."*
@@ -41,8 +41,13 @@ Diğer yerlerde (Facebook, LinkedIn, YouTube, hikaye) sayfa açılır; metin kop
 3. Karttaki **Onayla ve başlat** düğmesine basın ve altındaki adımları izleyin. WhatsApp'ta kişiyi seçin; metin ve video kendiliğinden eklenir. Eklenene kadar birkaç saniye bekleyin, başka yere tıklamayın. Eklenmezse mesaj kutusunda **Ctrl + V**'ye basın.
 4. Son **Gönder** ya da **Paylaş** tuşuna her zaman siz basarsınız; asistan kendiliğinden göndermez.
 
+## İlan bilgileri
+Üstten ilanı seçip **İlan bilgileri**'ne basın; fiyatı, metrekareyi, konumu yazın. Asistan ilan metninde, videoda ve raporda bu rakamları kullanır.
+
 ## Dosya eklemek
 Kutunun solundaki **+** düğmesine basın ya da dosyayı sürükleyip sayfanın üstüne bırakın. Ekran görüntüsü aldıysanız **Ctrl + V** ile yapıştırabilirsiniz. Sonra ne yapılacağını yazın: *"Bu tapuyu özetle."*
+
+Dosyalar ilanın klasöründe de dursun isterseniz, ilan seçiliyken mesajın altındaki **İlan klasörüne kaydet**'e basın. Fotoğraflar, videolar ve evraklar kendi klasörüne kopyalanır.
 
 ## Sohbetler
 - Ayarlardan ya da bu sayfadan konuşmaya dönmek için sol üstteki **Emlak Asistanı** yazısına basın; en son açık olan sohbet gelir.

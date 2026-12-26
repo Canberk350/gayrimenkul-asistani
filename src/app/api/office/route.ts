@@ -10,9 +10,10 @@ export async function GET(request: Request) {
   return respond("api.office.failed", () => getChat().officeInfo());
 }
 
-/** Gives a listing the name and owner shown in the list; an empty one goes back to the folder's own. */
+/** "İlan bilgileri": name, owner, price and size. An empty name goes back to the folder's own. */
 export async function POST(request: Request) {
   if (!isLocalRequest("POST", request.headers)) return forbidden();
   const body = await readBody(request);
-  return respond("api.office.name_failed", () => getChat().nameListing(String(body.listing ?? ""), String(body.name ?? ""), String(body.owner ?? "")));
+  return respond("api.office.name_failed", () => getChat().nameListing(String(body.listing ?? ""), String(body.name ?? ""), String(body.owner ?? ""),
+    body.details && typeof body.details === "object" ? (body.details as Record<string, unknown>) : undefined));
 }

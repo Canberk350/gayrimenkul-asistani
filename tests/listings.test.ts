@@ -1,3 +1,4 @@
+import { spawn } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -5,8 +6,10 @@ import { afterEach, beforeEach, expect, it } from "vitest";
 import { folderName, type OfficeInfo } from "../src/app/components/types";
 import { createChatService } from "../src/lib/chat";
 import { openDb, type Db } from "../src/lib/db";
+import { getListing, parseTurkishNumber } from "../src/lib/listing-details";
 import { listingFolder, matchListing, parseListingBlocks } from "../src/lib/listings";
 import type { OfficeConfig } from "../src/lib/office";
+import { saveUpload } from "../src/lib/uploads";
 import type { Provider } from "../src/lib/providers/types";
 
 // The father's layout: İLANLARIM/AKTİF İLANLARIM/<listing>, finished ones back in İLANLARIM.
@@ -114,3 +117,58 @@ it("moves a finished listing to İLANLARIM only after Taşı, and can bring it b
   answer = block("işlem: bitti", "ad: Olmayan");
   expect((await chat.send("bitti", state.sessionId)).messages.at(-1)!.content).toContain("anlaşılamadı");
 });
+
+it("reads numbers the way they are written in Turkish", () => {
+  expect(["5.250.000 TL", "2.460,45 m²", "140", ""].map(parseTurkishNumber)).toEqual([5250000, 2460.45, 140, null]);
+  expect(["5.25", "1,2,3", "beş", "-3"].map(parseTurkishNumber)).toEqual([NaN, NaN, NaN, NaN]);
+});
+
+it("keeps a listing's details, tells them to the AI, and they follow the listing when it is finished", async () => {
+  const chat = service();
+  const listing = `../${ACTIVE}/Bornova 3+1`;
+  const { sessionId } = chat.chooseCustomer(chat.newChat().sessionId, listing);
+  expect(() => chat.nameListing(listing, "", "", { price: "çok" })).toThrow(/Fiyat/);
+  const info = chat.nameListing(listing, "", "", { price: "5.250.000", gross_m2: "2.460,45", location: "İzmir, Bornova", deal_type: "sale" });
+  expect(info.details[listing]).toMatchObject({ price: 5250000, gross_m2: 2460.45, net_m2: null, deal_type: "sale" });
+  answer = block("işlem: bitti");
+  const state = await chat.send("satıldı", sessionId);
+  chat.runMoves(state.messages.at(-1)!.id, "apply");
+  expect(getListing(db, "../İLANLARIM/Bornova 3+1")).toMatchObject({ price: 5250000, status: "closed" });
+  chat.runMoves(state.messages.at(-1)!.id, "undo");
+  expect(getListing(db, listing)).toMatchObject({ status: "active" });
+  const tied = db.prepare("SELECT COUNT(*) AS n FROM events WHERE listing_id IS NOT NULL AND type = 'files.moved'").get() as { n: number };
+  expect(tied.n).toBe(1);
+  expect(() => db.prepare("DELETE FROM listings").run()).toThrow(/cannot be deleted/);
+});
+
+it("copies dropped files into the listing's folders and never overwrites one", async () => {
+  const chat = service();
+  const listing = `${ACTIVE}/Bornova 3+1`;
+  const { sessionId } = chat.newChat();
+  const ids = [["tapu.pdf", "yeni tapu"], ["salon.jpg", "foto"], ["tur.mp4", "video"]].map(([name, text]) => saveUpload(sessionId, name, Buffer.from(text)).id);
+  answer = "Tamam.";
+  const state = await chat.send("bunlar ilanın", sessionId, ids);
+  const message = state.messages.find((m) => m.role === "user")!.id;
+  expect(() => chat.keepUploads(message)).toThrow(/ilanı seçin/);
+  chat.chooseCustomer(sessionId, `../${listing}`);
+  expect(chat.keepUploads(message)).toMatchObject({ copied: 3, skipped: 0 });
+  expect(readFileSync(at(`${listing}/EVRAKLAR/tapu.pdf`), "utf8")).toBe("tapu");
+  expect(readFileSync(at(`${listing}/EVRAKLAR/tapu (2).pdf`), "utf8")).toBe("yeni tapu");
+  expect(existsSync(at(`${listing}/FOTOĞRAFLAR/salon.jpg`)) && existsSync(at(`${listing}/VİDEOLAR/tur.mp4`))).toBe(true);
+  expect(chat.keepUploads(message)).toMatchObject({ copied: 0, skipped: 3 });
+});
+
+it("says so when a file is open in another program, and moves nothing", async () => {
+  const chat = service();
+  answer = `\`\`\`taşı\n${ACTIVE}/Bornova 3+1/EVRAKLAR/tapu.pdf -> MÜŞTERİLER/ERGÜN KARABACAK/tapu.pdf\n\`\`\``;
+  const state = await chat.send("taşı");
+  const file = at(`${ACTIVE}/Bornova 3+1/EVRAKLAR/tapu.pdf`);
+  const holder = spawn("powershell.exe", ["-NoProfile", "-Command", "$f=[IO.File]::Open($env:LOCKED,'Open','Read','None'); 'ready'; Start-Sleep 30"], { env: { ...process.env, LOCKED: file } });
+  await new Promise((r) => holder.stdout.once("data", r));
+  const id = state.messages.at(-1)!.id;
+  expect(chat.runMoves(id, "apply").moveErrors[0]).toContain("başka bir programda açık");
+  holder.kill();
+  await new Promise((r) => holder.once("close", r));
+  expect(existsSync(file)).toBe(true);
+  expect(chat.runMoves(id, "apply").moveErrors).toEqual([]);
+}, 20_000);

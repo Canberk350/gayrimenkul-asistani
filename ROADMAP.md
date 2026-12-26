@@ -13,7 +13,7 @@
 | 1 | Sohbet ekranı, tek model | Sohbet, ilan metni | [x] |
 | 2 | Modeller arası geçiş | Kota bitince kesintisiz devam | [ ] |
 | 3 | Babamın bilgisayarına kurulum | Uygulamayı kullanmaya başlar | [ ] |
-| 4 | İlanlar ve dosyalar | Düzenli klasörler | [ ] |
+| 4 | İlanlar ve dosyalar | Düzenli klasörler | [x] |
 | 5 | Video düzenleme | Reels, hikaye, YouTube videosu | [ ] |
 | 6 | İlk paylaşım platformu | Yarı otomatik paylaşım | [ ] |
 | 7 | Diğer platformlar | Her platform için bir çözüm | [ ] |
@@ -133,9 +133,9 @@ PROGRESS.md'yi güncelle, nasıl deneyeceğimi yaz ve dur.
 ```
 
 **Bitti sayılır:**
-- [ ] İzinli klasör dışına erişim reddediliyor
-- [ ] Toplu taşıma onaysız çalışmıyor ve geri alınabiliyor
-- [ ] Aynı isimli dosyanın üzerine yazılmıyor
+- [x] İzinli klasör dışına erişim reddediliyor
+- [x] Toplu taşıma onaysız çalışmıyor ve geri alınabiliyor
+- [x] Aynı isimli dosyanın üzerine yazılmıyor
 
 ---
 

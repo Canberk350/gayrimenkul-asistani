@@ -1,5 +1,13 @@
 # İlerleme
 
+## Faz 4: İlanlar ve dosyalar (26 Aralık 2026)
+
+- İlan açma, bitirme (arşiv: `İLANLARIM`), taşıma ve geri alma önceden vardı. Eklenenler:
+- **İlan bilgileri** (üstteki düğme): ad, sahip, satılık/kiralık, konum, fiyat, metrekare, oda. `listings` tablosunda; klasör taşınınca kayıt da izler, aktif klasörden çıkınca `closed` olur. Yapay zekaya "kesin bilgi" olarak gider; video ve rapor rakamları buradan alır (`src/lib/listing-details.ts`).
+- **İlan klasörüne kaydet** (dosyalı mesajın altında): dosyalar türüne göre FOTOĞRAFLAR, VİDEOLAR ya da EVRAKLAR'a **kopyalanır**; var olan klasör adı kullanılır, üzerine yazılmaz (`src/lib/listing-files.ts`).
+- Olaylar artık ilana bağlanıyor (`events.listing_id`), raporlar için.
+- Testler: ofis dışı yol, aynı adlı dosya, başka programda açık dosya, onaysız taşımama, geri alma.
+
 ## WhatsApp mesajına dosyayı kendiliğinden ekleme (26 Aralık 2026)
 
 - **Dal:** iş `ai-media-automation` dalında. `guncelle.cmd` artık bu dalı izler (`UPDATE_BRANCH`, `scripts/update.mjs`); dal GitHub'dan silinirse `main`'e döner. Babamda geçiş için bir kez **iki defa** çalıştırılmalı.

@@ -157,8 +157,11 @@ export function failStaleRunning(db: Db): number {
 }
 
 export function addEvent(db: Db, sessionId: number | null, type: string, detail: object = {}): void {
-  db.prepare("INSERT INTO events (session_id, type, detail_json, created_at) VALUES (?, ?, ?, ?)")
-    .run(sessionId, type, JSON.stringify(detail), new Date().toISOString());
+  // The listing the chat is on right now, so reports can be made per listing.
+  db.prepare(
+    `INSERT INTO events (session_id, listing_id, type, detail_json, created_at)
+     VALUES (@sessionId, (SELECT l.id FROM listings l JOIN sessions s ON l.folder_path = s.customer WHERE s.id = @sessionId), @type, @detail, @at)`,
+  ).run({ sessionId, type, detail: JSON.stringify(detail), at: new Date().toISOString() });
 }
 
 /** One line of a move list; the list belongs to the answer that proposed it. Paths are inside the office. */
@@ -252,8 +255,12 @@ export function markShareOpened(db: Db, id: number): void {
   db.prepare("UPDATE shares SET opened_at = ? WHERE id = ?").run(new Date().toISOString(), id);
 }
 
-/** Chats tied to a folder that moved follow it. Paths as stored in sessions.customer. */
+/** Chats and listings tied to a folder that moved follow it. Paths as stored in sessions.customer. */
 export function followCustomer(db: Db, from: string, to: string): void {
+  db.prepare(
+    `UPDATE OR IGNORE listings SET folder_path = @to || substr(folder_path, length(@from) + 1)
+     WHERE folder_path = @from OR substr(folder_path, 1, length(@from) + 1) = @from || '/'`,
+  ).run({ from, to });
   db.prepare(
     `UPDATE sessions SET customer = @to || substr(customer, length(@from) + 1)
      WHERE customer = @from OR substr(customer, 1, length(@from) + 1) = @from || '/'`,

@@ -3,12 +3,12 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { shorten } from "./components/format";
 import { AttachmentChips, MoveList, SavedFiles } from "./components/attachments";
-import { IconCopy, IconFile, IconMenu, IconPlus, IconRefresh, IconSend, IconStop, IconUser } from "./components/icons";
+import { IconCopy, IconFile, IconFolder, IconMenu, IconPlus, IconRefresh, IconSend, IconStop, IconUser } from "./components/icons";
 import { Markdown } from "./components/markdown";
 import { MessageDetails, labelFor } from "./components/message-details";
 import { ModelPicker } from "./components/model-picker";
 import { ShareCardView, type ApprovedShare } from "./components/share-card";
-import { ListingName } from "./components/listing-name";
+import { ListingName, type ListingForm } from "./components/listing-name";
 import { ShareDialog, type ShareRequest } from "./components/share-dialog";
 import { Sidebar, rememberChat } from "./components/sidebar";
 import { Toasts, useToasts } from "./components/toasts";
@@ -408,13 +408,25 @@ export default function ChatPage() {
     }
   }
 
-  const closeNaming = useCallback(() => setNaming(false), []);
-  async function nameListing(name: string, owner: string) {
-    setNaming(false);
+  async function keepUploads(message: number) {
     try {
-      const { ok, body } = await post("/api/office", { listing: state?.customer, name, owner });
-      if (ok) setOffice(body);
-      else notify(body.error ?? "Ad kaydedilemedi.");
+      const { ok, body } = await post("/api/files/keep", { message });
+      if (!ok) notify(body.error ?? "Dosyalar kaydedilemedi.", "action");
+      else if (body.copied) notify(`${body.copied} dosya ${body.folder} klasörüne kopyalandı.`);
+      else notify("Bu dosyalar zaten ilan klasöründe.");
+    } catch {
+      notify("Uygulamaya ulaşılamadı.", "action");
+    }
+  }
+
+  const closeNaming = useCallback(() => setNaming(false), []);
+  async function nameListing(form: ListingForm) {
+    try {
+      const { ok, body } = await post("/api/office", { listing: state?.customer, ...form });
+      if (ok) {
+        setOffice(body);
+        setNaming(false);
+      } else notify(body.error ?? "Bilgiler kaydedilemedi.");
     } catch {
       notify("Uygulamaya ulaşılamadı.", "action");
     }
@@ -513,7 +525,7 @@ export default function ChatPage() {
                   </label>
                 )}
                 {office && state.customer && office.labels[state.customer] && (
-                  <button className="chip" onClick={() => setNaming(true)}>{office.labels[state.customer].title && office.labels[state.customer].owner ? "Adını değiştir" : "İlana ad ver"}</button>
+                  <button className="chip" onClick={() => setNaming(true)}>İlan bilgileri</button>
                 )}
               </div>
             )}
@@ -555,6 +567,9 @@ export default function ChatPage() {
                   <div className="user-col">
                     <AttachmentChips files={parseList<AttachmentInfo>(m.attachments_json)} />
                     <div className="bubble">{m.content}</div>
+                    {m.attachments_json && m.id > 0 && state?.customer?.includes("/") && (
+                      <button className="chip" onClick={() => keepUploads(m.id)}><IconFolder /> İlan klasörüne kaydet</button>
+                    )}
                   </div>
                 </div>
               ) : (
@@ -649,7 +664,7 @@ export default function ChatPage() {
       </div>
 
       {naming && office && state?.customer && office.labels[state.customer] && (
-        <ListingName label={office.labels[state.customer]} onClose={closeNaming} onSave={nameListing} />
+        <ListingName label={office.labels[state.customer]} details={office.details[state.customer]} onClose={closeNaming} onSave={nameListing} />
       )}
       {sharing && office && (
         <ShareDialog office={office} folders={folders} current={state?.customer ?? null} onClose={closeSharing} onStart={prepareShare} />
