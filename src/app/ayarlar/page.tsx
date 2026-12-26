@@ -31,6 +31,13 @@ interface AppInfo {
   commit: string | null;
 }
 
+interface SocialAccount {
+  id: string;
+  label: string;
+  use: string;
+  signedIn: boolean | null;
+}
+
 const LOGIN_POLL_MS = 4000;
 const LOGIN_WATCH_MS = 3 * 60_000;
 
@@ -43,6 +50,7 @@ function statusOf(a: Account): { text: string; tone: "ok" | "bad" | "off" } {
 
 export default function SettingsPage() {
   const [accounts, setAccounts] = useState<Account[] | null>(null);
+  const [social, setSocial] = useState<{ accounts: SocialAccount[]; open: boolean } | null>(null);
   const [app, setApp] = useState<AppInfo | null>(null);
   const [sessions, setSessions] = useState<SessionSummary[]>([]);
   const [today, setToday] = useState<string | null>(null);
@@ -69,6 +77,30 @@ export default function SettingsPage() {
       setLoading(false);
     }
   }, [notify]);
+
+  const loadSocial = useCallback(() => {
+    fetch("/api/social", { cache: "no-store" }).then((r) => (r.ok ? r.json() : null)).then((s) => s && setSocial(s)).catch(() => {});
+  }, []);
+  // The window for signing in is closed by hand, so look again whenever the user comes back.
+  useEffect(() => {
+    loadSocial();
+    const timer = setInterval(() => { if (!document.hidden) loadSocial(); }, LOGIN_POLL_MS);
+    return () => clearInterval(timer);
+  }, [loadSocial]);
+
+  async function openSite(account: SocialAccount) {
+    setWorking(account.id);
+    try {
+      const response = await fetch("/api/social", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ id: account.id }) });
+      const body = await response.json();
+      notify(response.ok ? `${account.label} ayrı bir Chrome penceresinde açıldı. Girişi yapın, bitince o pencereyi kapatın.` : body.error ?? "Açılamadı.", "action");
+    } catch {
+      notify("Uygulamaya ulaşılamadı.", "action");
+    } finally {
+      setWorking(null);
+      loadSocial();
+    }
+  }
 
   useEffect(() => {
     load();
@@ -141,7 +173,7 @@ export default function SettingsPage() {
           </button>
           <div className="title-block">
             <h1>Ayarlar</h1>
-            <p className="muted">Yapay zeka hesapları ve uygulama bilgileri</p>
+            <p className="muted">Yapay zeka ve sosyal medya hesapları, uygulama bilgileri</p>
           </div>
           <button className="ghost" onClick={load} disabled={loading}>
             <IconRefresh /> {loading ? "Kontrol ediliyor…" : "Yenile"}
@@ -229,6 +261,30 @@ export default function SettingsPage() {
                         )}
                       </div>
                     )}
+                  </article>
+                );
+              })}
+            </div>
+          </section>
+
+          <section>
+            <h2 className="section-title">Sosyal medya hesapları</h2>
+            <p className="muted section-lead">
+              Paylaşımlar buradaki hesaplarla hazırlanır. Giriş, uygulamaya ait ayrı bir Chrome penceresinde yapılır; her zamanki Chrome&apos;unuz etkilenmez.
+              Şifrenizi uygulama görmez ve saklamaz. Paylaş tuşuna her zaman siz basarsınız.
+            </p>
+            {social?.open && <p className="share-warning">Paylaşım penceresi açık. İşiniz bitince o Chrome penceresini kapatın; durum burada görünür.</p>}
+            <div className="cards">
+              {social?.accounts.map((a) => {
+                const tone = a.signedIn === null ? "off" : a.signedIn ? "ok" : "bad";
+                return (
+                  <article key={a.id} className={`card tone-${tone}`}>
+                    <header className="card-head"><div><h3>{a.label}</h3></div></header>
+                    <p className={`state state-${tone}`}><span className="dot" aria-hidden /> {a.signedIn ? "Giriş yapılmış" : a.signedIn === false ? "Giriş gerekli" : social.open ? "Pencere kapanınca görünür" : "Açınca görünür"}</p>
+                    <p className="muted small">{a.use}</p>
+                    <div className="card-actions">
+                      <button className={a.signedIn ? "ghost" : "primary"} disabled={working === a.id} onClick={() => openSite(a)}>{a.signedIn ? "Aç ya da hesap değiştir" : a.signedIn === null ? "Aç" : "Giriş yap"}</button>
+                    </div>
                   </article>
                 );
               })}

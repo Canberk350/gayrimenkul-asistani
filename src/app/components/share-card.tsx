@@ -13,6 +13,8 @@ export interface ApprovedShare {
   tags: string;
   /** JPEG as a data URL, or null when the user picks the cover on the platform. */
   cover: string | null;
+  /** An AI prepares it in the browser instead of the usual way. */
+  ai?: boolean;
 }
 
 interface Props {
@@ -80,8 +82,8 @@ export function ShareCardView({ share, publish, disabled, onStart, onOpen, onCop
     <p className="share-warning">Metinde ilanın bağlantısı yok. Haberlere göre Ticaret Bakanlığı, emlakçıların sosyal medyada yalnızca EİDS ile doğrulanmış ilanın bağlantısını paylaşmasını istiyor. Bağlantıyı <strong>İlan bilgileri</strong>'ne yazın ya da metne ekleyin.</p>
   );
 
-  async function start() {
-    onStart({ title, text, tags, cover: hasCover && chosen ? await asDataUrl(chosen.blob) : null });
+  async function start(ai = false) {
+    onStart({ title, text, tags, ai, cover: hasCover && chosen ? await asDataUrl(chosen.blob) : null });
     setEditing(false);
   }
 
@@ -141,8 +143,9 @@ export function ShareCardView({ share, publish, disabled, onStart, onOpen, onCop
           <div className="move-actions">
             {index > 0 && <button className="ghost" onClick={() => setIndex(index - 1)}>Geri</button>}
             {step === "check"
-              ? <button className="primary" disabled={disabled || running} onClick={start}>Onayla ve başlat</button>
+              ? <button className="primary" disabled={disabled || running} onClick={() => start()}>Onayla ve başlat</button>
               : <button className="primary" disabled={step === "cover" && frames === null} onClick={() => setIndex(index + 1)}>Tamam, devam</button>}
+            {step === "check" && share.ai && !share.fills && <button className="ghost" disabled={disabled || running} onClick={() => start(true)}>Onayla, yapay zeka tarayıcıda hazırlasın</button>}
           </div>
           {step === "check" && (
             <p className="muted small">{share.fields.length > 0 && !share.fills ? `${share.label} açılır. Bilgileri tek tek kopyalarsınız.` : share.fills ? "Chrome açılır ve form doldurulur. Son tuşa siz basarsınız." : status ? "WhatsApp açılır ve dosya Durum'a eklenir. Göndermeye siz basarsınız." : whatsapp && share.files.length > 0 ? "WhatsApp açılır; metin ve dosya eklenir. Gönder'e siz basarsınız." : `${share.label} açılır. Son tuşa siz basarsınız.`}</p>
@@ -165,6 +168,7 @@ export function ShareCardView({ share, publish, disabled, onStart, onOpen, onCop
           {question}
           <div className="move-actions">
             {share.fills && mine?.state === "stopped" && <button className="primary" disabled={disabled} onClick={onOpen}>{share.label} aç, kendim yapayım</button>}
+            {share.ai && mine?.state === "stopped" && <button className="ghost" disabled={disabled} onClick={() => start(true)}>Yapay zeka tarayıcıda denesin</button>}
             {!share.fills && <button className={share.opened_at ? "ghost" : "primary"} disabled={disabled} onClick={onOpen}>{share.opened_at ? "Yeniden aç" : `${share.label} aç`}</button>}
             {fullText(share) && <button className="ghost" onClick={() => onCopy(fullText(share))}><IconCopy /> {byHand ? "Metnin tamamını kopyala" : "Metni kopyala"}</button>}
             {share.files.length > 0 && <button className="ghost" onClick={() => onShow("show")}><IconFolder /> Dosyayı göster</button>}

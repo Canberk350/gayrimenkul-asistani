@@ -29,6 +29,10 @@ Asistan bilmediği bilgiyi (fiyat, metrekare, kat…) uydurmaz, size sorar. Bilm
 4. Instagram (gönderi, Reels) ve Facebook gönderisinde ayrı bir Chrome penceresi açılır ve form kendiliğinden dolar. **İlk seferde** o pencerede hesabınıza bir kez giriş yapın; asistan şifrenizi görmez.
 5. "Hazır" yazınca pencereyi kontrol edin ve **Paylaş**'a (varsa önce **İleri**'ye) siz basın. Bir şey bulunamazsa asistan durur ve ne yapacağınızı yazar.
 
+**Hesaplarınız:** **Ayarlar → Sosyal medya hesapları**'nda her site için **Giriş yap**'a basın. Açılan Chrome penceresinde girişi yapıp pencereyi kapatın; bir kez yeter.
+
+**Yapay zeka tarayıcıda hazırlasın:** hikaye gibi kendiliğinden dolmayan paylaşımlarda bu düğmeye basın. Chrome'da adımları yapay zeka bulur, dosyayı ve metni uygulama koyar. Biraz bekleyin, o pencereye dokunmayın. Son tuşa siz basarsınız.
+
 **Birden çok fotoğraf:** ilk fotoğrafı seçince altında diğerleri çıkar. Sırayla üstlerine basın (en çok 10); tek gönderide yana kaydırılır.
 
 **Paylaştıktan sonra** karttaki soruyu cevaplayın: **Evet, paylaştım** / **Hayır, paylaşmadım** / **Emin değilim**. Asistan aynı şeyi ikinci kez paylaştırmaz; bir yerde günde en çok 3 paylaşım açar.

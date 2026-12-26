@@ -1,5 +1,15 @@
 # İlerleme
 
+## Sosyal medya hesapları ve tarayıcıda yapay zeka (26 Aralık 2026, yalnızca `ai-media-automation`)
+
+- **Ayarlar → Sosyal medya hesapları** (`config/social.json`, `src/lib/social.ts`): Instagram, Facebook, WhatsApp Web, LinkedIn, YouTube. Giriş, uygulamanın kendi Chrome profilinde, normal bir pencerede elle yapılıyor. Durum yalnızca çerez **adlarından** anlaşılıyor; değer ve şifre okunmuyor. Pencere açıkken dosya kilitli, kapanınca görünüyor. WhatsApp Web'in durumu buradan anlaşılmıyor.
+- **Tarayıcıda yapay zeka** (`src/lib/browser-agent.ts`): kartta "Onayla, yapay zeka tarayıcıda hazırlasın". Instagram, Facebook (Reels, hikaye dahil), WhatsApp Web (Durum, numarası yazılmış mesaj).
+  - Yapay zeka tarayıcıya dokunmuyor: düğmelerin numaralı listesini görüp birini seçiyor, uygulama basıyor. Metnin kendisi, akış ve sohbet listesi gönderilmiyor; düğme adları Gemini'ye ya da ChatGPT'ye gidiyor. Grok kullanılmıyor.
+  - Paylaş/Gönder/Hikayene ekle ile silme, çıkış, takip, beğeni, reklam düğmeleri kilitli. Site dışına çıkınca, giriş yapılmayınca ya da 14 adımda bitmeyince duruyor.
+  - LinkedIn ve YouTube bilerek yok (koşulları yasaklıyor). Meta ve WhatsApp koşulları da izinsiz otomasyonu yasaklıyor; risk sürüyor.
+- Gerçek Gemini ile sahte Facebook'ta: metni yazdı, fotoğrafta takıldı, Paylaş'a basmadı; adım başına 8-19 sn. Düzeltmeden sonra aynı cevaplar testte tekrar oynatıldı ve form tamamlandı; gerçek yapay zeka ile yeniden denenmedi.
+- Gerçek sitelerde denenmedi (giriş gerekiyor). API ile doğrudan yayınlama Meta geliştirici uygulaması bekliyor.
+
 ## Bütün paylaşım türleri (26 Aralık 2026, yalnızca `ai-media-automation`)
 
 - **Instagram:** gönderide 10'a kadar fotoğraf (kaydırmalı) form doldurma ile gidiyor. Kapaksız gönderide İleri'ye sayfa değişmeden iki kez basma hatası düzeltildi.

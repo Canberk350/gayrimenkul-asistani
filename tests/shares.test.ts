@@ -110,7 +110,7 @@ describe("sharing", () => {
   it("fills Instagram only with what the user approved", async () => {
     const jobs: unknown[] = [];
     const publisher: Publisher = {
-      status: () => null, canFill: (p) => p === "instagram", close: () => undefined,
+      status: () => null, canFill: (p) => p === "instagram", canUseAi: () => false, isOpen: () => false, close: () => undefined,
       start: (job) => (jobs.push(job), Promise.resolve()),
     };
     const answer = "```paylaş\nplatform: instagram\ntür: reels\ndosya: MÜŞTERİLER/ÖRNEK/tanıtım videosu.mp4\nbaşlık: Eski ad\netiketler: #a #b\nkapak: 3\nmetin:\nEski metin\n```";

@@ -73,5 +73,64 @@
         "Next"
       ]
     }
+  },
+  "ai": {
+    "_comment": "Tarayıcıda yapay zeka: sabit adımı olmayan sayfalarda formu hazırlar, gönderme düğmesine basamaz. LinkedIn ve YouTube otomatik araçları yasakladığı için burada yok.",
+    "maxSteps": 14,
+    "sites": {
+      "instagram": {
+        "hosts": [
+          "www.instagram.com"
+        ],
+        "pages": {
+          "gönderi": {
+            "url": "https://www.instagram.com/",
+            "goal": "Instagram'da yeni gönderi. Oluştur, Gönderi, dosyaları ekle, İleri ile ilerle, açıklamaya metni yaz."
+          },
+          "reels": {
+            "url": "https://www.instagram.com/",
+            "goal": "Instagram'da videoyu yeni gönderi (Reels) olarak hazırla. Oluştur, Gönderi, dosyayı ekle, İleri ile ilerle, açıklamaya metni yaz."
+          },
+          "hikaye": {
+            "url": "https://www.instagram.com/",
+            "goal": "Instagram hikayesi. Oluştur menüsünde hikaye seçeneği varsa kullan; yoksa dur."
+          }
+        }
+      },
+      "facebook": {
+        "hosts": [
+          "www.facebook.com"
+        ],
+        "pages": {
+          "gönderi": {
+            "url": "https://www.facebook.com/",
+            "goal": "Facebook'ta yeni gönderi. Gönderi kutusunu aç, fotoğraf/video ekle, metni yaz."
+          },
+          "reels": {
+            "url": "https://www.facebook.com/reels/create/",
+            "goal": "Facebook Reels. Videoyu ekle, İleri ile ilerle, açıklamaya metni yaz."
+          },
+          "hikaye": {
+            "url": "https://www.facebook.com/stories/create/",
+            "goal": "Facebook hikayesi. Fotoğraflı hikaye seçip dosyayı ekle; metin yazılacak yer yoksa sorun değil."
+          }
+        }
+      },
+      "whatsapp": {
+        "hosts": [
+          "web.whatsapp.com"
+        ],
+        "pages": {
+          "durum": {
+            "url": "https://web.whatsapp.com/",
+            "goal": "WhatsApp Durum paylaşımı. Durum bölümünü aç, durum ekle, fotoğraf ve video seç, dosyayı ekle."
+          },
+          "mesaj": {
+            "url": "https://web.whatsapp.com/send?phone={telefon}&text={metin}",
+            "goal": "Açık sohbette mesaj. Ekle düğmesinden fotoğraf ve video seçip dosyaları ekle; metin kutusunda metin yoksa yaz."
+          }
+        }
+      }
+    }
   }
 }

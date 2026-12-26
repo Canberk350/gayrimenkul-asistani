@@ -1,11 +1,13 @@
 import { mkdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 import type { BrowserContext, Locator, Page } from "playwright-core";
+import { prepareWithAi, type AgentConfig, type Decide } from "./browser-agent";
 import { log } from "./log";
-import { dataDir, dataRoot, projectRoot } from "./paths";
+import { dataDir, projectRoot } from "./paths";
+import { chromeProfile } from "./social";
 
 // Fills a share form in a visible Chrome window and stops before "Paylaş" (PROMPT.md part 7).
-// Fixed steps, no AI in the browser. A separate Chrome profile, where the user signed in by hand;
+// Fixed steps where the page is known; elsewhere an AI may point at buttons (browser-agent.ts). A separate Chrome profile, where the user signed in by hand;
 // passwords are never read. Anything unexpected stops the run: nothing is guessed.
 
 type Names = Record<"create" | "post" | "ok" | "crop" | "original" | "next" | "caption" | "share", string[]>;
@@ -18,6 +20,7 @@ export interface PublishConfig {
   instagram: { url: string; kinds: string[]; maxFiles: number; names: Names };
   /** composer: how the box on the home page starts, e.g. "Ne düşünüyorsun, Ali?" */
   facebook: { url: string; kinds: string[]; maxFiles: number; names: Record<"composer" | "photo" | "last", string[]> };
+  ai: AgentConfig;
 }
 
 export function loadPublishConfig(): PublishConfig {
@@ -31,6 +34,11 @@ export function loadPublishConfig(): PublishConfig {
 export interface PublishJob {
   platform: string;
   shareId: number;
+  /** Only for an AI in the browser: "hikaye", "durum", "mesaj"... */
+  kind?: string | null;
+  phone?: string | null;
+  /** An AI finds the way instead of the fixed steps. */
+  ai?: boolean;
   files: string[];
   cover: string | null;
   caption: string;
@@ -52,14 +60,14 @@ export const isPublishButton = (label: string) => FORBIDDEN.test(label.trim().to
 
 /**
  * The only place in the app that clicks in the browser. It reads the element again right before
- * the click and refuses a publish button, whatever led here. forbidden = this site's own names for it.
+ * the click and refuses a publish button, whatever led here. forbidden = more names to refuse.
  */
-export async function safeClick(target: Locator, timeout: number, forbidden?: string[]): Promise<void> {
+export async function safeClick(target: Locator, timeout: number, forbidden?: string[] | ((label: string) => boolean)): Promise<void> {
   const labels = await target.evaluate((el) => {
     const button = el.closest("button, a, [role=button], [role=link], [role=menuitem]") ?? el;
     return [el, button].flatMap((e) => [e.textContent ?? "", e.getAttribute("aria-label") ?? ""]);
   }, undefined, { timeout });
-  if (labels.some((l) => isPublishButton(l) || forbidden?.includes(l.trim()))) throw new PublishStop("Güvenlik: uygulama Paylaş düğmesine basmaz.");
+  if (labels.some((l) => isPublishButton(l) || (typeof forbidden === "function" ? forbidden(l.trim()) : forbidden?.includes(l.trim())))) throw new PublishStop("Güvenlik: uygulama Paylaş düğmesine basmaz.");
   await target.click({ timeout });
 }
 
@@ -208,14 +216,14 @@ export type Launch = () => Promise<BrowserContext>;
 /** The user's installed Chrome with a profile of its own, so their everyday Chrome can stay open. */
 export const launchChrome: Launch = async () => {
   const { chromium } = await import("playwright-core");
-  const profile = path.join(dataRoot(), "paylasim-chrome");
+  const profile = chromeProfile();
   mkdirSync(profile, { recursive: true });
   return chromium.launchPersistentContext(profile, {
     channel: "chrome", headless: false, viewport: null, chromiumSandbox: true, args: ["--start-maximized"],
   });
 };
 
-export function createPublisher(config: PublishConfig, launch: Launch = launchChrome) {
+export function createPublisher(config: PublishConfig, launch: Launch = launchChrome, decide?: Decide) {
   let context: BrowserContext | null = null;
   let status: PublishStatus | null = null;
 
@@ -237,11 +245,13 @@ export function createPublisher(config: PublishConfig, launch: Launch = launchCh
       page = await open();
       await page.bringToFront();
       const site = siteOf(job.platform);
-      if (!site) throw new PublishStop("Bu platformda form doldurulamıyor.");
-      await SITES[site](page, job, config, (text) => (current.text = text));
+      const report = (text: string) => { current.text = text; };
+      if (job.ai && decide) await prepareWithAi(page, job, config.ai, config, decide, report);
+      else if (site) await SITES[site](page, job, config, report);
+      else throw new PublishStop("Bu platformda form doldurulamıyor.");
       await page.bringToFront();
       current.state = "ready";
-      current.text = site === "facebook" ? "Hazır. Chrome penceresinde kontrol edin; İleri ve Paylaş'a siz basın." : "Hazır. Chrome penceresinde kontrol edin; Paylaş'a siz basın.";
+      current.text = job.platform === "whatsapp" ? "Hazır. Chrome penceresinde kontrol edin; gönder tuşuna siz basın." : site === "facebook" ? "Hazır. Chrome penceresinde kontrol edin; İleri ve Paylaş'a siz basın." : "Hazır. Chrome penceresinde kontrol edin; Paylaş'a siz basın.";
       log("info", "publish.ready", { share: job.shareId });
     } catch (error) {
       const message = String((error as Error).message ?? error);
@@ -264,6 +274,9 @@ export function createPublisher(config: PublishConfig, launch: Launch = launchCh
       if (!site || !config[site].kinds.includes(kind ?? "gönderi") || files > config[site].maxFiles) return false;
       return kind === "reels" ? files === 1 : files > 0 || site === "facebook";
     },
+    /** Whether an AI may prepare it in the browser. */
+    canUseAi: (platform: string, kind: string, files: number): boolean =>
+      Boolean(decide) && files > 0 && files <= 10 && Object.hasOwn(config.ai.sites, platform) && Object.hasOwn(config.ai.sites[platform].pages, kind),
     /** Starts in the background; false if another one is still being filled. */
     start(job: PublishJob): Promise<void> | false {
       if (status?.state === "running") return false;
@@ -271,6 +284,7 @@ export function createPublisher(config: PublishConfig, launch: Launch = launchCh
       status = current;
       return run(job, current);
     },
+    isOpen: () => context !== null,
     close: () => context?.close(),
   };
 }

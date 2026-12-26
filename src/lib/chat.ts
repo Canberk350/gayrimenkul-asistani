@@ -45,7 +45,7 @@ import { buildReport, reportMarkdown, reportRequest } from "./reports";
 import { DAILY_LIMIT, copyFields, pageLink, tooLong } from "./shares";
 import { PublicationError, claim, contentHash, getPublication, settle, type Publication } from "./publications";
 import { createAttacher, type Attacher } from "./whatsapp";
-import { createPublisher, loadPublishConfig, type PublishStatus, type Publisher } from "./publish";
+import { PublishStop, createPublisher, launchChrome, loadPublishConfig, type PublishStatus, type Publisher } from "./publish";
 import { dataDir } from "./paths";
 import { extractState, stateForPrompt, type ConversationState } from "./state";
 import { findUpload, uploadsDir, type Attachment } from "./uploads";
@@ -103,6 +103,8 @@ export interface ShareCard {
   steps: string[];
   /** The app fills the form in Chrome by itself; otherwise it opens the page and the user pastes. */
   fills: boolean;
+  /** An AI can prepare it in the browser, if the user asks for that. */
+  ai: boolean;
   approved_at: string | null;
   opened_at: string | null;
   publication: Pick<Publication, "status" | "day"> | null;
@@ -138,6 +140,7 @@ export interface ChatDeps {
   videoMaker?: VideoMaker;
 }
 
+const BROWSER_ANSWER_MS = 25_000;
 const SELECTION_KEY = "selection";
 const NAMES_KEY = "listing_labels";
 const MAX_LISTING_NAME = 80;
@@ -334,7 +337,7 @@ export function createChatService(deps: ChatDeps) {
   const { config } = deps;
   const platforms = loadPlatforms();
   const opener = deps.opener ?? openInWindows;
-  const publisher = deps.publisher ?? createPublisher(loadPublishConfig());
+  const publisher = deps.publisher ?? createPublisher(loadPublishConfig(), launchChrome, decideInBrowser);
   // With its own opener (tests) nothing is typed into the real WhatsApp.
   const attacher = deps.attacher ?? (deps.opener ? undefined : createAttacher());
   const videoConfig = loadVideoConfig();
@@ -343,6 +346,33 @@ export function createChatService(deps: ChatDeps) {
   /** The share being prepared outside the app: a form in Chrome or a WhatsApp message. */
   const publishStatus = () => (publisher.status()?.state === "running" ? publisher.status() : attacher?.status() ?? publisher.status());
   let running: { controller: AbortController; sessionId: number; activity: string | null } | null = null;
+
+  let browserAi: string | null = null;
+  /** One small question about a page, to the first AI that may fill forms and answers. */
+  async function decideInBrowser(prompt: string): Promise<string> {
+    const statuses = new Map(getProviderStatuses(deps.db).map((s) => [s.provider, s]));
+    const able = config.order.filter((id) => config.providers[id] && config.providers[id].fillsForms !== false && deps.providerFor(id).isAvailable()
+      && !isExhausted(statuses.get(id), now(), config.switching.unknownResetRetryMinutes));
+    able.sort((a, b) => Number(b === browserAi) - Number(a === browserAi)); // the one that answered last time
+    for (const id of able) {
+      const provider = deps.providerFor(id);
+      const result = await provider.run(prompt, config.providers[id].tiers.light, AbortSignal.timeout(BROWSER_ANSWER_MS));
+      const reply = provider.parseOutput(result);
+      const kind = provider.classifyError(result, reply);
+      if (kind === null) {
+        browserAi = id;
+        return reply.text;
+      }
+      log("warn", "browser_ai.failed", { provider: id, kind });
+    }
+    throw new PublishStop("Yapay zeka şu an cevap vermiyor. Aşağıdaki adımlarla kendiniz tamamlayın.");
+  }
+
+  /** The sign-in window and the form window share a profile. A prepared post is never closed on the user. */
+  function needShareWindowClosed(): void {
+    if (publisher.status()?.state === "running") throw new UserError("Bir paylaşım dolduruluyor. Bitmesini bekleyin.");
+    if (publisher.isOpen()) throw new UserError("Hazırlanan paylaşımın Chrome penceresi açık. Önce onu bitirip pencereyi kapatın.");
+  }
 
   /** AIs whose servers were full during sharing work, until when. */
   const busyUntil = new Map<string, number>();
@@ -714,6 +744,10 @@ export function createChatService(deps: ChatDeps) {
     return !(by && config.providers[by]?.fillsForms === false) && publisher.canFill(share.platform, share.kind, files);
   }
 
+  /** What an AI in the browser would be asked to prepare; a message needs the number to find the chat by. */
+  const aiKind = (share: { platform: string; kind: string | null; phone: string | null }) =>
+    share.platform !== "whatsapp" ? share.kind ?? "gönderi" : isStatus(share) ? "durum" : share.phone ? "mesaj" : "";
+
   function publicationOf(id: number | null): ShareCard["publication"] {
     const row = getPublication(deps.db, id);
     return row ? { status: row.status, day: row.day } : null;
@@ -725,7 +759,7 @@ export function createChatService(deps: ChatDeps) {
       const platform = platforms[row.platform];
       if (!platform) return [];
       const files = (JSON.parse(files_json) as ShareFile[]).map(({ name, bytes }) => ({ name, bytes }));
-      return [{ ...row, label: platform.label, files, steps: pageFor(platform, row.kind).steps, has_cover: cover_path !== null, fills: fillsFor(row, files.length),
+      return [{ ...row, label: platform.label, files, steps: pageFor(platform, row.kind).steps, has_cover: cover_path !== null, fills: fillsFor(row, files.length), ai: publisher.canUseAi(row.platform, aiKind(row), files.length),
         publication: publicationOf(publication_id),
         needs_link: isPublic(row) && !platform.form && !/https?:\/\//.test(row.text),
         fields: row.platform === "whatsapp" ? [] : copyFields(row, platform.form ? listing : undefined),
@@ -806,9 +840,10 @@ export function createChatService(deps: ChatDeps) {
     approveShare(deps.db, id, { ...approved, cover_path: cover });
     addEvent(deps.db, sessionId, "share.approved", { platform: platform.label });
 
-    if (!fillsFor(share, files.length)) return openShare(id);
+    const ai = input.ai === true && publisher.canUseAi(share.platform, aiKind(share), files.length);
+    if (!ai && !fillsFor(share, files.length)) return openShare(id);
     attacher?.clear();
-    const started = publisher.start({ platform: share.platform, shareId: id, files: files.map((f) => f.path), cover, caption: text });
+    const started = publisher.start({ platform: share.platform, shareId: id, files: files.map((f) => f.path), cover, caption: text, ...(ai && { ai, kind: aiKind(share), phone: share.phone }) });
     if (!started && reserved !== null && share.opened_at === null) settle(deps.db, reserved, "abandoned");
     if (!started) throw new UserError("Başka bir paylaşım dolduruluyor. Bitmesini bekleyin.");
     void started.then(() => {
@@ -1134,7 +1169,7 @@ export function createChatService(deps: ChatDeps) {
     return true;
   }
 
-  return { state, newChat, chooseCustomer, officeInfo, nameListing, keepUploads, send, retry, runMoves, startShare, openShare, settleShare, shareFile, shareCover, publishStatus, videoInfo, startVideo, cancelVideo, stop, activity, selection, setSelection };
+  return { state, newChat, chooseCustomer, officeInfo, nameListing, keepUploads, send, retry, runMoves, startShare, openShare, settleShare, shareFile, shareCover, publishStatus, needShareWindowClosed, videoInfo, startVideo, cancelVideo, stop, activity, selection, setSelection };
 }
 
 export type ChatService = ReturnType<typeof createChatService>;

@@ -59,6 +59,8 @@ export interface ShareCard {
   fills: boolean;
   approved_at: string | null;
   opened_at: string | null;
+  /** An AI can prepare it in the browser. */
+  ai: boolean;
   /** What became of it; null for messages to a person and before it was opened. */
   publication: { status: "awaiting_user" | "published" | "unknown" | "abandoned"; day: string } | null;
   /** A post about a listing without its verified page in the text. */
