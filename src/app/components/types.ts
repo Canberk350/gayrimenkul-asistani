@@ -63,7 +63,7 @@ export interface ShareCard {
   publication: { status: "awaiting_user" | "published" | "unknown" | "abandoned"; day: string } | null;
   /** A post about a listing without its verified page in the text. */
   needs_link: boolean;
-  /** Single values to copy into a form (sahibinden, MyRemax). */
+  /** Single values to copy into the page, when the app does not fill it in. */
   fields: [label: string, value: string][];
 }
 

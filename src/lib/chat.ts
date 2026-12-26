@@ -41,7 +41,7 @@ import {
 } from "./listing-details";
 import { copyIntoListing } from "./listing-files";
 import { VideoError, createVideoMaker, loadVideoConfig, musicFiles, parseVideoBlock, readSpec, type VideoMaker, type VideoStatus } from "./video";
-import { DAILY_LIMIT } from "./shares";
+import { DAILY_LIMIT, copyFields } from "./shares";
 import { PublicationError, claim, contentHash, getPublication, settle, type Publication } from "./publications";
 import { createAttacher, type Attacher } from "./whatsapp";
 import { createPublisher, loadPublishConfig, type PublishStatus, type Publisher } from "./publish";
@@ -727,7 +727,7 @@ export function createChatService(deps: ChatDeps) {
       return [{ ...row, label: platform.label, files, steps: pageFor(platform, row.kind).steps, has_cover: cover_path !== null, fills: fillsFor(row, files.length),
         publication: publicationOf(publication_id),
         needs_link: isPublic(row) && !platform.form && !/https?:\/\//.test(row.text),
-        fields: platform.form && listing ? detailLines(listing) : [],
+        fields: row.platform === "whatsapp" ? [] : copyFields(row, platform.form ? listing : undefined),
       }];
     });
   }

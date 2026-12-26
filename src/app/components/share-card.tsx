@@ -75,6 +75,7 @@ export function ShareCardView({ share, publish, disabled, onStart, onOpen, onCop
       </div>
     </div>
   );
+  const byHand = share.fields.length > 0 && (mine ? mine.state === "stopped" : !share.fills);
   const link = share.needs_link && !/https?:\/\//.test(text) && (
     <p className="share-warning">Metinde ilanın bağlantısı yok. Haberlere göre Ticaret Bakanlığı, emlakçıların sosyal medyada yalnızca EİDS ile doğrulanmış ilanın bağlantısını paylaşmasını istiyor. Bağlantıyı <strong>İlan bilgileri</strong>'ne yazın ya da metne ekleyin.</p>
   );
@@ -144,18 +145,18 @@ export function ShareCardView({ share, publish, disabled, onStart, onOpen, onCop
               : <button className="primary" disabled={step === "cover" && frames === null} onClick={() => setIndex(index + 1)}>Tamam, devam</button>}
           </div>
           {step === "check" && (
-            <p className="muted small">{share.fields.length > 0 ? `${share.label} açılır. Bilgileri tek tek kopyalarsınız.` : share.fills ? "Chrome açılır ve form doldurulur. Paylaş'a siz basarsınız." : status ? "WhatsApp açılır ve dosya Durum'a eklenir. Göndermeye siz basarsınız." : whatsapp && share.files.length > 0 ? "WhatsApp açılır; metin ve dosya eklenir. Gönder'e siz basarsınız." : `${share.label} açılır. Son tuşa siz basarsınız.`}</p>
+            <p className="muted small">{share.fields.length > 0 && !share.fills ? `${share.label} açılır. Bilgileri tek tek kopyalarsınız.` : share.fills ? "Chrome açılır ve form doldurulur. Paylaş'a siz basarsınız." : status ? "WhatsApp açılır ve dosya Durum'a eklenir. Göndermeye siz basarsınız." : whatsapp && share.files.length > 0 ? "WhatsApp açılır; metin ve dosya eklenir. Gönder'e siz basarsınız." : `${share.label} açılır. Son tuşa siz basarsınız.`}</p>
           )}
         </>
       ) : (
         <>
-          {fullText(share) && <div className="share-text">{fullText(share)}</div>}
+          {fullText(share) && !byHand && <div className="share-text">{fullText(share)}</div>}
           {mine && <p className={mine.state === "stopped" ? "share-warning" : "share-status"} role="status">{mine.text}{mine.state === "running" ? "…" : ""}</p>}
           {!mine && share.opened_at && !share.publication && <p className="share-warning">Bu paylaşımı {dateTime(share.opened_at)} tarihinde açtınız. İki kez paylaşmamaya dikkat edin.</p>}
           {(mine ? mine.state === "stopped" : !share.fills) && <ol className="share-steps">{share.steps.map((s) => <li key={s}>{s}</li>)}</ol>}
-          {share.fields.length > 0 && (
+          {byHand && (
             <div className="share-fields">
-              {([["Başlık", share.title], ["Açıklama", share.text], ...share.fields] as [string, string][]).filter(([, v]) => v).map(([label, value]) => (
+              {share.fields.map(([label, value]) => (
                 <div key={label}><span className="muted">{label}</span><span className="value">{value}</span><button className="chip" aria-label={`${label}: kopyala`} onClick={() => onCopy(value)}><IconCopy /> Kopyala</button></div>
               ))}
             </div>
@@ -165,7 +166,7 @@ export function ShareCardView({ share, publish, disabled, onStart, onOpen, onCop
           <div className="move-actions">
             {share.fills && mine?.state === "stopped" && <button className="primary" disabled={disabled} onClick={onOpen}>{share.label} aç, kendim yapayım</button>}
             {!share.fills && <button className={share.opened_at ? "ghost" : "primary"} disabled={disabled} onClick={onOpen}>{share.opened_at ? "Yeniden aç" : `${share.label} aç`}</button>}
-            {fullText(share) && <button className="ghost" onClick={() => onCopy(fullText(share))}><IconCopy /> Metni kopyala</button>}
+            {fullText(share) && <button className="ghost" onClick={() => onCopy(fullText(share))}><IconCopy /> {byHand ? "Metnin tamamını kopyala" : "Metni kopyala"}</button>}
             {share.files.length > 0 && <button className="ghost" onClick={() => onShow("show")}><IconFolder /> Dosyayı göster</button>}
             {share.has_cover && <button className="ghost" onClick={() => onShow("cover")}><IconFolder /> Kapağı göster</button>}
             <button className="ghost" disabled={mine?.state === "running"} onClick={() => { setIndex(0); setEditing(true); }}>Değiştir ya da yeniden başlat</button>

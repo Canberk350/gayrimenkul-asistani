@@ -16,7 +16,7 @@
 | 4 | İlanlar ve dosyalar | Düzenli klasörler | [x] |
 | 5 | Video düzenleme | Reels, hikaye, YouTube videosu | [~] İki şablon hazır, onay bekliyor |
 | 6 | İlk paylaşım platformu | Yarı otomatik paylaşım | [x] |
-| 7 | Diğer platformlar | Her platform için bir çözüm | [ ] |
+| 7 | Diğer platformlar | Her platform için bir çözüm | [x] |
 | 8 | Raporlar ve arama | İlan bazında rapor | [ ] |
 
 Faz 4 ve sonrasının sırası, babamın kullanımına göre değişebilir.

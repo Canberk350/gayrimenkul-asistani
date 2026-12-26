@@ -1,5 +1,18 @@
 # İlerleme
 
+## Faz 7: Diğer platformlar (26 Aralık 2026)
+
+- Bütün platformlar aynı akışı kullanıyor: kart, onay, kayıt, günlük sınır, "paylaştınız mı?" sorusu. Tekrar engeli testi `config/platforms.json` içindeki her platform için dönüyor.
+
+| Platform | Nasıl |
+| --- | --- |
+| Instagram (gönderi, reels) | Form ayrı Chrome penceresinde dolduruluyor, Paylaş'tan önce duruyor |
+| WhatsApp mesaj ve Durum | Dosya kendiliğinden ekleniyor, gönder tuşundan önce duruyor |
+| Facebook, LinkedIn, YouTube, hikaye | Sayfa açılıyor; başlık, metin ve etiketler tek tek kopyalanıyor |
+| sahibinden.com, MyRemax | Aynısı, ilanın fiyat, metrekare gibi bilgileriyle |
+
+- LinkedIn tarayıcı otomasyonunu yasaklıyor. YouTube ve LinkedIn API'si için Google Cloud / LinkedIn geliştirici hesabı ve babamın izni gerekiyor; kurulmadı.
+
 ## Faz 6: Paylaşım kaydı ve güvenlik (26 Aralık 2026)
 
 - **Kayıt** (`src/lib/publications.ts`, şema 7): bir paylaşım açılmadan önce `publications` tablosuna yazılıyor. İlan + platform + tür + içerik (metin ve dosyaların sha256'sı) için tek satır olabiliyor.

@@ -1,3 +1,4 @@
+import { detailLines, type ListingDetails } from "./listing-details";
 import { execFile } from "node:child_process";
 import { readFileSync, statSync } from "node:fs";
 import path from "node:path";
@@ -15,6 +16,14 @@ interface PlatformPage {
   steps: string[];
   /** WhatsApp Status: what the buttons on the way to the file window are called. */
   buttons?: { status: string[]; add: string[]; media: string[] };
+}
+
+/** What the user copies one by one into a page the app does not fill in. */
+export function copyFields(share: { title: string; text: string; tags: string }, form?: ListingDetails): [label: string, value: string][] {
+  const words: [string, string][] = [["Başlık", share.title], [form ? "Açıklama" : "Metin", share.text], ["Etiketler", share.tags]];
+  // Number boxes take digits only, and the listing's own page is not known to the form it is made in.
+  const details = form ? detailLines({ ...form, url: null }).map(([label, value]): [string, string] => [label, value.replace(/ (TL|m²)$/, "")]) : [];
+  return [...words, ...details].filter(([, value]) => value);
 }
 
 /** How many shares a day a platform gets unless its config says otherwise (PROMPT.md part 8, rule 4). */
