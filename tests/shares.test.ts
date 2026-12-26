@@ -139,6 +139,9 @@ describe("sharing", () => {
     await chat.startShare(card.id, {});
     expect(opened).toEqual([{ url: "whatsapp://", text: expect.stringMatching(/ÖRNEK\\tanıtım videosu\.mp4$/) }]);
 
+    const story = await chatAnswering(`\`\`\`paylaş\nplatform: whatsapp\ntür: Hikaye\n${file}\n\`\`\``, async () => {}).send("hikayeme koy");
+    expect(story.shares.at(-1)!.kind).toBe("durum");
+
     const person = await chatAnswering(`\`\`\`paylaş\nplatform: whatsapp\nkişi: Ayşe\n${file}\n\`\`\``, async () => {}).send("Ayşe ile paylaş");
     expect(person.shares.at(-1)!.kind).toBeNull();
     const empty = await chatAnswering("```paylaş\nplatform: whatsapp\ntür: durum\nmetin: Satılık\n```", async () => {}).send("durumda paylaş");

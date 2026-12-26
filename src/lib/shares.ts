@@ -33,7 +33,8 @@ export const isStatus = (share: { platform: string; kind: string | null }) => sh
  */
 export function whatsappKind(draft: ShareDraft, lastUserText: string): string | null {
   if (draft.platform !== "whatsapp") return draft.kind;
-  if (draft.kind === "durum") return "durum";
+  // An AI may call the Status a story, as on Instagram.
+  if (draft.kind === "durum" || (/^(hikaye|hikâye|story|status)$/.test(draft.kind ?? "") && !draft.person && !draft.phone)) return "durum";
   if (draft.kind || draft.person || draft.phone || draft.files.length === 0) return null;
   return /payla[şs]|\bdurum/i.test(lastUserText) ? "durum" : null;
 }
