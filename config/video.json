@@ -1,0 +1,15 @@
+{
+  "_comment": "Video şablonları. safe: Instagram'ın kendi düğmeleriyle kapattığı üst ve alt bölge (piksel); yazılar buraya girmez. music: ofis klasöründeki telifsiz müzik klasörü.",
+  "fps": 30,
+  "maxScenes": 20,
+  "musicDir": "MÜZİKLER",
+  "formats": {
+    "reels": { "label": "Reels / Shorts", "width": 1080, "height": 1920, "safeTop": 220, "safeBottom": 420 },
+    "hikaye": { "label": "Hikaye", "width": 1080, "height": 1920, "safeTop": 270, "safeBottom": 380 },
+    "youtube": { "label": "YouTube", "width": 1920, "height": 1080, "safeTop": 70, "safeBottom": 80 }
+  },
+  "templates": {
+    "slayt": { "label": "Fotoğraflardan slayt", "sceneSeconds": 3.2, "zoom": 0.1 },
+    "tanitim": { "label": "Hızlı tanıtım", "sceneSeconds": 1.8, "zoom": 0.05 }
+  }
+}

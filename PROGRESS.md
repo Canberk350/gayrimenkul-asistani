@@ -1,5 +1,15 @@
 # İlerleme
 
+## Faz 5: Video (26 Aralık 2026)
+
+- **Video yap** (ilan seçiliyken üstteki düğme) ya da sohbette "video yap": fotoğraflar ve videolardan sahneler, sırayla. İki şablon: *Fotoğraflardan slayt*, *Hızlı tanıtım*. Biçimler: Reels/Shorts, hikaye, YouTube; ayarlar `config/video.json`.
+- `src/lib/video.ts`: yapay zeka yalnızca şablon ve dosya adı verir, ffmpeg komutunu kod kurar. Fiyat, metrekare ve konum `listings` tablosundan yazılır. Kaynak dosyalar yalnızca okunur; sonuç ilanın `yapay-zeka/<tarih>/` klasöründe yeni dosyadır ve sohbette izlenir. Aynı anda tek video, yüzde ve **Durdur** var.
+- ffmpeg 4.1, `@ffmpeg-installer/win32-x64` paketiyle geliyor (kurulum betiği yok, 64 MB). Babamda ayrıca kurulum gerekmez.
+- Telefon fotoğraflarının yönü (EXIF) kodda düzeltilir; ffmpeg bunu yapmıyor.
+- Müzik: ofis klasörüne `MÜZİKLER` klasörü açılıp telifsiz müzik konursa seçilebilir. Uygulama müzik getirmez.
+- Sahne seçimi elle: videodan 8 kare gösterilir. Yapay zekaya kare gönderip seçtirme eklenmedi.
+- **Bekleyen:** Canberk iki şablonu onaylayınca "Lüks daire" ve "Balık gözü tur". HEIC (iPhone) fotoğraflar desteklenmiyor. Gerçek telefon videosuyla denenmedi; döndürme bilgisi yapay bir dosyayla sınandı.
+
 ## Faz 4: İlanlar ve dosyalar (26 Aralık 2026)
 
 - İlan açma, bitirme (arşiv: `İLANLARIM`), taşıma ve geri alma önceden vardı. Eklenenler:

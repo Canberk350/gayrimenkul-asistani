@@ -75,3 +75,16 @@ export const asDataUrl = (blob: Blob) => new Promise<string>((resolve, reject) =
   reader.onerror = () => reject(reader.error);
   reader.readAsDataURL(blob);
 });
+
+/** The length of a video in seconds. */
+export async function videoLength(src: string): Promise<number> {
+  const video = document.createElement("video");
+  video.preload = "metadata";
+  const ready = once(video, "loadedmetadata");
+  video.src = src;
+  await ready;
+  const { duration } = video;
+  video.removeAttribute("src");
+  video.load();
+  return duration;
+}

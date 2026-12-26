@@ -406,16 +406,7 @@ function inside(root: string, target: string): boolean {
  */
 export function writeOutputs(office: OfficeConfig, customer: string | null, files: FileBlock[], now = new Date()): WrittenFile[] {
   if (files.length === 0) return [];
-  const realRoot = realpathSync(office.root);
-  const base = customer ? customerDir(office, customer) : office.root;
-  if (!base) throw new Error(`customer folder not found: ${customer}`);
-  // A link or junction could point the customer folder somewhere else; refuse that.
-  if (customer && lstatSync(base).isSymbolicLink()) throw new Error("customer folder is a link");
-  const outputRoot = path.join(base, office.outputDir);
-  if (existsSync(outputRoot) && lstatSync(outputRoot).isSymbolicLink()) throw new Error("output folder is a link");
-  const dir = path.join(outputRoot, stamp(now));
-  mkdirSync(dir, { recursive: true });
-  if (!inside(realRoot, realpathSync(dir))) throw new Error("output folder is outside the office");
+  const dir = makeOutputDir(office, customer, now);
 
   return files.map((file) => {
     const wanted = safeFileName(file.name, office.outputExtensions);
@@ -433,6 +424,21 @@ export function writeOutputs(office: OfficeConfig, customer: string | null, file
     }
     throw new Error(`no free name for ${wanted}`);
   });
+}
+
+/** Makes <customer or root>/yapay-zeka/<stamp>/, the only place the app writes its own results to. */
+export function makeOutputDir(office: OfficeConfig, customer: string | null, now = new Date()): string {
+  const realRoot = realpathSync(office.root);
+  const base = customer ? customerDir(office, customer) : office.root;
+  if (!base) throw new Error(`customer folder not found: ${customer}`);
+  // A link or junction could point the customer folder somewhere else; refuse that.
+  if (customer && lstatSync(base).isSymbolicLink()) throw new Error("customer folder is a link");
+  const outputRoot = path.join(base, office.outputDir);
+  if (existsSync(outputRoot) && lstatSync(outputRoot).isSymbolicLink()) throw new Error("output folder is a link");
+  const dir = path.join(outputRoot, stamp(now));
+  mkdirSync(dir, { recursive: true });
+  if (!inside(realRoot, realpathSync(dir))) throw new Error("output folder is outside the office");
+  return dir;
 }
 
 /** Only files the app wrote can be shown in Explorer: inside the office and under yapay-zeka. */

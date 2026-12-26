@@ -19,7 +19,7 @@ import {
 import { catalog, validManual, type ProviderCatalog } from "./models";
 import {
   createFolders, customerDir, folderLabel, fromCustomers, listingLabel, plain, folderTree, isListing, isPicture, listActiveListings, listCustomers, listPictures, loadOffice, officeExists, parseFileBlocks, parseFolderBlocks, readTextFiles, writeOutputs,
-  type ListingLabel, type OfficeConfig, type WrittenFile,
+  type ListingLabel, type OfficeConfig, type WrittenFile, makeOutputDir, safeFileName,
 } from "./office";
 import {
   createListing, findFinished, finishMove, listingFolder, matchListing, parseListingBlocks, reopenMove,
@@ -40,6 +40,7 @@ import {
   DetailError, NO_DETAILS, detailLines, ensureListing, getListing, readDetails, saveDetails, syncStatus, type ListingDetails,
 } from "./listing-details";
 import { copyIntoListing } from "./listing-files";
+import { VideoError, createVideoMaker, loadVideoConfig, musicFiles, parseVideoBlock, readSpec, type VideoMaker, type VideoStatus } from "./video";
 import { createAttacher, type Attacher } from "./whatsapp";
 import { createPublisher, loadPublishConfig, type PublishStatus, type Publisher } from "./publish";
 import { dataDir } from "./paths";
@@ -76,6 +77,8 @@ export interface ChatState {
   shares: ShareCard[];
   /** The form being filled in Chrome, or the last one. */
   publish: PublishStatus | null;
+  /** The video being made, or the last one. */
+  video: VideoStatus | null;
   sessions: SessionSummary[];
 }
 
@@ -126,6 +129,7 @@ export interface ChatDeps {
   opener?: Opener;
   publisher?: Publisher;
   attacher?: Attacher;
+  videoMaker?: VideoMaker;
 }
 
 const SELECTION_KEY = "selection";
@@ -252,7 +256,7 @@ export function officeContext({ office, customer, attachments, readsFiles, image
   return parts.join("\n\n");
 }
 
-const SUMMARY_EVENTS = ["chat.customer", "files.written", "files.copied", "folders.created", "files.move_proposed", "files.moved", "files.move_undone", "share.proposed", "share.approved", "share.opened", "provider.switched", "chat.queued"];
+const SUMMARY_EVENTS = ["chat.customer", "files.written", "files.copied", "video.created", "folders.created", "files.move_proposed", "files.moved", "files.move_undone", "share.proposed", "share.approved", "share.opened", "provider.switched", "chat.queued"];
 
 const clock = (iso: string) =>
   new Date(iso).toLocaleString("tr-TR", { timeZone: "Europe/Istanbul", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
@@ -283,6 +287,8 @@ export function eventSummary(
         const paths = Array.isArray(d.paths) ? d.paths.map((p) => (root ? path.relative(root, String(p)) : String(p))) : [];
         return paths.length ? [`${at}: Danışman şu dosyaları ilan klasörüne ekledi: ${paths.join(", ")}`] : [];
       }
+      case "video.created":
+        return [`${at}: Video hazırlandı: ${root ? path.relative(root, String(d.path)) : String(d.path)}`];
       case "folders.created":
         return Array.isArray(d.paths) ? [`${at}: Açılan klasörler: ${d.paths.join(", ")}`] : [];
       case "share.proposed":
@@ -321,6 +327,9 @@ export function createChatService(deps: ChatDeps) {
   const publisher = deps.publisher ?? createPublisher(loadPublishConfig());
   // With its own opener (tests) nothing is typed into the real WhatsApp.
   const attacher = deps.attacher ?? (deps.opener ? undefined : createAttacher());
+  const videoConfig = loadVideoConfig();
+  const videoMaker = deps.videoMaker ?? createVideoMaker(videoConfig);
+  let stopVideos = false;
   /** The share being prepared outside the app: a form in Chrome or a WhatsApp message. */
   const publishStatus = () => (publisher.status()?.state === "running" ? publisher.status() : attacher?.status() ?? publisher.status());
   let running: { controller: AbortController; sessionId: number; activity: string | null } | null = null;
@@ -396,6 +405,7 @@ export function createChatService(deps: ChatDeps) {
       moves: sessionMoves(deps.db, session.id),
       shares: shareCards(session.id),
       publish: publishStatus(),
+      video: videoMaker.status(),
       sessions,
     };
   }
@@ -548,6 +558,73 @@ export function createChatService(deps: ChatDeps) {
       log("error", "files.copy_failed", { error: String(error) });
       throw new UserError("Dosyalar kaydedilemedi. Klasördeki bir dosya başka programda açıksa kapatıp tekrar deneyin.");
     }
+  }
+
+  function videoInfo() {
+    const pick = (o: Record<string, { label: string }>) => Object.entries(o).map(([id, { label }]) => ({ id, label }));
+    return {
+      templates: pick(videoConfig.templates), formats: pick(videoConfig.formats), maxScenes: videoConfig.maxScenes,
+      music: deps.office && officeExists(deps.office) ? musicFiles(deps.office, videoConfig).map((m) => m.name) : [],
+      video: videoMaker.status(),
+    };
+  }
+
+  /** Starts a video per format, one after the other. The result comes into the chat as an answer. */
+  function startVideo(sessionId: number | undefined, input: Record<string, unknown>): { video: VideoStatus | null } {
+    const { db, office } = deps;
+    const session = sessionId === undefined ? undefined : getSession(db, sessionId);
+    if (!session || !office || !officeExists(office)) throw new UserError("Sohbet ya da ofis klasörü bulunamadı.");
+    const customer = session.customer && customerDir(office, session.customer) ? session.customer : null;
+    const details = (customer && getListing(db, customer)) || NO_DETAILS;
+    const formats = [...new Set(Array.isArray(input.formats) ? input.formats.map(String) : [])];
+    if (formats.length === 0) throw new UserError("Videonun nerede kullanılacağını seçin.");
+    try {
+      const jobs = formats.map((format) => {
+        const spec = readSpec({ ...input, format }, office, videoConfig);
+        const label = videoConfig.formats[format].label;
+        const name = safeFileName(`${(spec.title || (customer && folderLabel(customer)) || "Video").replaceAll(".", " ")} - ${label.replaceAll("/", "")}.mp4`, ["mp4"]);
+        return { sessionId: session.id, spec, details, target: () => ({ dir: makeOutputDir(office, customer), name }), onDone: (file: WrittenFile) => {
+          const answer = addMessage(db, session.id, { role: "assistant", content: "", status: "running" });
+          finishMessage(db, answer.id, "done", `Videonuz hazır (${label}). İzleyip beğenirseniz **Paylaşım hazırla** ile paylaşabilirsiniz.`, { files: [file] });
+          addEvent(db, session.id, "video.created", { path: file.path, template: spec.template, format });
+        } };
+      });
+      stopVideos = false;
+      const failed = (error: string) => log("error", "video.failed", { error });
+      const first = videoMaker.start(jobs[0], failed);
+      void (async () => {
+        await first;
+        for (const job of jobs.slice(1)) {
+          if (stopVideos || videoMaker.status()?.state !== "done") return;
+          await videoMaker.start(job, failed);
+        }
+      })().catch((error) => failed(String(error)));
+    } catch (error) {
+      if (error instanceof VideoError) throw new UserError(error.message);
+      throw error;
+    }
+    return { video: videoMaker.status() };
+  }
+
+  function cancelVideo(): boolean {
+    stopVideos = true;
+    return videoMaker.cancel();
+  }
+
+  /** A video the user asked for in the chat; the AI only chose the template and the files. */
+  function makeVideo(session: Session, text: string): string {
+    const { request, invalid, rest } = parseVideoBlock(text);
+    if (!request && !invalid) return text;
+    let note = "Video isteği anlaşılamadı. Üstteki **Video yap** düğmesini kullanabilirsiniz.";
+    if (request) {
+      try {
+        startVideo(session.id, request);
+        note = "Video hazırlanıyor; bitince bu sohbete gelir.";
+      } catch (error) {
+        note = `Video başlatılamadı: ${error instanceof UserError ? error.message : "beklenmeyen bir sorun oldu."}`;
+      }
+    }
+    return [rest, note].filter(Boolean).join("\n\n");
   }
 
   /** Makes the folders asked for and says in the answer what really happened, whatever the AI wrote. */
@@ -864,7 +941,7 @@ export function createChatService(deps: ChatDeps) {
 
         if (kind === null) {
           const visible = plainFileLinks(keepState(session, reply.text, provider.id));
-          const saved = saveFiles(session, proposeShares(session, answer.id, proposeMoves(session, answer.id, makeFolders(session, manageListings(session, answer.id, visible)))));
+          const saved = saveFiles(session, proposeShares(session, answer.id, proposeMoves(session, answer.id, makeFolders(session, manageListings(session, answer.id, makeVideo(session, visible))))));
           finishMessage(db, answer.id, "done", saved.content || FILES_SAVED_TEXT, { ...details, files: saved.files });
           setProviderStatus(db, provider.id, "ready");
           addEvent(db, session.id, "chat.answered", { provider: provider.id, ms: result.ms, usage: reply.usage, files: saved.files.length });
@@ -991,7 +1068,7 @@ export function createChatService(deps: ChatDeps) {
     return true;
   }
 
-  return { state, newChat, chooseCustomer, officeInfo, nameListing, keepUploads, send, retry, runMoves, startShare, openShare, shareFile, shareCover, publishStatus, stop, activity, selection, setSelection };
+  return { state, newChat, chooseCustomer, officeInfo, nameListing, keepUploads, send, retry, runMoves, startShare, openShare, shareFile, shareCover, publishStatus, videoInfo, startVideo, cancelVideo, stop, activity, selection, setSelection };
 }
 
 export type ChatService = ReturnType<typeof createChatService>;

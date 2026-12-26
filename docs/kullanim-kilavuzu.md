@@ -44,6 +44,11 @@ Diğer yerlerde (Facebook, LinkedIn, YouTube, hikaye) sayfa açılır; metin kop
 ## İlan bilgileri
 Üstten ilanı seçip **İlan bilgileri**'ne basın; fiyatı, metrekareyi, konumu yazın. Asistan ilan metninde, videoda ve raporda bu rakamları kullanır.
 
+## Fotoğraflardan video
+1. Üstten ilanı seçin, **Video yap**'a basın.
+2. Fotoğraflara videoda görünmesini istediğiniz sırayla basın. Kendi videonuzdan sahne de ekleyebilirsiniz.
+3. Şablonu ve nerede kullanacağınızı (Reels, hikaye, YouTube) seçip **Videoyu hazırla**'ya basın. Bitince video sohbete gelir; fotoğraflarınız değişmez.
+
 ## Dosya eklemek
 Kutunun solundaki **+** düğmesine basın ya da dosyayı sürükleyip sayfanın üstüne bırakın. Ekran görüntüsü aldıysanız **Ctrl + V** ile yapıştırabilirsiniz. Sonra ne yapılacağını yazın: *"Bu tapuyu özetle."*
 

@@ -68,6 +68,14 @@ export interface PublishStatus {
   text: string;
 }
 
+/** The video being made, or the last one. */
+export interface VideoStatus {
+  id: number;
+  state: "running" | "done" | "failed" | "cancelled";
+  percent: number;
+  text: string;
+}
+
 export const fullText = (s: { title: string; text: string; tags: string }) =>
   [s.title, s.text, s.tags].map((p) => p.trim()).filter(Boolean).join("\n\n");
 
@@ -161,6 +169,7 @@ export interface ChatState {
   moves: FileMove[];
   shares: ShareCard[];
   publish: PublishStatus | null;
+  video: VideoStatus | null;
   sessions: SessionSummary[];
 }
 

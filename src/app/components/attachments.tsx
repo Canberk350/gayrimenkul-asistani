@@ -60,13 +60,17 @@ export function MoveList({ moves, disabled, onRun }: { moves: FileMove[]; disabl
 }
 
 /** Files the app saved from an answer, each with "Klasörde göster". */
-export function SavedFiles({ files, onOpen }: { files: WrittenFile[]; onOpen: (f: WrittenFile) => void }) {
+export function SavedFiles({ files, root, onOpen }: { files: WrittenFile[]; root?: string; onOpen: (f: WrittenFile) => void }) {
   if (files.length === 0) return null;
   const folder = files[0].path.replace(/[\\/][^\\/]+$/, "");
   const short = folder.split(/[\\/]/).slice(-3).join(" › ");
   return (
     <div className="saved">
       <p className="saved-title"><IconFolder /> Kaydedildi: <span title={folder}>{short}</span></p>
+      {root && files.filter((f) => /\.mp4$/i.test(f.name) && f.path.startsWith(root)).map((f) => (
+        <video key={f.path} className="share-preview made-video" controls preload="metadata"
+          src={`/api/share/video?path=${encodeURIComponent(f.path.slice(root.length + 1).replaceAll("\\", "/"))}`} />
+      ))}
       {files.map((f) => (
         <div key={f.path} className="saved-file">
           <IconFile />

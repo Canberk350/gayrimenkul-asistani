@@ -11,6 +11,7 @@ import { ShareCardView, type ApprovedShare } from "./components/share-card";
 import { ListingName, type ListingForm } from "./components/listing-name";
 import { ShareDialog, type ShareRequest } from "./components/share-dialog";
 import { Sidebar, rememberChat } from "./components/sidebar";
+import { VideoDialog, type VideoRequest } from "./components/video-dialog";
 import { Toasts, useToasts } from "./components/toasts";
 import {
   PROVIDER_LABEL, activeProvider, folderName, fullText, markFor, parseList, type AttachmentInfo, type ChatState, type Message, type OfficeInfo,
@@ -19,6 +20,7 @@ import {
 
 const POLL_MS = 2000;
 const ACTIVITY_MS = 1000;
+const nothing = () => {};
 const EXAMPLES = [
   "Kadıköy'deki 3+1 daire için sahibinden ilanı yaz",
   "Bu ilan için kısa bir Instagram paylaşımı hazırla",
@@ -48,6 +50,7 @@ export default function ChatPage() {
   const [moving, setMoving] = useState(false);
   const [sharing, setSharing] = useState(false);
   const [naming, setNaming] = useState(false);
+  const [filming, setFilming] = useState(false);
   const [dragging, setDragging] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
   const dragDepth = useRef(0);
@@ -169,6 +172,26 @@ export default function ChatPage() {
     }, ACTIVITY_MS);
     return () => clearInterval(timer);
   }, [publishing, openedChat, load]);
+
+  // How far the video is; when it is finished the chat has a new answer with it.
+  const filmingNow = state?.video?.state === "running";
+  useEffect(() => {
+    if (!filmingNow) return;
+    const timer = setInterval(async () => {
+      try {
+        const { video } = await (await fetch("/api/video", { cache: "no-store" })).json();
+        if (video?.state === "running") setState((s) => s && { ...s, video });
+        else {
+          await load(openedChat);
+          if (video?.state === "failed") notify(video.text, "action");
+          if (video?.state === "done") notify("Video hazır.");
+        }
+      } catch {
+        // The next poll tries again.
+      }
+    }, ACTIVITY_MS);
+    return () => clearInterval(timer);
+  }, [filmingNow, openedChat, load, notify]);
 
   // What the AI is doing, while waiting.
   useEffect(() => {
@@ -419,6 +442,21 @@ export default function ChatPage() {
     }
   }
 
+  const closeFilming = useCallback(() => setFilming(false), []);
+  async function startVideo(request: VideoRequest) {
+    try {
+      const { ok, body } = await post("/api/video", { ...request, session: state?.sessionId });
+      if (!ok) {
+        notify(body.error ?? "Video başlatılamadı.", "action");
+        return;
+      }
+      setFilming(false);
+      setState((s) => s && { ...s, video: body.video });
+    } catch {
+      notify("Uygulamaya ulaşılamadı.", "action");
+    }
+  }
+
   const closeNaming = useCallback(() => setNaming(false), []);
   async function nameListing(form: ListingForm) {
     try {
@@ -527,6 +565,9 @@ export default function ChatPage() {
                 {office && state.customer && office.labels[state.customer] && (
                   <button className="chip" onClick={() => setNaming(true)}>İlan bilgileri</button>
                 )}
+                {office && state.customer && office.labels[state.customer] && (
+                  <button className="chip" onClick={() => setFilming(true)}>Video yap</button>
+                )}
               </div>
             )}
           </div>
@@ -586,7 +627,7 @@ export default function ChatPage() {
                         onStart={(approved) => openShare(s, approved)} onOpen={() => openShare(s)} onCopy={copy} onShow={(what) => showShareFile(s, what)}
                       />
                     ))}
-                    <SavedFiles files={parseList<WrittenFile>(m.files_json)} onOpen={openFile} />
+                    <SavedFiles files={parseList<WrittenFile>(m.files_json)} root={office?.root} onOpen={openFile} />
                     <div className="answer-foot">
                       {m.status === "done" && (
                         <button className="chip" onClick={() => copy(m.content)}><IconCopy /> Kopyala</button>
@@ -655,6 +696,13 @@ export default function ChatPage() {
                 <button className="primary big" onClick={() => send()} disabled={!text.trim() || uploading > 0}><IconSend /> Gönder</button>
               )}
             </div>
+            {state?.video?.state === "running" && (
+              <div className="video-status" role="status">
+                <span>Video hazırlanıyor %{state.video.percent} · {state.video.text}</span>
+                <progress max={100} value={state.video.percent} />
+                <button className="chip" onClick={() => post("/api/video", { action: "cancel" }).catch(() => notify("Durdurulamadı."))}>Durdur</button>
+              </div>
+            )}
             {(uploading > 0 || (busy && !busyHere)) && (
               <p className="hint" role="status">
                 {uploading > 0 ? "Dosyalar ekleniyor…" : "Başka bir sohbette cevap hazırlanıyor; bitince buradan devam edebilirsiniz."}
@@ -663,6 +711,9 @@ export default function ChatPage() {
           </footer>
       </div>
 
+      {filming && office && state?.customer && office.labels[state.customer] && (
+        <VideoDialog office={office} listing={state.customer} onClose={naming ? nothing : closeFilming} onStart={startVideo} onDetails={() => setNaming(true)} />
+      )}
       {naming && office && state?.customer && office.labels[state.customer] && (
         <ListingName label={office.labels[state.customer]} details={office.details[state.customer]} onClose={closeNaming} onSave={nameListing} />
       )}

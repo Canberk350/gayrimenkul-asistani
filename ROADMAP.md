@@ -14,7 +14,7 @@
 | 2 | Modeller arası geçiş | Kota bitince kesintisiz devam | [ ] |
 | 3 | Babamın bilgisayarına kurulum | Uygulamayı kullanmaya başlar | [ ] |
 | 4 | İlanlar ve dosyalar | Düzenli klasörler | [x] |
-| 5 | Video düzenleme | Reels, hikaye, YouTube videosu | [ ] |
+| 5 | Video düzenleme | Reels, hikaye, YouTube videosu | [~] İki şablon hazır, onay bekliyor |
 | 6 | İlk paylaşım platformu | Yarı otomatik paylaşım | [ ] |
 | 7 | Diğer platformlar | Her platform için bir çözüm | [ ] |
 | 8 | Raporlar ve arama | İlan bazında rapor | [ ] |
@@ -156,10 +156,10 @@ Bu iki şablonu onaylamamı bekle. Onaydan sonra "Lüks daire" ve "Balık gözü
 ```
 
 **Bitti sayılır:**
-- [ ] Telefondan gelen dikey ve yatay videolar doğru yönde çıkıyor
-- [ ] ğ, ş, ı, İ harfleri videoda düzgün
-- [ ] Fiyat ve metrekare ilandaki değerle aynı
-- [ ] Orijinal dosyalar değişmedi
+- [x] Telefondan gelen dikey ve yatay videolar doğru yönde çıkıyor
+- [x] ğ, ş, ı, İ harfleri videoda düzgün
+- [x] Fiyat ve metrekare ilandaki değerle aynı
+- [x] Orijinal dosyalar değişmedi
 
 ---
 
