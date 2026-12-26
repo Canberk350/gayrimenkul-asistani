@@ -1,6 +1,6 @@
 import { respond } from "../../../lib/api";
 import { forbidden, isLocalRequest } from "../../../lib/local-request";
-import { listCustomers, loadOffice, officeExists } from "../../../lib/office";
+import { listActiveListings, listCustomers, loadOffice, officeExists } from "../../../lib/office";
 
 export const dynamic = "force-dynamic";
 
@@ -10,6 +10,6 @@ export async function GET(request: Request) {
   return respond("api.office.failed", () => {
     const office = loadOffice();
     const exists = officeExists(office);
-    return { root: office.root, exists, customers: exists ? listCustomers(office) : [] };
+    return { root: office.root, exists, customers: exists ? listCustomers(office) : [], listings: exists ? listActiveListings(office) : [] };
   });
 }

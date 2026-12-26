@@ -4,18 +4,40 @@ import { projectRoot } from "./paths";
 
 // Order, model names and CLI parameters live in config/, not in code (PROMPT.md 4.1).
 
+/**
+ * When to stop a stuck run and send the same question again. Measured: agy answers a 503 "No
+ * capacity available" by waiting silently, 4 to 60 seconds before each new try. Asking again at once
+ * is faster (Canberk's choice: 5 s, 10 tries in a row, then the next AI takes this message).
+ */
+export interface StallConfig {
+  /** Restart if nothing useful came this long after the CLI reported a server error. */
+  waitingMs: number;
+  /** Restart once if the CLI said nothing at all for this long. */
+  silentMs: number;
+  /** In a row: a run that got some work done before the error starts the count again. */
+  maxRestarts: number;
+}
+
 export interface ProviderConfig {
   label: string;
   command: string;
   /** Models used in automatic mode: light for short messages, strong for files and long work. */
   tiers: Record<Tier, { model: string; effort: string }>;
+  /** For one question, restarts included. */
   timeoutMs: number;
+  /** Only for CLIs that report progress as they go. */
+  stall?: StallConfig;
   /** {model}, {effort} and {dir} (the CLI's own working folder) are filled in. */
   args: string[];
   /** Files written next to the run (not into the office) before each run, e.g. agy's settings. */
   files?: Record<string, unknown>;
   /** Whether the CLI can open files itself in this setup (codex cannot: see docs/research.md). */
   readsFiles: boolean;
+  /**
+   * For a CLI that cannot open files but takes pictures with the message (codex --image): uploads
+   * always go, the chosen folder's photos only when the message has one of these words.
+   */
+  images?: { max: number; folderWords: string[] };
 }
 
 export interface AccountConfig {

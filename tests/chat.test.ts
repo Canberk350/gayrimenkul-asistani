@@ -2,7 +2,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { UserError, buildPrompt, createChatService } from "../src/lib/chat";
+import { UserError, buildPrompt, createChatService, plainFileLinks } from "../src/lib/chat";
 import { openDb, type Db } from "../src/lib/db";
 import {
   createChat, currentChat, displayTitle, failStaleRunning, getProviderStatuses, getSessionState, localDay, type Message,
@@ -110,6 +110,11 @@ describe("chats", () => {
 });
 
 describe("chat service", () => {
+  it("shows file names instead of local file links", () => {
+    expect(plainFileLinks("[bilgi.txt](file:///C:/Users/X/%C4%B0LAN/bilgi.txt) ve [site](https://a.com)"))
+      .toBe("bilgi.txt ve [site](https://a.com)");
+  });
+
   it("saves the question and the answer and survives a reload", async () => {
     const { provider } = fakeProvider(async () => process_({ stdout: "Merhaba, buyurun." }));
     const chat = service(provider);
@@ -359,6 +364,17 @@ describe("switching between AIs", () => {
     expect(getProviderStatuses(db)).toEqual([]);
     await chat.send("Tekrar selam");
     expect(gemini.prompts).toHaveLength(2);
+  });
+
+  it("hands one message to the next AI when the first stays busy, without marking it used up", async () => {
+    let call = 0;
+    const gemini = fakeProvider(async () => (++call === 1 ? process_({ exitCode: null, overloaded: true }) : answer("Döndüm.")), "agy", "Gemini");
+    const chatgpt = fakeProvider(async () => answer("ChatGPT cevabı."), "codex", "ChatGPT");
+    const chat = serviceWith([gemini.provider, chatgpt.provider], { now: () => NOW });
+    const state = await chat.send("Selam");
+    expect(state.messages.map((m) => m.content)).toEqual(["Selam", "Gemini şu an çok yoğun, bu mesajı ChatGPT cevaplıyor.", "ChatGPT cevabı."]);
+    expect(state.providers.every((p) => !p.exhausted)).toBe(true);
+    expect((await chat.send("bir daha")).messages.at(-1)!.provider).toBe("agy");
   });
 
   it("rate limits and sign-in problems do not switch either", async () => {

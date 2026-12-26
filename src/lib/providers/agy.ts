@@ -1,6 +1,6 @@
 import type { ProviderConfig } from "../config";
 import { createCliProvider, jsonLines, type Prepared } from "./cli-provider";
-import type { ProcessResult, Provider, ProviderReply, RunContext } from "./types";
+import type { ProcessResult, Progress, Provider, ProviderReply, RunContext } from "./types";
 
 interface AgyResult {
   response?: string;
@@ -24,6 +24,37 @@ export function parseAgyOutput(result: ProcessResult): ProviderReply {
   };
 }
 
+const READ_TOOLS = new Set(["read_file", "view_file"]);
+const LOOK_TOOLS = new Set(["list_dir", "find_by_name", "grep_search"]);
+
+/** One stream-json event as progress. An "error_message" step is a server error agy is waiting out. */
+export function agyProgress(event: Record<string, unknown>): Progress | null {
+  if (event.event === "init") return { phase: "thinking" };
+  if (event.event !== "step_update") return null;
+  const step = (event.step_update ?? {}) as {
+    step_type?: string; state?: string; tool_name?: string; text_delta?: string;
+    tool_info?: { parameters?: Record<string, unknown> };
+  };
+  switch (step.step_type) {
+    case "error_message":
+      return { phase: "waiting" };
+    case "agent_response":
+      return { phase: step.text_delta && step.state === "ACTIVE" ? "writing" : "thinking" };
+    case "tool": {
+      if (step.state !== "ACTIVE") return { phase: "thinking" };
+      const name = step.tool_name ?? "";
+      if (READ_TOOLS.has(name)) {
+        const file = Object.entries(step.tool_info?.parameters ?? {})
+          .find(([key, value]) => /path|file/i.test(key) && typeof value === "string")?.[1] as string | undefined;
+        return { phase: "reading", file: file?.split(/[\\/]/).at(-1) };
+      }
+      return { phase: LOOK_TOOLS.has(name) ? "looking" : "working" };
+    }
+    default:
+      return null;
+  }
+}
+
 // Measured (docs/research.md 3.1.2): with the office as workspace agy reads it without asking;
 // a specific read_file(<folder>) deny holds, while a read_file(*) deny would block every read.
 export function prepareAgy(base: Prepared, ctx: RunContext): Prepared {
@@ -45,6 +76,7 @@ export function createAgy(config: ProviderConfig): Provider {
       id: "agy",
       stdin: (prompt) => JSON.stringify({ event: "user", message: { content: prompt } }) + "\n",
       parse: parseAgyOutput,
+      progress: agyProgress,
       // agy lists one id per family and level: gemini-helium + high -> gemini-helium-high
       modelId: (c) => `${c.model}-${c.effort}`,
       prepare: prepareAgy,

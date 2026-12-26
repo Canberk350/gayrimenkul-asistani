@@ -41,6 +41,14 @@ export interface OfficeInfo {
   root: string;
   exists: boolean;
   customers: string[];
+  /** Active listings as paths under MÜŞTERİLER; the last part is the listing's name. */
+  listings: string[];
+}
+
+/** "Bornova 3+1", or "Bornova 3+1 (SERKAN KANAT)" when the listing is inside a customer's folder. */
+export function folderName(path: string): string {
+  const parts = path.split("/");
+  return parts.length > 3 ? `${parts.at(-1)} (${parts[0]})` : parts.at(-1) ?? path;
 }
 
 export interface SessionSummary {
@@ -78,6 +86,7 @@ export interface ChatState {
   providers: ProviderInfo[];
   busy: boolean;
   runningSessionId: number | null;
+  activity: string | null;
   messages: Message[];
   sessions: SessionSummary[];
 }

@@ -10,13 +10,17 @@ Masaüstündeki **Emlak Asistanı** simgesine çift tıklayın. Birkaç saniye i
 
 Asistan bilmediği bilgiyi (fiyat, metrekare, kat…) uydurmaz, size sorar. Bilmiyorsanız "bunu yazma" deyin.
 
-## Müşteriyle çalışmak
-- Sayfanın üstündeki **müşteri listesinden** müşteriyi seçin. Asistan o müşterinin klasöründeki belgeleri ve fotoğrafları okur.
-- Hazırladığı dosyalar o müşterinin klasöründe **yapay-zeka** klasörüne, tarih ve saatle kaydedilir. Cevaptaki **Klasörde göster** ile açabilirsiniz.
-- Asistan hiçbir dosyanızı silmez ve değiştirmez.
+## İlanla çalışmak
+- Her ilan için `MÜŞTERİLER → İLANLAR → AKTİF İLANLAR` içinde bir klasör açın; belgeleri ve fotoğrafları içine koyun.
+- Sayfanın üstündeki listeden **aktif ilanı** seçin. Asistan o ilanın klasöründeki belgeleri ve fotoğrafları okur. Yeni açtığınız klasör, sayfaya dönünce listede çıkar.
+- İlan satılınca klasörünü AKTİF İLANLAR'dan çıkarın; listeden de kalkar.
+- Henüz aktif ilan klasörü yoksa listede müşteriler görünür.
+- Hazırladığı dosyalar o ilanın klasöründe **yapay-zeka** klasörüne, tarih ve saatle kaydedilir. Cevaptaki **Klasörde göster** ile açabilirsiniz.
+- Yeni klasörü asistana da açtırabilirsiniz: *"Bornova 3+1 için aktif ilan klasörü aç."*
+- Asistan hiçbir dosyanızı ya da klasörünüzü silmez ve değiştirmez.
 
 ## Dosya eklemek
-Kutunun solundaki **+** düğmesine basın ya da dosyayı sürükleyip sayfanın üstüne bırakın. Sonra ne yapılacağını yazın: *"Bu tapuyu özetle."*
+Kutunun solundaki **+** düğmesine basın ya da dosyayı sürükleyip sayfanın üstüne bırakın. Ekran görüntüsü aldıysanız **Ctrl + V** ile yapıştırabilirsiniz. Sonra ne yapılacağını yazın: *"Bu tapuyu özetle."*
 
 ## Sohbetler
 - **Yeni sohbet**: soldaki düğme. Farklı bir iş için yeni sohbet açın.
@@ -24,6 +28,9 @@ Kutunun solundaki **+** düğmesine basın ya da dosyayı sürükleyip sayfanın
 
 ## "Hakkı doldu" yazısı
 Asistan üç ayrı yapay zekayla çalışır. Birinin hakkı dolunca kendiliğinden diğerine geçer ve ortada şöyle bir not çıkar: *"Gemini'nin hakkı 1 Ocak'a kadar doldu, ChatGPT ile devam ediyoruz."* Hiçbir şey yapmanıza gerek yok. Hepsinin hakkı dolarsa isteğiniz kaydedilir; yazan saatten sonra **Tekrar dene**'ye basın.
+
+## Beklerken
+Noktaların yanında yapay zekanın ne yaptığı yazar: *"Düşünüyor"*, *"Dosya okuyor: tapu.pdf"*, *"Cevabı yazıyor"*. Gemini yoğunsa uygulama mesajınızı kendiliğinden yeniden gönderir; sizin bir şey yapmanız gerekmez. Uzun süre cevap gelmezse o mesajı ChatGPT cevaplar. ChatGPT'nin klasördeki fotoğraflara bakması için mesajınızda *"fotoğraflara bak"* deyin. Yine olmazsa **Tekrar dene**'ye basın ya da sağ üstten başka bir yapay zeka seçin.
 
 ## Durdurmak
 Cevap çok uzun sürerse **Durdur**'a basın.

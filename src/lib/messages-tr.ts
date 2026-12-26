@@ -1,4 +1,4 @@
-import type { ErrorKind } from "./providers/types";
+import type { ErrorKind, Progress } from "./providers/types";
 
 // What the user reads. Plain Turkish, and always says what to do next (PROMPT.md part 9).
 export function errorText(kind: ErrorKind, label: string): string {
@@ -10,7 +10,7 @@ export function errorText(kind: ErrorKind, label: string): string {
     case "quota":
       return `${label} kullanım hakkı şimdilik doldu. Lütfen daha sonra tekrar deneyin.`;
     case "rate_limit":
-      return `${label} şu an çok yoğun. Bir iki dakika bekleyip tekrar deneyin.`;
+      return `${label} şu an çok yoğun, birkaç kez denendi ama cevap alınamadı. "Tekrar dene"ye basın ya da sağ üstten başka bir yapay zeka seçin.`;
     case "timeout":
       return "Cevap çok uzun sürdüğü için durduruldu. Mesajınızı tekrar gönderebilirsiniz.";
     case "cancelled":
@@ -24,12 +24,37 @@ export function errorText(kind: ErrorKind, label: string): string {
   }
 }
 
+/** The AI stayed busy after every try; its allowance is not used up, so only this message moves on. */
+export const busySwitchText = (label: string, next: string) => `${label} şu an çok yoğun, bu mesajı ${next} cevaplıyor.`;
+
+/** The line shown while an answer is being prepared. */
+export function progressText(p: Progress, label: string): string {
+  switch (p.phase) {
+    case "starting":
+      return `${label} açılıyor`;
+    case "thinking":
+      return "Düşünüyor";
+    case "reading":
+      return p.file ? `Dosya okuyor: ${p.file}` : "Dosya okuyor";
+    case "looking":
+      return "Klasöre bakıyor";
+    case "working":
+      return "Çalışıyor";
+    case "writing":
+      return "Cevabı yazıyor";
+    case "waiting":
+      return `${label} şu an yoğun, sıra bekleniyor`;
+    case "restarting":
+      return `${label} yoğun olduğu için mesajınız yeniden gönderildi (${p.attempt}. deneme)`;
+  }
+}
+
 export const BUSY_TEXT = "Önceki mesajın cevabı hâlâ hazırlanıyor. Bitmesini bekleyin ya da Durdur'a basın.";
 export const EMPTY_TEXT = "Lütfen bir mesaj yazın.";
 export const TOO_LONG_TEXT = "Mesaj çok uzun. Lütfen daha kısa parçalar halinde gönderin.";
 export const NOTHING_TO_RETRY_TEXT = "Bu sohbette tekrar sorulacak bir mesaj yok.";
 export const UNKNOWN_MODEL_TEXT = "Bu model ya da düşünme seviyesi şu an kullanılamıyor. Listeden başka bir seçim yapın.";
-export const UNKNOWN_CUSTOMER_TEXT = "Bu müşteri klasörü bulunamadı. Listeden tekrar seçin.";
+export const UNKNOWN_CUSTOMER_TEXT = "Bu klasör bulunamadı. Listeden tekrar seçin.";
 export const UNKNOWN_UPLOAD_TEXT = "Eklediğiniz dosyalardan biri bulunamadı. Dosyayı yeniden ekleyip tekrar gönderin.";
 export const FILES_SAVED_TEXT = "Dosyalar hazırlandı ve kaydedildi.";
 export const FILE_SAVE_FAILED_TEXT = "(Dosya klasöre kaydedilemedi. Metni Kopyala ile alabilirsiniz; sorun sürerse Canberk'e haber verin.)";

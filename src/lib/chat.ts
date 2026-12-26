@@ -14,11 +14,11 @@ import {
 import { log } from "./log";
 import {
   BUSY_TEXT, EMPTY_TEXT, FILES_SAVED_TEXT, FILE_SAVE_FAILED_TEXT, NOTHING_TO_RETRY_TEXT,
-  TOO_LONG_TEXT, UNKNOWN_CUSTOMER_TEXT, UNKNOWN_UPLOAD_TEXT, UNKNOWN_MODEL_TEXT, allExhaustedText, errorText,
+  TOO_LONG_TEXT, UNKNOWN_CUSTOMER_TEXT, UNKNOWN_UPLOAD_TEXT, UNKNOWN_MODEL_TEXT, allExhaustedText, busySwitchText, errorText, progressText,
 } from "./messages-tr";
 import { catalog, validManual, type ProviderCatalog } from "./models";
 import {
-  customerDir, folderTree, listCustomers, loadOffice, officeExists, parseFileBlocks, readTextFiles, writeOutputs,
+  createFolders, customerDir, folderLabel, folderTree, isListing, isPicture, listActiveListings, listCustomers, listPictures, loadOffice, officeExists, parseFileBlocks, parseFolderBlocks, readTextFiles, writeOutputs,
   type OfficeConfig, type WrittenFile,
 } from "./office";
 import { providerFor } from "./providers";
@@ -50,6 +50,8 @@ export interface ChatState {
   providers: ProviderInfo[];
   busy: boolean;
   runningSessionId: number | null;
+  /** What the AI is doing now, in plain words; null when nothing runs. */
+  activity: string | null;
   messages: Message[];
   sessions: SessionSummary[];
 }
@@ -122,27 +124,41 @@ interface ContextInput {
   customer: string | null;
   attachments: Attachment[];
   readsFiles: boolean;
+  /** Pictures sent along with the message, in this order. */
+  images?: string[];
+}
+
+/** The pictures an AI that cannot open files gets with the message; uploads come first. */
+export function picturesFor(
+  rules: { max: number; folderWords: string[] } | undefined, text: string, attachments: Attachment[], dir: string | null,
+): string[] {
+  if (!rules) return [];
+  const uploads = attachments.filter((a) => isPicture(a.name, a.size)).map((a) => a.path);
+  const lower = text.toLocaleLowerCase("tr-TR");
+  const all = rules.folderWords.some((w) => lower.includes(w));
+  const folder = dir ? listPictures(dir, text).filter((p) => all || p.named).map((p) => p.path) : [];
+  return [...uploads, ...folder].slice(0, rules.max);
 }
 
 /** What the AI is told about the office folder, this chat's customer and the uploads. */
-export function officeContext({ office, customer, attachments, readsFiles }: ContextInput): string {
+export function officeContext({ office, customer, attachments, readsFiles, images = [] }: ContextInput): string {
   const parts: string[] = [];
   if (!office || !officeExists(office)) {
     parts.push(`Ofis klasörü bu bilgisayarda bulunamadı${office ? ` (${office.root})` : ""}. Dosyalara bakamazsın; yalnızca mesajlardaki bilgilerle çalış.`);
   } else {
     const dir = customer ? customerDir(office, customer) : null;
-    if (dir) {
-      parts.push(`Bu sohbet **${customer}** müşterisiyle ilgili. Müşterinin klasörü: ${dir}\nHazırladığın dosyalar bu müşterinin \`${office.outputDir}/<tarih saat>/\` klasörüne kaydedilir.`);
-      parts.push(`Müşteri klasörünün içeriği:\n${folderTree(dir, office.treeMaxEntries)}`);
+    if (dir && customer) {
+      parts.push(`Bu sohbet ${isListing(customer) ? `**${folderLabel(customer)}** aktif ilanıyla` : `**${customer}** müşterisiyle`} ilgili. Klasörü: ${dir}\nHazırladığın dosyalar bu klasörün \`${office.outputDir}/<tarih saat>/\` klasörüne kaydedilir.`);
+      parts.push(`Klasörün içeriği:\n${folderTree(dir, office.treeMaxEntries)}`);
     } else {
-      parts.push(`Bu sohbet belirli bir müşteriye bağlı değil. Hazırladığın dosyalar ofisin \`${office.outputDir}/<tarih saat>/\` klasörüne kaydedilir.\nMüşteriler: ${listCustomers(office).join(", ") || "(yok)"}`);
+      parts.push(`Bu sohbet belirli bir ilana ya da müşteriye bağlı değil. Hazırladığın dosyalar ofisin \`${office.outputDir}/<tarih saat>/\` klasörüne kaydedilir.\nMüşteriler: ${listCustomers(office).join(", ") || "(yok)"}\nAktif ilanlar: ${listActiveListings(office).map(folderLabel).join(", ") || "(yok)"}`);
       parts.push(`Ofis klasörünün içeriği:\n${folderTree(office.root, office.treeMaxEntries)}`);
     }
     if (!readsFiles) {
       // codex cannot open files in this setup: give it the text files it would have read.
       const texts = dir ? readTextFiles(dir, office.inlineTextMaxChars) : [];
       if (texts.length > 0) {
-        parts.push(`Bu yapay zeka dosya açamadığı için müşterinin metin dosyaları aşağıda (görsel ve PDF'ler yok):\n${texts
+        parts.push(`Bu yapay zeka dosya açamadığı için klasördeki metin dosyaları aşağıda (PDF'ler yok):\n${texts
           .map((t) => `### ${path.relative(office.root, t.path)}\n${t.text}`).join("\n\n")}`);
       } else {
         parts.push("Bu yapay zeka dosya açamaz; yalnızca yukarıdaki dosya adlarını görebilir.");
@@ -162,13 +178,21 @@ export function officeContext({ office, customer, attachments, readsFiles }: Con
       }
     }
   }
+  if (images.length > 0) {
+    parts.push(`Şu görseller bu mesaja eklendi, sırasıyla (bunları görebilirsin):\n${images.map((p, i) => `${i + 1}. ${path.basename(p)}`).join("\n")}`);
+  } else if (!readsFiles) {
+    parts.push("Bu mesajda görsel yok. Klasördeki fotoğrafları görmen gerekiyorsa danışmandan mesajında \"fotoğraflara bak\" demesini iste; görmediğin bir fotoğrafı anlatma.");
+  }
   return parts.join("\n\n");
 }
 
-const SUMMARY_EVENTS = ["chat.customer", "files.written", "provider.switched", "chat.queued"];
+const SUMMARY_EVENTS = ["chat.customer", "files.written", "folders.created", "provider.switched", "chat.queued"];
 
 const clock = (iso: string) =>
   new Date(iso).toLocaleString("tr-TR", { timeZone: "Europe/Istanbul", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
+
+/** agy links the files it mentions; a long local path is noise on screen and in copied text. */
+export const plainFileLinks = (text: string) => text.replace(/\[([^\]\n]+)\]\(file:\/\/[^)\n]*\)/g, "$1");
 
 /** What happened in this chat so far, in plain lines, so a new AI does not redo finished work. */
 export function eventSummary(
@@ -184,12 +208,15 @@ export function eventSummary(
     const at = clock(e.created_at);
     switch (e.type) {
       case "chat.customer":
-        return [`${at}: ${d.customer ? `Sohbet ${String(d.customer)} müşterisine bağlandı.` : "Sohbet genel olarak işaretlendi."}`];
+        return [`${at}: ${d.customer ? `Sohbet ${folderLabel(String(d.customer))} ${isListing(String(d.customer)) ? "ilanına" : "müşterisine"} bağlandı.` : "Sohbet genel olarak işaretlendi."}`];
       case "files.written": {
         const paths = Array.isArray(d.paths) ? d.paths.map((p) => (root ? path.relative(root, String(p)) : String(p))) : [];
         return paths.length ? [`${at}: Kaydedilen dosyalar (tamam, tekrar yazma): ${paths.join(", ")}`] : [];
       }
+      case "folders.created":
+        return Array.isArray(d.paths) ? [`${at}: Açılan klasörler: ${d.paths.join(", ")}`] : [];
       case "provider.switched":
+        if (d.reason === "busy") return [`${at}: ${labelOf(String(d.from))} çok yoğundu, o mesajı ${labelOf(String(d.to))} cevapladı.`];
         return [`${at}: ${possessive(labelOf(String(d.from)))} kullanım hakkı doldu${d.to ? `, ${labelOf(String(d.to))} devraldı` : ""}.`];
       case "chat.queued":
         return [`${at}: Bütün yapay zekaların hakkı dolduğu için istek bekletildi.`];
@@ -200,13 +227,13 @@ export function eventSummary(
   return lines.length ? `Bu sohbette olanlar (eskiden yeniye):\n${lines.map((l) => `- ${l}`).join("\n")}` : "";
 }
 
-const HANDOVER = "Not: Bu sohbete daha önce başka bir yapay zeka cevap veriyordu, kullanım hakkı dolduğu için sen devralıyorsun. Durumdaki ve olaylardaki bilgilerle kaldığı yerden devam et; tamamlanmış işleri baştan yapma, yarım iş varsa önce danışmana nerede kaldığını kısaca söyle.";
+const HANDOVER = "Not: Bu sohbete daha önce başka bir yapay zeka cevap veriyordu; hakkı dolduğu ya da çok yoğun olduğu için sen devralıyorsun. Durumdaki ve olaylardaki bilgilerle kaldığı yerden devam et; tamamlanmış işleri baştan yapma, yarım iş varsa önce danışmana nerede kaldığını kısaca söyle.";
 
 export function createChatService(deps: ChatDeps) {
   const isOnline = deps.isOnline ?? defaultIsOnline;
   const now = deps.now ?? (() => new Date());
   const { config } = deps;
-  let running: { controller: AbortController; sessionId: number } | null = null;
+  let running: { controller: AbortController; sessionId: number; activity: string | null } | null = null;
 
   const labelOf = (id: string) => config.providers[id]?.label ?? id;
 
@@ -263,6 +290,7 @@ export function createChatService(deps: ChatDeps) {
       providers: providerInfo(),
       busy: running !== null,
       runningSessionId: running?.sessionId ?? null,
+      activity: running?.activity ?? null,
       messages: sessionMessages(deps.db, session.id),
       sessions,
     };
@@ -287,11 +315,34 @@ export function createChatService(deps: ChatDeps) {
     return state(sessionId);
   }
 
+  /** Makes the folders asked for and says in the answer what really happened, whatever the AI wrote. */
+  function makeFolders(session: Session, text: string): string {
+    const { folders, rest } = parseFolderBlocks(text);
+    if (folders.length === 0) return text;
+    const notes: string[] = [];
+    try {
+      if (!deps.office || !officeExists(deps.office)) throw new Error("office folder missing");
+      const { created, existing, refused } = createFolders(deps.office, folders);
+      const list = (title: string, paths: string[]) => paths.length && notes.push(`**${title}**\n${paths.map((p) => `- ${p}`).join("\n")}`);
+      list("Açılan klasörler:", created);
+      list("Zaten vardı:", existing);
+      list("Açılamadı:", refused);
+      if (created.length) addEvent(deps.db, session.id, "folders.created", { paths: created });
+      if (refused.length) log("warn", "folders.refused", { count: refused.length });
+    } catch (error) {
+      log("error", "folders.failed", { error: String(error) });
+      notes.push("Klasör açılamadı.");
+    }
+    return [rest, ...notes].filter(Boolean).join("\n\n");
+  }
+
   function saveFiles(session: Session, text: string): { content: string; files: WrittenFile[] } {
     const { files, rest } = parseFileBlocks(text);
     if (files.length === 0 || !deps.office || !officeExists(deps.office)) return { content: text, files: [] };
     try {
-      const written = writeOutputs(deps.office, session.customer, files);
+      // A listing that was sold or moved is no longer active: save to the general folder instead.
+      const target = session.customer && customerDir(deps.office, session.customer) ? session.customer : null;
+      const written = writeOutputs(deps.office, target, files);
       addEvent(deps.db, session.id, "files.written", { paths: written.map((f) => f.path) });
       return { content: rest || FILES_SAVED_TEXT, files: written };
     } catch (error) {
@@ -324,7 +375,8 @@ export function createChatService(deps: ChatDeps) {
 
   async function ask(session: Session, text: string, history: Message[], attachments: Attachment[], addUser: boolean): Promise<void> {
     const controller = new AbortController();
-    running = { controller, sessionId: session.id };
+    const current = { controller, sessionId: session.id, activity: null as string | null };
+    running = current;
     const { db } = deps;
     try {
       if (addUser) {
@@ -361,6 +413,8 @@ export function createChatService(deps: ChatDeps) {
         });
         addEvent(db, session.id, "chat.requested", { provider: provider.id, model, effort: choice.effort, tier, retry: !addUser });
 
+        const dir = office && session.customer ? customerDir(office, session.customer) : null;
+        const images = provider.readsFiles ? [] : picturesFor(config.providers[provider.id]?.images, text, attachments, dir);
         // Built again for each AI: the event summary may have grown, and codex needs files inlined.
         const handover = switched || Boolean(lastAnswer?.provider && lastAnswer.provider !== provider.id);
         const memory = [
@@ -369,17 +423,20 @@ export function createChatService(deps: ChatDeps) {
           handover ? HANDOVER : "",
         ].filter(Boolean).join("\n\n");
         const prompt = buildPrompt(role, history, text, config.history,
-          officeContext({ office, customer: session.customer, attachments, readsFiles: provider.readsFiles }), memory);
+          officeContext({ office, customer: session.customer, attachments, readsFiles: provider.readsFiles, images }), memory);
 
-        const result = await provider.run(prompt, choice, controller.signal, context);
+        current.activity = progressText({ phase: "starting" }, provider.label);
+        const result = await provider.run(prompt, choice, controller.signal, context && { ...context, images }, (p) => {
+          current.activity = progressText(p, provider.label);
+        });
         const reply = provider.parseOutput(result);
         let kind = provider.classifyError(result, reply);
         if ((kind === "unknown" || kind === "no_answer") && !(await isOnline())) kind = "network";
         const details = { durationMs: result.ms, usage: reply.usage };
 
         if (kind === null) {
-          const visible = keepState(session, reply.text, provider.id);
-          const saved = saveFiles(session, visible);
+          const visible = plainFileLinks(keepState(session, reply.text, provider.id));
+          const saved = saveFiles(session, makeFolders(session, visible));
           finishMessage(db, answer.id, "done", saved.content || FILES_SAVED_TEXT, { ...details, files: saved.files });
           setProviderStatus(db, provider.id, "ready");
           addEvent(db, session.id, "chat.answered", { provider: provider.id, ms: result.ms, usage: reply.usage, files: saved.files.length });
@@ -410,6 +467,18 @@ export function createChatService(deps: ChatDeps) {
           }
           if (!controller.signal.aborted) queue(session, getProviderStatuses(db));
           return;
+        }
+
+        // Its servers stayed full through every try: the next AI takes this one message. The AI is
+        // not marked as used up, so the next message starts with it again.
+        const backup = candidates[index + 1];
+        if (result.overloaded && kind === "rate_limit" && backup) {
+          updateMessage(db, answer.id, {
+            role: "notice", status: "done", error_kind: "rate_limit", content: busySwitchText(provider.label, labelOf(backup.provider)),
+          });
+          addEvent(db, session.id, "provider.switched", { from: provider.id, to: backup.provider, reason: "busy" });
+          switched = true;
+          continue;
         }
 
         // Login, network, rate limit, timeout...: the AI is not used up; say so plainly and stop.
@@ -473,13 +542,18 @@ export function createChatService(deps: ChatDeps) {
     return state(session.id);
   }
 
+  /** Polled every second while an answer is prepared, so it stays much smaller than state(). */
+  function activity(): { busy: boolean; activity: string | null } {
+    return { busy: running !== null, activity: running?.activity ?? null };
+  }
+
   function stop(): boolean {
     if (!running) return false;
     running.controller.abort();
     return true;
   }
 
-  return { state, newChat, chooseCustomer, send, retry, stop, selection, setSelection };
+  return { state, newChat, chooseCustomer, send, retry, stop, activity, selection, setSelection };
 }
 
 export type ChatService = ReturnType<typeof createChatService>;

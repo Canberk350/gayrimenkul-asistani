@@ -1,5 +1,17 @@
 # İlerleme
 
+## Aktif ilanlar, takılan Gemini, canlı durum, Ctrl+V (26 Aralık 2026)
+
+- **Takılmanın sebebi (ölçüldü):** Google sunucusu `503 No capacity available for model gemini-helium-*` dönüyor. agy bunu göstermeden bekleyip kendi içinde yeniden deniyor (günlüklerde 4 ile 60 sn arası beklemeler). stream-json'da yalnızca `error_message` adımı görünüyor.
+- **Çözüm:** `runWatched` (`cli-provider.ts`), sunucu hatasından 5 sn sonra hâlâ ilerleme yoksa süreci durdurup aynı soruyu yeniden gönderiyor (arka arkaya en çok 10 deneme, toplam süre sınırı 5 dk; arada iş yapılırsa sayaç sıfırlanır). Hiç ses çıkmazsa 90 sn sonra bir kez. Eşikler `config/providers.json` → `agy.stall`.
+- 10 deneme de boşa giderse yalnızca o mesajı sıradaki yapay zeka cevaplıyor; Gemini "bitti" sayılmıyor, sonraki mesaj yine onunla başlıyor.
+- **Klasör açma:** yapay zeka cevabında ```` ```klasör ```` bloğu yazıyor, klasörü uygulama açıyor (`createFolders`): yalnızca ofis içinde, gizli klasör ve bağlantı yok. Silme, taşıma, ad değiştirme kodu hiç yok.
+- **ChatGPT görselleri:** `codex exec --image`. Eklenen görseller her zaman, seçili klasörün fotoğrafları mesajda "foto/görsel/resim" ya da dosya adı geçince gidiyor (en çok 8). PDF'ler hâlâ gitmiyor.
+- **Canlı durum:** CLI olayları `Progress`'e çevriliyor, ekran saniyede bir `/api/chat/activity` okuyor. Grok tek parça JSON verdiği için onda yalnızca "açılıyor" yazar.
+- **Aktif ilanlar:** `MÜŞTERİLER` altında en çok 3 seviyede bulunan `AKTİF İLANLAR` klasörünün içindekiler. Klasör yoksa ya da boşsa müşteri listesi görünür. Uygulama bu klasörü kendisi açmaz.
+- Gerçek agy ile denendi: ilan seçimi, yapıştırılan görseli okuma, durum yazısı. Yeniden gönderme yalnızca sahte CLI ile denendi, gerçek 503 anında henüz görülmedi.
+- **Ctrl+V:** ekran görüntüsü ve kopyalanan dosyalar.
+
 ## Faz 3: Babamın bilgisayarına kurulum (onay bekliyor, 26 Aralık 2026)
 
 **Yapıldı**

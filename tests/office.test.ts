@@ -1,11 +1,13 @@
-import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import {
-  customerDir, folderTree, isAppOutput, listCustomers, parseFileBlocks, safeFileName, stamp, writeOutputs,
+  createFolders, customerDir, folderTree, isAppOutput, listActiveListings, listCustomers, listPictures, parseFileBlocks, parseFolderBlocks, safeFileName, stamp, writeOutputs,
   type OfficeConfig,
 } from "../src/lib/office";
+import { picturesFor } from "../src/lib/chat";
+import { prepareCodex } from "../src/lib/providers/codex";
 import { cleanUploadName, findUpload, saveUpload } from "../src/lib/uploads";
 
 let root: string;
@@ -19,7 +21,7 @@ beforeAll(() => {
   }
   writeFileSync(path.join(root, "MÜŞTERİLER/SELİN AKTAŞ/EVRAKLAR/tapu.txt"), SOURCE, "utf8");
   office = {
-    root, customersDir: "MÜŞTERİLER", outputDir: "yapay-zeka", outputExtensions: ["md", "txt", "csv", "html", "json"],
+    root, customersDir: "MÜŞTERİLER", listingsDir: "İLANLAR", activeListingsDir: "AKTİF İLANLAR", outputDir: "yapay-zeka", outputExtensions: ["md", "txt", "csv", "html", "json"],
     treeMaxEntries: 100, inlineTextMaxChars: 10_000, uploadMaxBytes: 1_000_000, denyRead: [],
   };
 });
@@ -31,6 +33,26 @@ describe("office folder", () => {
     expect(customerDir(office, "SELİN AKTAŞ")).toBe(path.join(root, "MÜŞTERİLER", "SELİN AKTAŞ"));
     expect(customerDir(office, "../FATURALAR")).toBeNull();
     expect(customerDir(office, "SERKAN")).toBeNull();
+  });
+
+  it("lists active listings, directly or under a customer, and never as customers", () => {
+    const base = mkdtempSync(path.join(tmpdir(), "emlak ilan "));
+    try {
+      const other = { ...office, root: base };
+      expect(listActiveListings(other)).toEqual([]);
+      for (const d of ["İLANLAR/Aktif İlanlar/Bornova 3+1", "İLANLAR/SATILAN/Eski", "SELİN AKTAŞ/İLANLAR/AKTİF İLANLAR/Villa"]) {
+        mkdirSync(path.join(base, "MÜŞTERİLER", d), { recursive: true });
+      }
+      const direct = "İLANLAR/Aktif İlanlar/Bornova 3+1";
+      expect(listActiveListings(other)).toEqual([direct, "SELİN AKTAŞ/İLANLAR/AKTİF İLANLAR/Villa"]);
+      expect(listCustomers(other)).toEqual(["SELİN AKTAŞ"]);
+      expect(customerDir(other, "İLANLAR/SATILAN/Eski")).toBeNull();
+      expect(customerDir(other, "İLANLAR/Aktif İlanlar/../../SELİN AKTAŞ")).toBeNull();
+      const [file] = writeOutputs(other, direct, [{ name: "ilan.md", content: "x" }]);
+      expect(file.path.startsWith(path.join(base, "MÜŞTERİLER", "İLANLAR", "Aktif İlanlar", "Bornova 3+1", "yapay-zeka"))).toBe(true);
+    } finally {
+      rmSync(base, { recursive: true, force: true });
+    }
   });
 
   it("shows a file tree without hidden folders", () => {
@@ -86,6 +108,37 @@ describe("files from answers", () => {
     const [file] = writeOutputs(office, null, [{ name: "not.txt", content: "x" }], new Date("2026-12-25T15:00:00Z"));
     expect(file.path).toBe(path.join(root, "yapay-zeka", "2026-12-25 18.00", "not.txt"));
     expect(() => writeOutputs(office, "YOK BÖYLE", [{ name: "a.md", content: "x" }])).toThrow();
+  });
+});
+
+describe("folders from answers", () => {
+  it("creates folders only inside the office and reuses existing spellings", () => {
+    const { folders, rest } = parseFolderBlocks("Açıyorum.\n\n```klasör\nmüşteriler/ilanlar/AKTİF İLANLAR/Bornova 3+1\n../kaçak\n.git/x\nC:/Windows/x\nMÜŞTERİLER/SELİN AKTAŞ\nMÜŞTERİLER/SELİN AKTAŞ/EVRAKLAR/tapu.txt/x\n```");
+    expect(rest).toBe("Açıyorum.");
+    const result = createFolders(office, folders);
+    expect(result.created).toEqual(["MÜŞTERİLER/ilanlar/AKTİF İLANLAR/Bornova 3+1"]);
+    expect(result.existing).toEqual(["MÜŞTERİLER/SELİN AKTAŞ"]);
+    expect(result.refused).toEqual(["../kaçak", ".git/x", "C:/Windows/x", "MÜŞTERİLER/SELİN AKTAŞ/EVRAKLAR/tapu.txt/x"]);
+    expect(existsSync(path.join(root, "..", "kaçak"))).toBe(false);
+    expect(readFileSync(path.join(root, "MÜŞTERİLER/SELİN AKTAŞ/EVRAKLAR/tapu.txt"), "utf8")).toBe(SOURCE);
+    expect(listActiveListings(office).at(-1)).toContain("Bornova 3+1");
+  });
+});
+
+describe("pictures for ChatGPT", () => {
+  it("sends uploads always, folder photos only when asked for or named", () => {
+    const dir = path.join(root, "MÜŞTERİLER/ÖMER DEMİRCİ");
+    mkdirSync(path.join(dir, "FOTOĞRAFLAR/SEÇİLENLER"), { recursive: true });
+    for (const f of ["a.jpg", "b.jpg", "SEÇİLENLER/salon.jpg", "tapu.pdf"]) writeFileSync(path.join(dir, "FOTOĞRAFLAR", f), "x");
+    const rules = { max: 3, folderWords: ["foto"] };
+    const upload = { id: "1", name: "ss.png", size: 5, path: "C:/u/ss.png" };
+    const names = (text: string) => picturesFor(rules, text, [upload], dir).map((p) => path.basename(p));
+    expect(names("Merhaba")).toEqual(["ss.png"]);
+    expect(names("Fotoğraflara bak")).toEqual(["ss.png", "salon.jpg", "a.jpg"]);
+    expect(names("B.JPG nasıl?")).toEqual(["ss.png", "b.jpg"]);
+    expect(listPictures(dir, "")).toHaveLength(3);
+    const args = prepareCodex({ files: {}, args: ["exec", "--json", "-"] }, { cwd: dir, readable: [], denyRead: [], images: ["C:/a b/ş.png"] }).args;
+    expect(args).toEqual(["exec", "--image=C:/a b/ş.png", "--json", "-"]);
   });
 });
 

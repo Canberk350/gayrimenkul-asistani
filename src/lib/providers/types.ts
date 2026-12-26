@@ -19,6 +19,17 @@ export interface ProcessResult {
   timedOut: boolean;
   cancelled: boolean;
   spawnError?: string;
+  /** The AI's servers stayed full even after the app sent the question again (see StallConfig). */
+  overloaded?: boolean;
+}
+
+/** What the AI is doing right now, as far as its CLI tells; shown while the user waits. */
+export interface Progress {
+  phase: "starting" | "thinking" | "reading" | "looking" | "working" | "writing" | "waiting" | "restarting";
+  /** The file being read, by name only. */
+  file?: string;
+  /** 2 = the question was sent a second time, and so on. */
+  attempt?: number;
 }
 
 export interface ProviderReply {
@@ -42,6 +53,8 @@ export interface RunContext {
   readable: string[];
   /** Folders it must not read even though reading is otherwise open. */
   denyRead: string[];
+  /** Pictures to send along with the message, for a CLI that cannot open files itself. */
+  images?: string[];
 }
 
 export interface Provider {
@@ -52,7 +65,7 @@ export interface Provider {
   isAvailable(): boolean;
   /** The model id actually passed to the CLI (agy folds the effort into it). */
   modelId(choice: Choice): string;
-  run(prompt: string, choice: Choice, signal: AbortSignal, context?: RunContext): Promise<ProcessResult>;
+  run(prompt: string, choice: Choice, signal: AbortSignal, context?: RunContext, onProgress?: (p: Progress) => void): Promise<ProcessResult>;
   parseOutput(result: ProcessResult): ProviderReply;
   /** null means success. */
   classifyError(result: ProcessResult, reply: ProviderReply): ErrorKind | null;

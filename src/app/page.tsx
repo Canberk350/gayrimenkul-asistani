@@ -10,11 +10,12 @@ import { ModelPicker } from "./components/model-picker";
 import { Sidebar } from "./components/sidebar";
 import { Toasts, useToasts } from "./components/toasts";
 import {
-  PROVIDER_LABEL, activeProvider, markFor, parseList, type AttachmentInfo, type ChatState, type Message, type OfficeInfo,
+  PROVIDER_LABEL, activeProvider, folderName, markFor, parseList, type AttachmentInfo, type ChatState, type Message, type OfficeInfo,
   type ProviderCatalog, type Selection, type WrittenFile,
 } from "./components/types";
 
 const POLL_MS = 2000;
+const ACTIVITY_MS = 1000;
 const EXAMPLES = [
   "Kadıköy'deki 3+1 daire için sahibinden ilanı yaz",
   "Bu ilan için kısa bir Instagram paylaşımı hazırla",
@@ -36,6 +37,7 @@ export default function ChatPage() {
   const [text, setText] = useState("");
   const [sending, setSending] = useState(false);
   const [elapsed, setElapsed] = useState(0);
+  const [activity, setActivity] = useState<string | null>(null);
   const [menuOpen, setMenuOpen] = useState(false);
   const [office, setOffice] = useState<OfficeInfo | null>(null);
   const [pending, setPending] = useState<AttachmentInfo[]>([]);
@@ -100,8 +102,19 @@ export default function ChatPage() {
       load(Number.isInteger(fromUrl) && fromUrl > 0 ? fromUrl : undefined);
     }
     loadModels();
-    fetch("/api/office", { cache: "no-store" }).then((r) => r.json()).then(setOffice).catch(() => {});
   }, [load, loadModels, newChat]);
+
+  // Read again when the user comes back from Explorer, so a new listing folder shows up by itself.
+  // Also after each answer: the AI may have asked for a new folder.
+  const messageCount = state?.messages.length;
+  useEffect(() => {
+    const read = () => {
+      fetch("/api/office", { cache: "no-store" }).then((r) => (r.ok ? r.json() : null)).then((o) => o && setOffice(o)).catch(() => {});
+    };
+    read();
+    window.addEventListener("focus", read);
+    return () => window.removeEventListener("focus", read);
+  }, [messageCount]);
 
   // Uploads belong to one chat; switching chats starts with an empty list.
   useEffect(() => setPending([]), [state?.sessionId]);
@@ -131,6 +144,26 @@ export default function ChatPage() {
     const timer = setInterval(() => setElapsed((s) => s + 1), 1000);
     return () => clearInterval(timer);
   }, [busy]);
+
+  // What the AI is doing, while waiting.
+  useEffect(() => {
+    if (!busyHere) return;
+    setActivity(null);
+    let stopped = false;
+    const timer = setInterval(async () => {
+      try {
+        const response = await fetch("/api/chat/activity", { cache: "no-store" });
+        const body = await response.json();
+        if (response.ok && !stopped) setActivity(body.activity);
+      } catch {
+        // The last line stays until the next poll.
+      }
+    }, ACTIVITY_MS);
+    return () => {
+      stopped = true;
+      clearInterval(timer);
+    };
+  }, [busyHere]);
 
   useEffect(() => {
     listRef.current?.scrollTo({ top: listRef.current.scrollHeight, behavior: "smooth" });
@@ -232,12 +265,30 @@ export default function ChatPage() {
     }
   }
 
+  // Ctrl+V anywhere on the page adds a copied screenshot or file. Text copied from Word or Excel
+  // also carries a picture of itself; then the text is what the user wants.
+  const uploadRef = useRef(upload);
+  uploadRef.current = upload;
+  useEffect(() => {
+    const onPaste = (e: ClipboardEvent) => {
+      const files = [...(e.clipboardData?.files ?? [])];
+      if (files.length === 0 || e.clipboardData?.types.includes("text/plain")) return;
+      e.preventDefault();
+      const time = new Date().toLocaleTimeString("tr-TR", { hour12: false }).replaceAll(":", ".");
+      uploadRef.current(files.map((f) =>
+        // Browsers call every pasted screenshot "image.png".
+        /^image\.\w+$/i.test(f.name) ? new File([f], `Ekran görüntüsü ${time}${f.name.slice(5)}`, { type: f.type }) : f));
+    };
+    window.addEventListener("paste", onPaste);
+    return () => window.removeEventListener("paste", onPaste);
+  }, []);
+
   async function chooseCustomer(customer: string) {
     if (!state) return;
     try {
       const { ok, body } = await post("/api/chat/customer", { session: state.sessionId, customer });
       if (ok) show(body);
-      else notify(body.error ?? "Müşteri seçilemedi.");
+      else notify(body.error ?? "Seçilemedi.");
     } catch {
       notify("Uygulamaya ulaşılamadı.", "action");
     }
@@ -287,6 +338,10 @@ export default function ChatPage() {
     }
   }
 
+  // Until an AKTİF İLANLAR folder with listings exists, the customers are offered as before.
+  const hasListings = (office?.listings.length ?? 0) > 0;
+  const folders = (hasListings ? office?.listings : office?.customers) ?? [];
+
   const pastDay = state !== null && state.day < state.today;
   const messages = state?.messages.filter((m) => !(m.role === "assistant" && m.status === "running")) ?? [];
   const empty = state !== null && messages.length === 0 && !busyHere;
@@ -326,11 +381,11 @@ export default function ChatPage() {
                       value={state.customer ?? ""}
                       disabled={!office.exists}
                       onChange={(e) => chooseCustomer(e.target.value)}
-                      aria-label="Bu sohbetin müşterisi"
+                      aria-label={hasListings ? "Bu sohbetin aktif ilanı" : "Bu sohbetin müşterisi"}
                     >
-                      <option value="">{office.exists ? "Genel (müşteri seçilmedi)" : "Ofis klasörü bulunamadı"}</option>
-                      {state.customer && !office.customers.includes(state.customer) && <option value={state.customer}>{state.customer}</option>}
-                      {office.customers.map((c) => <option key={c} value={c}>{c}</option>)}
+                      <option value="">{office.exists ? (hasListings ? "Aktif ilan seçin" : "Genel (müşteri seçilmedi)") : "Ofis klasörü bulunamadı"}</option>
+                      {state.customer && !folders.includes(state.customer) && <option value={state.customer}>{folderName(state.customer)}</option>}
+                      {folders.map((f) => <option key={f} value={f}>{folderName(f)}</option>)}
                     </select>
                   </label>
                 )}
@@ -390,7 +445,7 @@ export default function ChatPage() {
                       {m.status === "done" && (
                         <button className="chip" onClick={() => copy(m.content)}><IconCopy /> Kopyala</button>
                       )}
-                      {m.status === "queued" && i === messages.length - 1 && (
+                      {(m.status === "queued" || m.status === "failed" || m.status === "cancelled") && i === messages.length - 1 && (
                         <button className="chip" disabled={busy} onClick={() => run("/api/chat/retry", {})}>
                           <IconRefresh /> Tekrar dene
                         </button>
@@ -405,8 +460,10 @@ export default function ChatPage() {
             {busyHere && (
               <div className="row assistant">
                 <span className={`avatar ai-${active ?? "none"}`} aria-hidden>{markFor(active, label)}</span>
-                <div className="answer typing" aria-label="Cevap hazırlanıyor">
-                  <span /><span /><span />
+                <div className="answer typing">
+                  <span className="dots" aria-hidden><span /><span /><span /></span>
+                  <span className="activity" role="status">{activity ?? "Cevap hazırlanıyor"}</span>
+                  {elapsed >= 5 && <span className="activity-time">{elapsed} sn</span>}
                 </div>
               </div>
             )}
@@ -414,7 +471,7 @@ export default function ChatPage() {
         </main>
 
         <footer className="composer">
-            <AttachmentChips files={pending} onRemove={(id) => setPending((p) => p.filter((a) => a.id !== id))} />
+            <AttachmentChips files={sending ? [] : pending} onRemove={(id) => setPending((p) => p.filter((a) => a.id !== id))} />
             <div className="composer-box">
               <input
                 ref={fileRef}
@@ -457,7 +514,7 @@ export default function ChatPage() {
                 ? "Dosyalar ekleniyor…"
                 : busy && !busyHere
                   ? "Başka bir sohbette cevap hazırlanıyor; bitince buradan devam edebilirsiniz."
-                  : "Enter ile gönderin, yeni satır için Shift + Enter. Dosya eklemek için + tuşu ya da sürükleyip bırakın."}
+                  : "Enter ile gönderin, yeni satır için Shift + Enter. Dosya eklemek için +, sürükleyip bırakma ya da Ctrl + V."}
             </p>
           </footer>
       </div>

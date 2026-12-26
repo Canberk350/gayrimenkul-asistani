@@ -70,6 +70,8 @@ export interface RunOptions {
   input: string;
   timeoutMs: number;
   signal?: AbortSignal;
+  /** Called with each complete line as it arrives. */
+  onLine?: (line: string) => void;
 }
 
 export function runProcess(file: string, args: string[], options: RunOptions): Promise<ProcessResult> {
@@ -77,6 +79,7 @@ export function runProcess(file: string, args: string[], options: RunOptions): P
     const startedAt = Date.now();
     let stdout = "";
     let stderr = "";
+    let partial = "";
     let timedOut = false;
     let cancelled = false;
     let spawnError: string | undefined;
@@ -97,7 +100,13 @@ export function runProcess(file: string, args: string[], options: RunOptions): P
     };
     options.signal?.addEventListener("abort", onAbort, { once: true });
 
-    child.stdout?.setEncoding("utf8").on("data", (chunk: string) => (stdout += chunk));
+    child.stdout?.setEncoding("utf8").on("data", (chunk: string) => {
+      stdout += chunk;
+      if (!options.onLine) return;
+      const lines = (partial + chunk).split(/\r?\n/);
+      partial = lines.pop() ?? "";
+      for (const line of lines) options.onLine(line);
+    });
     child.stderr?.setEncoding("utf8").on("data", (chunk: string) => (stderr += chunk));
     child.on("error", (error: NodeJS.ErrnoException) => {
       spawnError = error.code ?? String(error);

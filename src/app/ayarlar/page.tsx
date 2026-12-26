@@ -160,14 +160,14 @@ export default function SettingsPage() {
               <h2 className="section-title">Ofis klasörü</h2>
               <p className="muted section-lead">
                 Yapay zekalar bu klasörü yalnızca okur; hiçbir dosyayı silemez ya da değiştiremez. Hazırladıkları
-                dosyaları uygulama, ilgili müşterinin <strong>yapay-zeka</strong> klasörüne tarih ve saatle kaydeder.
+                dosyaları uygulama, ilgili ilanın ya da müşterinin <strong>yapay-zeka</strong> klasörüne tarih ve saatle kaydeder.
               </p>
               <dl className="facts wide-facts">
                 <div><dt>Konum</dt><dd className="path">{office.root}</dd></div>
                 <div>
                   <dt>Durum</dt>
                   <dd className={office.exists ? "" : "danger-text"}>
-                    {office.exists ? `Bulundu · ${office.customers.length} müşteri` : "Bulunamadı. Lütfen Canberk'e haber verin."}
+                    {office.exists ? `Bulundu · ${office.listings.length} aktif ilan · ${office.customers.length} müşteri` : "Bulunamadı. Lütfen Canberk'e haber verin."}
                   </dd>
                 </div>
               </dl>

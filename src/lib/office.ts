@@ -11,6 +11,9 @@ import { dataRoot, projectRoot } from "./paths";
 export interface OfficeConfig {
   root: string;
   customersDir: string;
+  /** Holds listings, not a customer: MÜŞTERİLER/İLANLAR/AKTİF İLANLAR/<listing>/. */
+  listingsDir: string;
+  activeListingsDir: string;
   outputDir: string;
   outputExtensions: string[];
   treeMaxEntries: number;
@@ -38,21 +41,56 @@ export function officeExists(office: OfficeConfig): boolean {
 
 const visible = (name: string) => !name.startsWith(".");
 
+/** Folder names compared without case, and without the İ/I mix-ups of Turkish keyboards. */
+const fold = (name: string) => name.normalize("NFC").trim().toLocaleUpperCase("tr-TR").replaceAll("İ", "I");
+
 /** Customer folder names under MÜŞTERİLER, alphabetical in Turkish. */
 export function listCustomers(office: OfficeConfig): string[] {
   try {
     return readdirSync(path.join(office.root, office.customersDir), { withFileTypes: true })
       .filter((e) => e.isDirectory() && visible(e.name))
       .map((e) => e.name)
+      .filter((name) => ![office.listingsDir, office.activeListingsDir].some((d) => fold(d) === fold(name)))
       .sort((a, b) => a.localeCompare(b, "tr"));
   } catch {
     return [];
   }
 }
 
-/** Only an existing customer folder, named exactly; never a path someone typed. */
+/** How deep under MÜŞTERİLER the active listings folder may be: also finds <customer>/İLANLAR/AKTİF İLANLAR. */
+const LISTING_DEPTH = 3;
+
+/**
+ * Every folder inside an "AKTİF İLANLAR" folder, as a path under MÜŞTERİLER with "/" in it
+ * ("İLANLAR/AKTİF İLANLAR/Bornova 3+1"). That "/" tells a listing from a customer name.
+ */
+export function listActiveListings(office: OfficeConfig): string[] {
+  const out: string[] = [];
+  const walk = (parts: string[]) => {
+    let names: string[];
+    try {
+      names = readdirSync(path.join(office.root, office.customersDir, ...parts), { withFileTypes: true })
+        .filter((e) => e.isDirectory() && visible(e.name)).map((e) => e.name);
+    } catch {
+      return;
+    }
+    if (parts.length > 0 && fold(parts[parts.length - 1]) === fold(office.activeListingsDir)) {
+      out.push(...names.filter((n) => n !== office.outputDir).map((n) => [...parts, n].join("/")));
+    } else if (parts.length < LISTING_DEPTH) {
+      for (const name of names) walk([...parts, name]);
+    }
+  };
+  walk([]);
+  return out.sort((a, b) => a.localeCompare(b, "tr"));
+}
+
+export const isListing = (name: string) => name.includes("/");
+export const folderLabel = (name: string) => name.split("/").at(-1) ?? name;
+
+/** Only an existing customer or active listing folder, named exactly; never a path someone typed. */
 export function customerDir(office: OfficeConfig, name: string): string | null {
-  return listCustomers(office).includes(name) ? path.join(office.root, office.customersDir, name) : null;
+  const known = isListing(name) ? listActiveListings(office) : listCustomers(office);
+  return known.includes(name) ? path.join(office.root, office.customersDir, ...name.split("/")) : null;
 }
 
 /** An indented list of folders and files, like an IDE's file tree. Hidden folders are skipped. */
@@ -142,6 +180,92 @@ export function parseFileBlocks(text: string): { files: FileBlock[]; rest: strin
     return "";
   });
   return { files, rest: rest.replace(/\n{3,}/g, "\n\n").trim() };
+}
+
+const FOLDER_BLOCK = /^[ \t]*```[ \t]*klas[öo]r[ \t]*\r?\n([\s\S]*?)\r?\n[ \t]*```[ \t]*$/gim;
+const MAX_NEW_FOLDERS = 30;
+const MAX_FOLDER_DEPTH = 8;
+
+/** Folder requests in an answer (one path per line), and the answer without those blocks. */
+export function parseFolderBlocks(text: string): { folders: string[]; rest: string } {
+  const folders: string[] = [];
+  const rest = text.replace(FOLDER_BLOCK, (_, body: string) => {
+    folders.push(...body.split(/\r?\n/).map((l) => l.trim()).filter(Boolean));
+    return "";
+  });
+  return { folders, rest: rest.replace(/\n{3,}/g, "\n\n").trim() };
+}
+
+/**
+ * Creates the folders the AI asked for, inside the office only. It can only add: nothing here
+ * deletes, moves or renames. A part that exists under a slightly different spelling is reused.
+ */
+export function createFolders(office: OfficeConfig, wanted: string[]): { created: string[]; existing: string[]; refused: string[] } {
+  const out = { created: [] as string[], existing: [] as string[], refused: wanted.slice(MAX_NEW_FOLDERS) };
+  const realRoot = realpathSync(office.root);
+  for (const raw of wanted.slice(0, MAX_NEW_FOLDERS)) {
+    const parts = raw.replaceAll("\\", "/").replace(/\/+$/, "").split("/").map((p) => p.trim());
+    const bad = (p: string) => !p || p.length > 100 || /^\.|[.]$|[<>:"|?*\u0000-\u001f]/.test(p) || RESERVED.test(p.split(".")[0]);
+    if (parts.length > MAX_FOLDER_DEPTH || parts.some(bad)) {
+      out.refused.push(raw);
+      continue;
+    }
+    try {
+      let dir = realRoot;
+      let made = false;
+      for (const part of parts) {
+        const same = readdirSync(dir, { withFileTypes: true }).filter((e) => fold(e.name) === fold(part));
+        const match = same.find((e) => e.name === part) ?? same[0];
+        // A file or a link with this name: a link could lead out of the office.
+        if (match && !match.isDirectory()) throw new Error("not a plain folder");
+        dir = path.join(dir, match?.name ?? part);
+        if (!match) {
+          mkdirSync(dir);
+          made = true;
+        }
+      }
+      if (!inside(realRoot, realpathSync(dir))) throw new Error("outside the office");
+      (made ? out.created : out.existing).push(path.relative(realRoot, dir).replaceAll("\\", "/"));
+    } catch {
+      out.refused.push(raw);
+    }
+  }
+  return out;
+}
+
+const PICTURE = /\.(png|jpe?g|webp|gif)$/i;
+const PICTURE_MAX_BYTES = 20 * 1024 * 1024;
+export const isPicture = (file: string, bytes: number) => PICTURE.test(file) && bytes > 0 && bytes <= PICTURE_MAX_BYTES;
+
+/** Photos under dir: those named in the text first, then the chosen ones (SEÇİLENLER), then the rest. */
+export function listPictures(dir: string, text: string): { path: string; named: boolean }[] {
+  const found: { path: string; rank: number }[] = [];
+  const wanted = fold(text);
+  const walk = (current: string) => {
+    let entries;
+    try {
+      entries = readdirSync(current, { withFileTypes: true }).filter((e) => visible(e.name));
+    } catch {
+      return;
+    }
+    for (const entry of entries) {
+      const full = path.join(current, entry.name);
+      if (entry.isDirectory()) walk(full);
+      else if (entry.isFile() && PICTURE.test(entry.name)) {
+        try {
+          if (!isPicture(entry.name, statSync(full).size)) continue;
+        } catch {
+          continue;
+        }
+        const chosen = path.relative(dir, current).split(path.sep).some((p) => fold(p) === fold("SEÇİLENLER"));
+        found.push({ path: full, rank: wanted.includes(fold(entry.name)) ? 0 : chosen ? 1 : 2 });
+      }
+    }
+  };
+  walk(dir);
+  return found
+    .sort((a, b) => a.rank - b.rank || a.path.localeCompare(b.path, "tr", { numeric: true }))
+    .map(({ path: p, rank }) => ({ path: p, named: rank === 0 }));
 }
 
 const RESERVED = /^(con|prn|aux|nul|com\d|lpt\d)$/i;

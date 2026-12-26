@@ -1,6 +1,6 @@
 import type { ProviderConfig } from "../config";
-import { createCliProvider, jsonLines } from "./cli-provider";
-import type { ProcessResult, Provider, ProviderReply } from "./types";
+import { createCliProvider, jsonLines, type Prepared } from "./cli-provider";
+import type { ProcessResult, Progress, Provider, ProviderReply, RunContext } from "./types";
 
 interface CodexEvent {
   type?: string;
@@ -24,6 +24,17 @@ export function parseCodexOutput(result: ProcessResult): ProviderReply {
   };
 }
 
+export function codexProgress(event: Record<string, unknown>): Progress | null {
+  if (event.type === "turn.started") return { phase: "thinking" };
+  return (event as CodexEvent).item?.type === "agent_message" ? { phase: "writing" } : null;
+}
+
+/** Pictures go in as --image: reading a file by itself would need an approval nobody can give. */
+export function prepareCodex(base: Prepared, ctx: RunContext): Prepared {
+  const [exec, ...rest] = base.args;
+  return { files: base.files, args: [exec, ...(ctx.images ?? []).map((p) => `--image=${p}`), ...rest] };
+}
+
 export function createCodex(config: ProviderConfig): Provider {
-  return createCliProvider({ id: "codex", stdin: (p) => p, parse: parseCodexOutput }, config);
+  return createCliProvider({ id: "codex", stdin: (p) => p, parse: parseCodexOutput, progress: codexProgress, prepare: prepareCodex }, config);
 }

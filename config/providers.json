@@ -91,6 +91,11 @@
       "label": "Gemini",
       "command": "agy",
       "timeoutMs": 300000,
+      "stall": {
+        "waitingMs": 5000,
+        "silentMs": 90000,
+        "maxRestarts": 9
+      },
       "args": [
         "--input-format",
         "stream-json",
@@ -180,6 +185,15 @@
         "-"
       ],
       "readsFiles": false,
+      "images": {
+        "max": 8,
+        "folderWords": [
+          "foto",
+          "görsel",
+          "resim",
+          "resm"
+        ]
+      },
       "tiers": {
         "light": {
           "model": "gpt-6-luna",

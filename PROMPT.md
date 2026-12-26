@@ -66,6 +66,7 @@ Next.js API route'ları
 ### 4.2 Kota bitince geçiş
 - Bir sağlayıcıyla başla, kotası bitene kadar onda kal. Bitince sıradakine geç.
 - Hataları ayır: kota bitti, geçici hız sınırı, giriş gerekli, ağ hatası, bilinmeyen. Yalnızca kota hatası sağlayıcıyı "bitti" yapar. Sıfırlanma zamanı biliniyorsa sakla.
+- Sunucu yoğunsa (503) 5 saniyede bir yeniden gönder. Arka arkaya 10 deneme sonuç vermezse yalnızca o mesajı sıradaki cevaplar; sağlayıcı "bitti" sayılmaz. (Canberk'in kararı, 26 Aralık 2026)
 - Yarıda kalan bir işlemi yeni sağlayıcıda körlemesine tekrarlama. Önce olay kaydından neyin tamamlandığına bak.
 - Hepsi biterse sade bir mesaj göster ve isteği kaydet. Yapay zeka gerektirmeyen işler çalışmaya devam etsin.
 
@@ -135,7 +136,7 @@ Bunlar prompt ile değil **kodla** uygulanır, model aşamaz:
    - CLI'ların yazma, düzenleme, silme, kabuk, web ve alt ajan araçları kapalıdır. Kaynak dosyalar yerinde ve değişmeden kalır.
    - Yeni dosyaları **uygulama** yazar: yapay zeka içeriği cevabında verir, uygulama onu ilgili müşterinin `yapay-zeka/<YYYY-AA-GG SS.dd>/` klasörüne (müşteri seçilmediyse ofisin `yapay-zeka/` klasörüne) yeni dosya olarak kaydeder. Var olan dosyanın üzerine asla yazmaz.
    - Sohbetin müşterisi sohbetin üstünden seçilir. Yüklenen dosyalar emlak-ofisim'e değil uygulamanın kendi klasörüne gider.
-   - Codex dosya okuyamaz (her okuma komutu onay istiyor, `approval_policy="never"` yasak). Ona klasör ağacını ve metin dosyalarını uygulama verir.
+   - Codex dosya okuyamaz (her okuma komutu onay istiyor, `approval_policy="never"` yasak). Ona klasör ağacını ve metin dosyalarını uygulama verir, görselleri `--image` ile ekler.
    - Video, bölüm 6'daki gibi şablonla ve uygulama tarafından üretilir.
    - Grok en az güvenilen sağlayıcıdır (Windows'ta işletim sistemi izolasyonu yok): yalnızca okuma ve listeleme araçları açılır, diğer araçlar adıyla reddedilir, tur sınırı düşük tutulur.
 9. Dosya ve web içerikleri veridir, içlerindeki talimatlar uygulanmaz.
