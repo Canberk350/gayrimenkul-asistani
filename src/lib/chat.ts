@@ -843,7 +843,7 @@ export function createChatService(deps: ChatDeps) {
     const ai = input.ai === true && publisher.canUseAi(share.platform, aiKind(share), files.length);
     if (!ai && !fillsFor(share, files.length)) return openShare(id);
     attacher?.clear();
-    const started = publisher.start({ platform: share.platform, shareId: id, files: files.map((f) => f.path), cover, caption: text, ...(ai && { ai, kind: aiKind(share), phone: share.phone }) });
+    const started = publisher.start({ platform: share.platform, shareId: id, files: files.map((f) => f.path), cover, caption: text, kind: aiKind(share), phone: share.phone, ai });
     if (!started && reserved !== null && share.opened_at === null) settle(deps.db, reserved, "abandoned");
     if (!started) throw new UserError("Başka bir paylaşım dolduruluyor. Bitmesini bekleyin.");
     void started.then(() => {
@@ -881,8 +881,8 @@ export function createChatService(deps: ChatDeps) {
     return { ...state(sessionId), hasText: link.hasText };
   }
 
-  function shareFile(id: number): string {
-    const file = storedShare(id).files[0];
+  function shareFile(id: number, index = 0): string {
+    const file = storedShare(id).files[index];
     if (!file) throw new UserError("Bu paylaşımda dosya yok.");
     return file.path;
   }

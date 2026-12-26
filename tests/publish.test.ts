@@ -90,6 +90,24 @@ describe.skipIf(!CHROME)("filling Instagram", () => {
     await publisher.close();
   });
 
+  it("hands over to an AI when the page is not as expected, and that one stops before Paylaş too", async () => {
+    const config = { ...loadPublishConfig(), stepWaitMs: 2000, uploadWaitMs: 4000 };
+    const url = `${fake.url}?bozuk=1`;
+    config.instagram = { ...config.instagram, url };
+    config.ai = { maxSteps: 10, sites: { instagram: { hosts: [new URL(fake.url).host], pages: { reels: { url, goal: "Hazırla." } } } } };
+    // Goes for whichever of these is on the page, as an AI would.
+    const decide = async (prompt: string) => {
+      const no = ["Tamam", "Sonraki adım", "Gönderi"].map((name) => prompt.match(new RegExp(`(\\d+)\\. düğme: "${name}"`))?.[1]).find(Boolean);
+      return no ? `{"yap":"tikla","no":${no}}` : '{"yap":"bitti"}';
+    };
+    const publisher = createPublisher(config, launch, decide);
+    await publisher.start({ ...job(), kind: "reels" });
+    expect(publisher.status()).toMatchObject({ state: "ready", text: expect.stringContaining("Kapak fotoğrafını da siz seçin") });
+    expect(publisher.status()?.steps).toContain("Sayfa beklenenden farklı, yapay zeka devraldı");
+    expect(fake.state()).toMatchObject({ step: "Yeni Reels videosu", shared: 0 });
+    await publisher.close();
+  });
+
   it("waits for the user to sign in and never types there", async () => {
     const publisher = publisherFor("?giris=1", { stepWaitMs: 800, loginWaitMs: 1500 });
     const running = publisher.start(job());
@@ -137,7 +155,7 @@ describe.skipIf(!CHROME)("filling Facebook", () => {
     await publisher.close();
   });
 
-  it.each([["?bozuk=1", "Fotoğraf/video"], ["?takili=1", "yüklenmesi bitmedi"], ["?giris=1", "bulunamadı"]])("stops, never shares: %s", async (query, text) => {
+  it.each([["?bozuk=1", "Fotoğraf/video"], ["?takili=1", "yüklenmesi bitmedi"], ["?giris=1", "girişi yapılmadığı"]])("stops, never shares: %s", async (query, text) => {
     const publisher = publisherFor(query, { stepWaitMs: 1500, uploadWaitMs: 1500, loginWaitMs: 1000 });
     await publisher.start(post());
     expect(publisher.status()).toMatchObject({ state: "stopped", text: expect.stringContaining(text) });

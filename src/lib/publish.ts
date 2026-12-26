@@ -2,6 +2,7 @@ import { mkdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 import type { BrowserContext, Locator, Page } from "playwright-core";
 import { prepareWithAi, type AgentConfig, type Decide } from "./browser-agent";
+import { raiseChrome } from "./foreground";
 import { log } from "./log";
 import { dataDir, projectRoot } from "./paths";
 import { chromeProfile } from "./social";
@@ -48,10 +49,19 @@ export interface PublishStatus {
   shareId: number;
   state: "running" | "ready" | "stopped";
   text: string;
+  /** What was done so far, in order, for the list on the card. */
+  steps: string[];
 }
 
-/** The text is shown to the user as it is. */
-export class PublishStop extends Error {}
+/** The text is shown to the user as it is. final = an AI must not try it another way. */
+export class PublishStop extends Error {
+  constructor(message: string, readonly final = false) {
+    super(message);
+  }
+}
+
+/** passing = only says what is going on; does not belong in the list of what was done. */
+export type Report = (text: string, passing?: boolean) => void;
 
 const FORBIDDEN = /^(paylaş|share|şimdi paylaş|share now|yayınla|publish|gönder|send)$/;
 
@@ -67,7 +77,7 @@ export async function safeClick(target: Locator, timeout: number, forbidden?: st
     const button = el.closest("button, a, [role=button], [role=link], [role=menuitem]") ?? el;
     return [el, button].flatMap((e) => [e.textContent ?? "", e.getAttribute("aria-label") ?? ""]);
   }, undefined, { timeout });
-  if (labels.some((l) => isPublishButton(l) || (typeof forbidden === "function" ? forbidden(l.trim()) : forbidden?.includes(l.trim())))) throw new PublishStop("Güvenlik: uygulama Paylaş düğmesine basmaz.");
+  if (labels.some((l) => isPublishButton(l) || (typeof forbidden === "function" ? forbidden(l.trim()) : forbidden?.includes(l.trim())))) throw new PublishStop("Güvenlik: uygulama Paylaş düğmesine basmaz.", true);
   await target.click({ timeout });
 }
 
@@ -90,15 +100,16 @@ function tools(page: Page, site: string, config: PublishConfig, forbidden?: stri
     await safeClick(target, config.stepWaitMs, forbidden);
   };
   /** Opens the site; when it asks for a password, waits for the user to sign in by hand. */
-  const visit = async (url: string, home: Locator, what: string, report: (text: string) => void) => {
+  const visit = async (url: string, home: Locator, what: string, report: Report) => {
     report(`${site} açılıyor`);
     await page.goto(url, { waitUntil: "domcontentloaded", timeout: 60_000 });
     const password = page.locator("input[type=password]").filter({ visible: true }).first();
     await appears(home.or(password).first(), config.stepWaitMs);
     if (await home.isVisible()) return;
     if (!(await password.isVisible())) await need(home, what, 1);
-    report(`Açılan Chrome penceresinde ${site} hesabınıza giriş yapın; sonra kendiliğinden devam eder`);
-    await need(home, what, config.loginWaitMs);
+    await toFront(page);
+    report(`Açılan Chrome penceresinde ${site} hesabınıza giriş yapın; sonra kendiliğinden devam eder`, true);
+    if (!(await appears(home, config.loginWaitMs))) throw new PublishStop(`${site} girişi yapılmadığı için durduruldu. Giriş yapıp yeniden başlatın.`, true);
   };
   /** Types the text and reads it back. */
   const write = async (box: Locator, text: string) => {
@@ -110,7 +121,7 @@ function tools(page: Page, site: string, config: PublishConfig, forbidden?: stri
   return { named, appears, need, press, visit, write };
 }
 
-export async function fillInstagram(page: Page, job: PublishJob, config: PublishConfig, report: (text: string) => void): Promise<void> {
+export async function fillInstagram(page: Page, job: PublishJob, config: PublishConfig, report: Report): Promise<void> {
   const { names, url } = config.instagram;
   const { named, appears, need, press, visit, write } = tools(page, "Instagram", config);
   // The window with the steps, not a note that lies over it (see "through").
@@ -201,7 +212,7 @@ export async function fillInstagram(page: Page, job: PublishJob, config: Publish
 }
 
 /** A post with photos, a video or only a text. Stops at the last button, whether it says "Paylaş" or "İleri". */
-export async function fillFacebook(page: Page, job: PublishJob, config: PublishConfig, report: (text: string) => void): Promise<void> {
+export async function fillFacebook(page: Page, job: PublishJob, config: PublishConfig, report: Report): Promise<void> {
   const { names, url } = config.facebook;
   const { named, appears, need, press, visit, write } = tools(page, "Facebook", config, names.last);
   const starts = new RegExp(`^(${names.composer.map((n) => n.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|")})`, "i");
@@ -239,6 +250,9 @@ export async function fillFacebook(page: Page, job: PublishJob, config: PublishC
 const SITES = { instagram: fillInstagram, facebook: fillFacebook };
 const siteOf = (platform: string) => (Object.hasOwn(SITES, platform) ? (platform as keyof typeof SITES) : null);
 
+/** Windows the user can see; those of the tests are hidden. */
+const visible = new WeakSet<BrowserContext>();
+
 export type Launch = () => Promise<BrowserContext>;
 
 /** The user's installed Chrome with a profile of its own, so their everyday Chrome can stay open. */
@@ -246,10 +260,18 @@ export const launchChrome: Launch = async () => {
   const { chromium } = await import("playwright-core");
   const profile = chromeProfile();
   mkdirSync(profile, { recursive: true });
-  return chromium.launchPersistentContext(profile, {
+  const context = await chromium.launchPersistentContext(profile, {
     channel: "chrome", headless: false, viewport: null, chromiumSandbox: true, args: ["--start-maximized"],
   });
+  visible.add(context);
+  return context;
 };
+
+/** Shows the tab and puts its window before all others. */
+export async function toFront(page: Page): Promise<void> {
+  await page.bringToFront();
+  if (visible.has(page.context())) await raiseChrome(chromeProfile());
+}
 
 export function createPublisher(config: PublishConfig, launch: Launch = launchChrome, decide?: Decide) {
   let context: BrowserContext | null = null;
@@ -267,19 +289,41 @@ export function createPublisher(config: PublishConfig, launch: Launch = launchCh
     return context.newPage();
   }
 
+  const canUseAi = (platform: string, kind: string, files: number): boolean =>
+    Boolean(decide) && files > 0 && files <= 10 && Object.hasOwn(config.ai.sites, platform) && Object.hasOwn(config.ai.sites[platform].pages, kind);
+
   async function run(job: PublishJob, current: PublishStatus): Promise<void> {
     let page: Page | undefined;
     try {
       page = await open();
       await page.bringToFront();
       const site = siteOf(job.platform);
-      const report = (text: string) => { current.text = text; };
+      const report: Report = (text, passing) => {
+        current.text = text;
+        if (!passing && current.steps.at(-1) !== text) current.steps.push(text);
+      };
+      let coverLeft = false;
       if (job.ai && decide) await prepareWithAi(page, job, config.ai, config, decide, report);
-      else if (site) await SITES[site](page, job, config, report);
-      else throw new PublishStop("Bu platformda form doldurulamıyor.");
-      await page.bringToFront();
+      else if (site) {
+        try {
+          await SITES[site](page, job, config, report);
+        } catch (error) {
+          // The page is not as expected: an AI looks for the way, from the start and in a new tab.
+          const kind = job.kind ?? "gönderi";
+          if ((error instanceof PublishStop && error.final) || page.isClosed() || !decide || !canUseAi(job.platform, kind, job.files.length)) throw error;
+          log("warn", "publish.ai_takes_over", { share: job.shareId, error: String((error as Error).message ?? error).slice(0, 500) });
+          report("Sayfa beklenenden farklı, yapay zeka devraldı");
+          const again = await page.context().newPage();
+          await page.close();
+          page = again;
+          await prepareWithAi(page, { ...job, kind }, config.ai, config, decide, report);
+          coverLeft = job.cover !== null;
+        }
+      } else throw new PublishStop("Bu platformda form doldurulamıyor.");
+      await toFront(page);
       current.state = "ready";
       current.text = job.platform === "whatsapp" ? "Hazır. Chrome penceresinde kontrol edin; gönder tuşuna siz basın." : site === "facebook" ? "Hazır. Chrome penceresinde kontrol edin; İleri ve Paylaş'a siz basın." : "Hazır. Chrome penceresinde kontrol edin; Paylaş'a siz basın.";
+      if (coverLeft) current.text += " Kapak fotoğrafını da siz seçin.";
       log("info", "publish.ready", { share: job.shareId });
     } catch (error) {
       const message = String((error as Error).message ?? error);
@@ -291,6 +335,8 @@ export function createPublisher(config: PublishConfig, launch: Launch = launchCh
       log("error", "publish.stopped", { share: job.shareId, at: current.text, error: message.slice(0, 1500) });
       if (page && !page.isClosed()) {
         await page.screenshot({ path: path.join(dataDir("logs"), `paylasim-${Date.now()}.png`), timeout: 5000 }).catch(() => {});
+        // Whatever is done so far stays there for the user to go on with.
+        await toFront(page).catch(() => {});
       }
     }
   }
@@ -303,12 +349,11 @@ export function createPublisher(config: PublishConfig, launch: Launch = launchCh
       return kind === "reels" ? files === 1 : files > 0 || site === "facebook";
     },
     /** Whether an AI may prepare it in the browser. */
-    canUseAi: (platform: string, kind: string, files: number): boolean =>
-      Boolean(decide) && files > 0 && files <= 10 && Object.hasOwn(config.ai.sites, platform) && Object.hasOwn(config.ai.sites[platform].pages, kind),
+    canUseAi,
     /** Starts in the background; false if another one is still being filled. */
     start(job: PublishJob): Promise<void> | false {
       if (status?.state === "running") return false;
-      const current: PublishStatus = { shareId: job.shareId, state: "running", text: "Chrome açılıyor" };
+      const current: PublishStatus = { shareId: job.shareId, state: "running", text: "Chrome açılıyor", steps: [] };
       status = current;
       return run(job, current);
     },

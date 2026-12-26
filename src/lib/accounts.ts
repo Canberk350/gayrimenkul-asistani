@@ -4,6 +4,7 @@ import { homedir, tmpdir } from "node:os";
 import path from "node:path";
 import { loadConfig, type AccountConfig } from "./config";
 import { log } from "./log";
+import { projectRoot } from "./paths";
 import { findCommand, runProcess } from "./providers/process";
 
 // Settings screen: which AI is signed in with which account. Reads only what the CLIs already
@@ -150,6 +151,17 @@ export function openLoginWindow(id: string): void {
   });
   child.unref();
   log("info", "accounts.login_window_opened", { id });
+}
+
+const INSTALLABLE = ["agy", "codex", "grok", "chrome"];
+
+/** Opens a visible window that installs one missing program (scripts/tools.ps1). */
+export function openInstallWindow(id: string): void {
+  if (!INSTALLABLE.includes(id)) throw new Error(`cannot install ${id}`);
+  const script = path.join(projectRoot, "scripts", "tools.ps1");
+  const line = `/d /c start "Emlak Asistani - kurulum" cmd.exe /k "chcp 65001 >nul & powershell.exe -NoProfile -ExecutionPolicy Bypass -File "${script}" -Only ${id} & echo. & echo Bu pencereyi kapatabilirsiniz."`;
+  spawn("cmd.exe", [line], { detached: true, stdio: "ignore", windowsVerbatimArguments: true, cwd: tmpdir() }).unref();
+  log("info", "accounts.install_window_opened", { id });
 }
 
 export async function logout(id: string): Promise<boolean> {

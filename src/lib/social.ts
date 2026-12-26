@@ -51,14 +51,14 @@ function cookieNames(profile: string, now: number): { host: string; name: string
 }
 
 /** open = the profile's window is on screen; what is known then is from before it opened. */
-export function socialAccounts(profile = chromeProfile(), sites = loadSocial(), now = Date.now()): { accounts: SocialAccount[]; open: boolean } {
+export function socialAccounts(profile = chromeProfile(), sites = loadSocial(), now = Date.now()): { accounts: SocialAccount[]; open: boolean; chrome: boolean } {
   const cookies = cookieNames(profile, now);
   const accounts = Object.entries(sites).map(([id, s]) => ({
     id, label: s.label, use: s.use,
     signedIn: cookies === null || s.cookies.length === 0 ? null
       : s.cookies.some((name) => cookies.some((c) => c.name === name && (c.host === s.domain || c.host.endsWith(`.${s.domain}`)))),
   }));
-  return { accounts, open: cookies === null };
+  return { accounts, open: cookies === null, chrome: chromePath() !== null };
 }
 
 export function chromePath(): string | null {

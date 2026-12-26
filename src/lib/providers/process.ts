@@ -5,10 +5,18 @@ import type { ProcessResult } from "./types";
 
 const IS_WINDOWS = process.platform === "win32";
 
+/** PATH, and where the installers put the CLIs: a program installed while the app runs is not on its PATH yet. */
+function searchPath(): string {
+  const { PATH = "", APPDATA, LOCALAPPDATA } = process.env;
+  if (!IS_WINDOWS || !APPDATA || !LOCALAPPDATA) return PATH;
+  return [PATH, path.join(APPDATA, "npm"), path.join(LOCALAPPDATA, "agy", "bin"), path.join(LOCALAPPDATA, "Microsoft", "WinGet", "Links")].join(path.delimiter);
+}
+
 /** Full path of a command on PATH. On Windows a real .exe is preferred over a .cmd shim. */
 export function findCommand(name: string): string | null {
   const found = spawnSync(IS_WINDOWS ? "where.exe" : "which", [name], {
     encoding: "utf8",
+    env: { ...process.env, PATH: searchPath() },
     windowsHide: true,
   });
   const list = (found.stdout ?? "").split(/\r?\n/).filter(Boolean);

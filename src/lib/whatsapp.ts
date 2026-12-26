@@ -221,7 +221,7 @@ export function createAttacher() {
     start(job: AttachJob): Promise<void> {
       child?.kill(); // a new start replaces one that still waits for a person
       const current: PublishStatus = {
-        shareId: job.shareId, state: "running",
+        shareId: job.shareId, state: "running", steps: [],
         text: job.status ? "WhatsApp açılıyor, dosya Durum'a eklenecek" : job.hasPhone ? "WhatsApp açılıyor, dosya kendiliğinden eklenecek" : "WhatsApp'ta kişiyi seçin, dosya kendiliğinden eklenecek",
       };
       status = current;

@@ -1,5 +1,5 @@
 import type { Page } from "playwright-core";
-import { PublishStop, isPublishButton, safeClick, type PublishJob } from "./publish";
+import { PublishStop, isPublishButton, safeClick, toFront, type PublishJob, type Report } from "./publish";
 
 // An AI prepares a share in the browser, for pages the app has no fixed steps for. The AI never touches
 // the browser: it sees a numbered list of controls and names one; the app does it, or refuses.
@@ -85,7 +85,7 @@ export function readAction(answer: string): { yap: string; no: number; neden: st
 
 export async function prepareWithAi(
   page: Page, job: PublishJob, config: AgentConfig, waits: { stepWaitMs: number; uploadWaitMs: number; loginWaitMs: number },
-  decide: Decide, report: (text: string) => void,
+  decide: Decide, report: Report,
 ): Promise<void> {
   const site = Object.hasOwn(config.sites, job.platform) ? config.sites[job.platform] : null;
   const start = site?.pages[job.kind ?? "gönderi"];
@@ -107,10 +107,11 @@ export async function prepareWithAi(
     }
   };
   const signIn = async (done: () => Promise<boolean>) => {
-    report("Açılan Chrome penceresinde hesabınıza giriş yapın; sonra kendiliğinden devam eder");
+    await toFront(page);
+    report("Açılan Chrome penceresinde hesabınıza giriş yapın; sonra kendiliğinden devam eder", true);
     const deadline = Date.now() + waits.loginWaitMs;
     while (!(await done())) {
-      if (Date.now() > deadline) throw new PublishStop("Giriş yapılmadığı için durduruldu.");
+      if (Date.now() > deadline) throw new PublishStop("Giriş yapılmadığı için durduruldu.", true);
       await sleep(1000);
     }
   };
@@ -156,14 +157,14 @@ export async function prepareWithAi(
     }
     // Everything is in and the last button is only waiting for the upload.
     if (filesIn && textIn && list.some((c) => c.type === "düğme" && sends(c.name))) {
-      report("Yükleme bekleniyor");
+      report("Yükleme bekleniyor", true);
       const deadline = Date.now() + waits.uploadWaitMs;
       while (Date.now() < deadline && !(await controls(page).catch(() => [])).some((c) => c.type === "düğme" && sends(c.name) && !c.off)) await sleep(500);
       if (Date.now() < deadline) continue;
       throw new PublishStop("Dosyanın yüklenmesi bitmedi. Penceredeki sayfayı kontrol edin.");
     }
 
-    report(`Yapay zeka sayfaya bakıyor (${step + 1}. adım)`);
+    report(`Yapay zeka sayfaya bakıyor (${step + 1}. adım)`, true);
     const shown = list.map((c) => `${c.no}. ${c.type}: "${c.name.replaceAll('"', "'")}"${c.type === "metin kutusu" ? (squash(c.value) ? (squash(c.value) === squash(job.caption) ? " (metin yazıldı)" : " (dolu)") : " (boş)") : ""}${c.off ? " (kapalı)" : ""}${c.type === "düğme" && offLimits(c.name) ? " (YASAK)" : ""}`);
     const answer = readAction(await decide([
       "Bir web sayfasında paylaşım formunu adım adım hazırlıyorsun. Tıklamayı uygulama yapar; sen yalnızca sıradaki TEK adımı seçersin.",

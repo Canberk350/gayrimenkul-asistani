@@ -1,5 +1,15 @@
 # İlerleme
 
+## Kurulum, tek ekranlık kart, öne gelen Chrome (26 Aralık 2026, yalnızca `ai-media-automation`)
+
+- **`scripts/tools.ps1`:** eksik olan Gemini (agy), ChatGPT (codex), Grok ve Google Chrome'u kurar. `kur.cmd`, `Emlak-Asistani-Kurulum.cmd`, `guncelle.cmd` ve Ayarlar'daki **Bilgisayara kur** düğmesi bunu kullanır. Biri kurulamazsa diğerleri sürer.
+- **İlk kurulum artık `ai-media-automation` dalını indirir** (dal GitHub'dan silinince `main`). Kurulum dosyası bu daldan alınmalı; `main`'deki eski dosya eski sürümü kurar.
+- **Tarayıcı aracı:** ayrı eklenti ya da CLI'ların kendi tarayıcı aracı kurulmuyor. Onlarda Paylaş'a basmayı kod engelleyemez; bizimkinde (`browser-agent.ts` + `playwright-core`, paketlerle gelir) engelliyor ve Gemini ile ChatGPT'nin ikisi de kullanabiliyor.
+- **Kart tek ekran:** bütün dosyaların önizlemesi, metin, kapak, sırayla ne olacağı ve **Paylaşıma ilerle**. Sabit adım varsa o, yoksa doğrudan yapay zeka çalışır; yapılanlar kartta işaretlenir.
+- **Sabit adım takılırsa** yapay zeka yeni sekmede baştan dener (giriş yapılmadıysa ya da güvenlik kilidiyse denemez; kapak o yolda danışmana kalır). O da takılırsa sayfa açık kalır, danışman devam eder.
+- **Chrome öne gelir** (`src/lib/foreground.ts`): gerçek pencerede denendi, VS Code öndeyken Chrome öne geçti.
+- LinkedIn ve YouTube'da tıklama hâlâ yok (koşulları yasaklıyor); sayfa açılır, metin kopyalanır.
+
 ## Sosyal medya hesapları ve tarayıcıda yapay zeka (26 Aralık 2026, yalnızca `ai-media-automation`)
 
 - **Ayarlar → Sosyal medya hesapları** (`config/social.json`, `src/lib/social.ts`): Instagram, Facebook, WhatsApp Web, LinkedIn, YouTube. Giriş, uygulamanın kendi Chrome profilinde, normal bir pencerede elle yapılıyor. Durum yalnızca çerez **adlarından** anlaşılıyor; değer ve şifre okunmuyor. Pencere açıkken dosya kilitli, kapanınca görünüyor. WhatsApp Web'in durumu buradan anlaşılmıyor.

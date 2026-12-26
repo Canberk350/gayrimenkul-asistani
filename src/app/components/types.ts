@@ -74,6 +74,7 @@ export interface PublishStatus {
   shareId: number;
   state: "running" | "ready" | "stopped";
   text: string;
+  steps: string[];
 }
 
 /** The video being made, or the last one. */

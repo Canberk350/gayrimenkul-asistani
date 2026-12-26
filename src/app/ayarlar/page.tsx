@@ -50,7 +50,7 @@ function statusOf(a: Account): { text: string; tone: "ok" | "bad" | "off" } {
 
 export default function SettingsPage() {
   const [accounts, setAccounts] = useState<Account[] | null>(null);
-  const [social, setSocial] = useState<{ accounts: SocialAccount[]; open: boolean } | null>(null);
+  const [social, setSocial] = useState<{ accounts: SocialAccount[]; open: boolean; chrome: boolean } | null>(null);
   const [app, setApp] = useState<AppInfo | null>(null);
   const [sessions, setSessions] = useState<SessionSummary[]>([]);
   const [today, setToday] = useState<string | null>(null);
@@ -119,7 +119,7 @@ export default function SettingsPage() {
     return () => clearInterval(timer);
   }, [load]);
 
-  async function act(account: Account, action: "login" | "logout") {
+  async function act(account: { id: string; label: string }, action: "login" | "logout" | "install") {
     setWorking(account.id);
     try {
       const response = await fetch("/api/accounts", {
@@ -130,6 +130,9 @@ export default function SettingsPage() {
       const body = await response.json();
       if (!response.ok || body.ok === false) {
         notify(body.error ?? `${account.label} için işlem yapılamadı.`, "action");
+      } else if (action === "install") {
+        watchUntil.current = Date.now() + LOGIN_WATCH_MS;
+        notify(`${account.label} için bir kurulum penceresi açıldı. Bitince bu sayfa kendini yeniler.`, "action");
       } else if (action === "login") {
         watchUntil.current = Date.now() + LOGIN_WATCH_MS;
         notify(`${account.label} için bir giriş penceresi açıldı. Tarayıcıda girişi tamamlayın; bu sayfa kendini yeniler.`, "action");
@@ -249,6 +252,11 @@ export default function SettingsPage() {
                       </div>
                     )}
 
+                    {!a.installed && (
+                      <div className="card-actions">
+                        <button className="primary" disabled={working === a.id} onClick={() => act(a, "install")}>Bilgisayara kur</button>
+                      </div>
+                    )}
                     {a.installed && (
                       <div className="card-actions">
                         <button className="primary" disabled={working === a.id} onClick={() => act(a, "login")}>
@@ -273,6 +281,12 @@ export default function SettingsPage() {
               Paylaşımlar buradaki hesaplarla hazırlanır. Giriş, uygulamaya ait ayrı bir Chrome penceresinde yapılır; her zamanki Chrome&apos;unuz etkilenmez.
               Şifrenizi uygulama görmez ve saklamaz. Paylaş tuşuna her zaman siz basarsınız.
             </p>
+            {social && !social.chrome && (
+              <div className="card-actions">
+                <p className="share-warning">Paylaşımlar için Google Chrome gerekiyor, bu bilgisayarda yok.</p>
+                <button className="primary" disabled={working === "chrome"} onClick={() => act({ id: "chrome", label: "Google Chrome" }, "install")}>Chrome&apos;u kur</button>
+              </div>
+            )}
             {social?.open && <p className="share-warning">Paylaşım penceresi açık. İşiniz bitince o Chrome penceresini kapatın; durum burada görünür.</p>}
             <div className="cards">
               {social?.accounts.map((a) => {

@@ -411,9 +411,17 @@ button:disabled { opacity: 0.45; cursor: not-allowed; }
 .guide .md h2 { font-family: var(--serif); font-size: 26px; margin-top: 1.4em; }
 .subline-text { flex: 0 100 auto; font-size: 15px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
-/* Sharing: the step-by-step card and the "Paylaşım hazırla" window */
+/* Sharing: the card and the "Paylaşım hazırla" window */
 .share-step { font-weight: 600; }
 .share-status { font-weight: 600; color: var(--green); }
+.share-media video, .share-media img { max-width: 100%; max-height: 340px; border-radius: 10px; background: #000; display: block; }
+.share-media.many { display: grid; grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); gap: 8px; max-height: 340px; overflow-y: auto; }
+.share-media.many video, .share-media.many img { width: 100%; height: 130px; object-fit: cover; }
+.share-plan { margin: 0; padding: 10px 14px 10px 36px; background: var(--bg); border-radius: 10px; display: grid; gap: 4px; }
+.share-plan .you { color: var(--amber); }
+.share-plan .done::marker { content: "✓  "; color: var(--green); }
+.share-plan .now { font-weight: 600; }
+.share-plan .failed::marker { content: "✗  "; color: var(--red); }
 .share-input, .share-dialog select {
   width: 100%; font: inherit; color: var(--ink); background: var(--bg); border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; resize: vertical;
 }

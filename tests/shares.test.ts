@@ -122,7 +122,7 @@ describe("sharing", () => {
     await expect(chat.startShare(card.id, { text: "x", cover: "data:image/jpeg;base64,AAAA" })).rejects.toThrow(/Kapak/);
     expect(jobs).toEqual([]);
     const after = await chat.startShare(card.id, { title: "Yeni ad", text: "Yeni metin", tags: "#c", cover: "data:image/jpeg;base64,/9j/" });
-    expect(jobs).toEqual([{ platform: "instagram", shareId: card.id, files: [expect.stringMatching(/tanıtım videosu\.mp4$/)], cover: chat.shareCover(card.id), caption: "Yeni ad\n\nYeni metin\n\n#c" }]);
+    expect(jobs).toEqual([{ platform: "instagram", shareId: card.id, files: [expect.stringMatching(/tanıtım videosu\.mp4$/)], cover: chat.shareCover(card.id), caption: "Yeni ad\n\nYeni metin\n\n#c", kind: "reels", phone: null, ai: false }]);
     expect(after.shares[0]).toMatchObject({ title: "Yeni ad", has_cover: true });
     expect(opened).toEqual([]);
     expect(fullText({ title: "", text: "a", tags: "" })).toBe("a");
@@ -161,7 +161,7 @@ describe("sharing", () => {
     const jobs: AttachJob[] = [];
     const opened: unknown[] = [];
     const attacher: Attacher = {
-      status: () => (jobs.length ? { shareId: jobs.at(-1)!.shareId, state: "running", text: "…" } : null),
+      status: () => (jobs.length ? { shareId: jobs.at(-1)!.shareId, state: "running", text: "…", steps: [] } : null),
       clear: () => undefined, start: async (job) => void jobs.push(job),
     };
     const chat = chatAnswering(block(), async (t) => void opened.push(t), undefined, attacher);

@@ -28,13 +28,15 @@ if (Have "git") { Ok "git $((& git --version) -replace 'git version ','')" } els
 if (-not (Test-Path (Join-Path $Root ".git"))) { Warn "Bu klasör git ile indirilmemiş: güncelleme için 'git clone' ile kurun." }
 if ($Root -match "OneDrive") { Warn "Uygulama OneDrive içinde. Eşitleme derlemeyi yavaşlatabilir; C:\EmlakAsistani gibi bir yer daha iyi." }
 
-Step "Yapay zeka programları"
+Step "Yapay zeka programları ve Chrome (eksik olan kurulur)"
+if ($Problems.Count -eq 0) { & powershell.exe -NoProfile -ExecutionPolicy Bypass -File (Join-Path $PSScriptRoot "tools.ps1") | Out-Host }
+$env:Path += ";" + (Join-Path $env:APPDATA "npm") + ";" + (Join-Path $env:LOCALAPPDATA "agy\bin") + ";" + (Join-Path $env:LOCALAPPDATA "Microsoft\WinGet\Links")
 $ais = @(@{ cmd = "agy"; name = "Gemini (agy)" }, @{ cmd = "codex"; name = "ChatGPT (codex)" }, @{ cmd = "grok"; name = "Grok (grok)" })
 $found = 0
 foreach ($ai in $ais) {
-  if (Have $ai.cmd) { Ok $ai.name; $found++ } else { Warn "$($ai.name) kurulu değil. Ayarlar ekranında 'kurulu değil' görünecek." }
+  if (Have $ai.cmd) { $found++ } else { $Warnings.Add("$($ai.name) kurulamadı. Ayarlar ekranındaki 'Bilgisayara kur' ile yeniden deneyin.") }
 }
-if ($found -eq 0) { Bad "Hiçbir yapay zeka programı kurulu değil. En az biri gerekli." }
+if ($found -eq 0) { Bad "Hiçbir yapay zeka programı kurulamadı. En az biri gerekli." }
 Write-Host "  Not: girişleri uygulamanın Ayarlar ekranından yapın." -ForegroundColor DarkGray
 
 Step "Ofis klasörü"

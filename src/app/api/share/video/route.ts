@@ -9,7 +9,7 @@ export const dynamic = "force-dynamic";
 
 // GET                  the office's videos, for the share screen
 // GET ?pictures=<listing>  the pictures in that listing's folder
-// GET ?path=...  one of them;  GET ?share=12  the video of a share card
+// GET ?path=...  one of them;  GET ?share=12&file=0  one file of a share card
 export async function GET(request: Request) {
   // A <video> tag on another web site sends no Origin; Sec-Fetch-Site gives it away.
   const site = request.headers.get("sec-fetch-site");
@@ -29,7 +29,7 @@ export async function GET(request: Request) {
     return respond("api.share.videos_failed", () => ({ videos: officeExists(office) ? listVideos(office) : [] }));
   }
   try {
-    const file = share !== null ? getChat().shareFile(Number(share)) : findEntry(office, wanted!).full;
+    const file = share !== null ? getChat().shareFile(Number(share), Number(params.get("file") ?? 0)) : findEntry(office, wanted!).full;
     if (!isMedia(file)) throw new UserError("Video ya da fotoğraf değil.");
     return mediaResponse(file, request.headers.get("range"));
   } catch {

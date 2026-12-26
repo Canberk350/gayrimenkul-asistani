@@ -139,6 +139,9 @@ async function main() {
     if (!chat?.ok) throw new Error(`yeni sürüm sohbetleri okuyamadı (${chat?.status ?? "bağlantı yok"})`);
     if (!wasRunning) await stopServer(port);
     rmSync(prevDir, { recursive: true, force: true });
+    // Programs a newer version needs. The update stands even if one cannot be installed.
+    say("Yapay zeka programları ve Chrome kontrol ediliyor…");
+    run("powershell.exe", ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", path.join(ROOT, "scripts", "tools.ps1")]);
     say(`Güncelleme tamamlandı (${h.version} · ${h.commit}). Sohbetler ve dosyalar yerinde.`);
     return 0;
   } catch (error) {

@@ -1,4 +1,4 @@
-import { accountStatuses, logout, openLoginWindow } from "../../../lib/accounts";
+import { accountStatuses, logout, openInstallWindow, openLoginWindow } from "../../../lib/accounts";
 import { getChat } from "../../../lib/chat";
 import { forbidden, isLocalRequest } from "../../../lib/local-request";
 import { providerFor } from "../../../lib/providers";
@@ -32,6 +32,10 @@ export async function POST(request: Request) {
     if (typeof id !== "string") throw new Error("missing id");
     if (action === "login") {
       openLoginWindow(id);
+      return Response.json({ ok: true });
+    }
+    if (action === "install") {
+      openInstallWindow(id);
       return Response.json({ ok: true });
     }
     if (action === "logout") return Response.json({ ok: await logout(id) });
