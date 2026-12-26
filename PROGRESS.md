@@ -1,5 +1,7 @@
 # İlerleme
 
+Açık işler, denenmeyenler ve sonraki fikirler: `docs/yapilacaklar.md`.
+
 ## Bütün siteler Instagram gibi: son düğmeye kadar dolar (26 Aralık 2026, yalnızca `ai-media-automation`)
 
 - **Canberk'in kararı:** YouTube ve LinkedIn de sabit adımlarla doluyor. İkisinin koşulları otomatik araçları yasaklıyor; hesap kısıtlanma riski biliniyor ve Ayarlar'da yazıyor. Bu iki sitede yapay zeka devralmaz.
