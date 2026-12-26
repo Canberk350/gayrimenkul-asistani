@@ -68,7 +68,16 @@ if ($running -and $running.app -eq "emlak-asistani") {
 }
 
 Step "Paketler kuruluyor (birkaç dakika sürebilir)"
-& npm ci --no-audit --no-fund
+# --ignore-scripts: better-sqlite3 ships prebuilt Windows binaries and finds them itself, but npm
+# would still run node-gyp for its binding.gyp, which demands Visual Studio even though it compiles
+# nothing. No dependency needs an install script on Windows (only the macOS-only fsevents has one).
+& npm ci --no-audit --no-fund --ignore-scripts
+if ($LASTEXITCODE -ne 0) {
+  # A half-removed node_modules (antivirus or Explorer holding a folder) usually clears on a retry.
+  Write-Host "  İlk deneme olmadı, 5 saniye sonra bir kez daha deneniyor..." -ForegroundColor Yellow
+  Start-Sleep -Seconds 5
+  & npm ci --no-audit --no-fund --ignore-scripts
+}
 if ($LASTEXITCODE -ne 0) { Write-Host "Paketler kurulamadı. Uygulama ya da bir terminal açıksa kapatın, interneti kontrol edip kur.cmd'yi tekrar çalıştırın." -ForegroundColor Red; exit 1 }
 Ok "Paketler kuruldu"
 

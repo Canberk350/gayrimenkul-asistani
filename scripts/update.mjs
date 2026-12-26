@@ -5,6 +5,8 @@
 //   4. fast-forward to origin/main, install packages if they changed, build, start and check health
 //   5. on any failure: back to the old commit, old build and (if the schema moved) the backup
 // Usage: node scripts/update.mjs [--branch main]
+// better-sqlite3 ships prebuilt binaries; skipping scripts keeps npm from running node-gyp (needs Visual Studio).
+const NPM_CI = ["ci", "--no-audit", "--no-fund", "--ignore-scripts"];
 import { spawnSync } from "node:child_process";
 import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync } from "node:fs";
 import path from "node:path";
@@ -121,7 +123,7 @@ async function main() {
     if (!merged.ok) throw new Error(`git merge: ${merged.err}`);
     if (lockChanged) {
       say("Paketler kuruluyor…");
-      if (!run("npm", ["ci", "--no-audit", "--no-fund"]).ok) throw new Error("npm ci başarısız");
+      if (!run("npm", NPM_CI).ok) throw new Error("npm ci başarısız");
     }
     say("Uygulama derleniyor…");
     if (!run("npm", ["run", "build"]).ok) throw new Error("npm run build başarısız");
@@ -142,7 +144,7 @@ async function main() {
     git("reset", "--hard", oldCommit); // the folder was clean before: only the app's own files go back
     rmSync(nextDir, { recursive: true, force: true });
     if (existsSync(prevDir)) renameSync(prevDir, nextDir);
-    if (lockChanged && !run("npm", ["ci", "--no-audit", "--no-fund"]).ok) {
+    if (lockChanged && !run("npm", NPM_CI).ok) {
       return fail("Güncelleme yapılamadı ve eski paketler de kurulamadı. Uygulama şu an açılmaz; Canberk'e haber verin (guncelle.cmd tekrar çalıştırılabilir).");
     }
     const schemaAfter = schemaVersion();

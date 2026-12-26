@@ -185,7 +185,18 @@ if ($npmPackages.Count -gt 0) {
 if (-not $DryRun -and -not ((Have "agy") -or (Have "codex") -or (Have "grok"))) { Stop-Setup "Hiçbir yapay zeka programı kurulamadı." }
 
 Step "Uygulama"
-if (Test-Path (Join-Path $AppDir ".git")) { Ok "Zaten indirilmiş: $AppDir (yeni sürüm için guncelle.cmd)" }
+if (Test-Path (Join-Path $AppDir ".git")) {
+  # A re-run after a failed install must pick up the fix: fast-forward only, never over local changes.
+  Info "Zaten indirilmiş: $AppDir. En yeni sürüm alınıyor."
+  if (-not $DryRun) {
+    $dirty = & git -C $AppDir status --porcelain
+    if ($dirty) { Warn "$AppDir klasöründe değişiklik var, yeni sürüm alınmadı." }
+    else {
+      & git -C $AppDir pull --ff-only | Out-Host
+      if ($LASTEXITCODE -eq 0) { Ok "Güncel" } else { Warn "Yeni sürüm alınamadı; eldeki sürümle devam ediliyor." }
+    }
+  }
+}
 elseif ((Test-Path $AppDir) -and (Get-ChildItem $AppDir -Force | Select-Object -First 1)) {
   Stop-Setup "$AppDir klasörü var ama içinde başka dosyalar var. Klasörün adını değiştirip tekrar deneyin."
 }
