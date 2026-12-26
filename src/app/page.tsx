@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { longDay } from "./components/format";
-import { AttachmentChips, SavedFiles } from "./components/attachments";
+import { AttachmentChips, MoveList, SavedFiles } from "./components/attachments";
 import { IconCopy, IconFile, IconMenu, IconPlus, IconRefresh, IconSend, IconStop, IconUser } from "./components/icons";
 import { Markdown } from "./components/markdown";
 import { MessageDetails, labelFor } from "./components/message-details";
@@ -42,6 +42,7 @@ export default function ChatPage() {
   const [office, setOffice] = useState<OfficeInfo | null>(null);
   const [pending, setPending] = useState<AttachmentInfo[]>([]);
   const [uploading, setUploading] = useState(0);
+  const [moving, setMoving] = useState(false);
   const [dragging, setDragging] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
   const dragDepth = useRef(0);
@@ -107,6 +108,7 @@ export default function ChatPage() {
   // Read again when the user comes back from Explorer, so a new listing folder shows up by itself.
   // Also after each answer: the AI may have asked for a new folder.
   const messageCount = state?.messages.length;
+  const moveStates = state?.moves.map((m) => m.status).join();
   useEffect(() => {
     const read = () => {
       fetch("/api/office", { cache: "no-store" }).then((r) => (r.ok ? r.json() : null)).then((o) => o && setOffice(o)).catch(() => {});
@@ -114,7 +116,7 @@ export default function ChatPage() {
     read();
     window.addEventListener("focus", read);
     return () => window.removeEventListener("focus", read);
-  }, [messageCount]);
+  }, [messageCount, moveStates]);
 
   // Uploads belong to one chat; switching chats starts with an empty list.
   useEffect(() => setPending([]), [state?.sessionId]);
@@ -294,6 +296,26 @@ export default function ChatPage() {
     }
   }
 
+  async function runMoves(message: number, action: "apply" | "undo") {
+    if (moving) return;
+    setMoving(true);
+    try {
+      const { ok, body } = await post("/api/files/move", { message, action });
+      if (!ok) {
+        notify(body.error ?? "Taşınamadı.");
+        return;
+      }
+      const errors = body.moveErrors as string[];
+      show(body);
+      if (errors.length === 0) notify(action === "apply" ? "Taşındı." : "Geri alındı, her şey eski yerinde.");
+      else notify(`Taşınamadı: ${errors.slice(0, 3).join(" · ")}${errors.length > 3 ? ` ve ${errors.length - 3} öğe daha` : ""}`, "action");
+    } catch {
+      notify("Uygulamaya ulaşılamadı.", "action");
+    } finally {
+      setMoving(false);
+    }
+  }
+
   async function openFile(file: WrittenFile) {
     try {
       const { ok, body } = await post("/api/files/open", { path: file.path });
@@ -440,6 +462,7 @@ export default function ChatPage() {
                     <div className="answer-text">
                       {m.status === "done" ? <Markdown text={m.content} /> : m.content}
                     </div>
+                    <MoveList moves={state?.moves.filter((x) => x.message_id === m.id) ?? []} disabled={busy || moving} onRun={(a) => runMoves(m.id, a)} />
                     <SavedFiles files={parseList<WrittenFile>(m.files_json)} onOpen={openFile} />
                     <div className="answer-foot">
                       {m.status === "done" && (

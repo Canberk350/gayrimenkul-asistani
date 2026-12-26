@@ -42,7 +42,7 @@ export function officeExists(office: OfficeConfig): boolean {
 const visible = (name: string) => !name.startsWith(".");
 
 /** Folder names compared without case, and without the İ/I mix-ups of Turkish keyboards. */
-const fold = (name: string) => name.normalize("NFC").trim().toLocaleUpperCase("tr-TR").replaceAll("İ", "I");
+export const fold = (name: string) => name.normalize("NFC").trim().toLocaleUpperCase("tr-TR").replaceAll("İ", "I");
 
 /** Customer folder names under MÜŞTERİLER, alphabetical in Turkish. */
 export function listCustomers(office: OfficeConfig): string[] {
@@ -196,17 +196,19 @@ export function parseFolderBlocks(text: string): { folders: string[]; rest: stri
   return { folders, rest: rest.replace(/\n{3,}/g, "\n\n").trim() };
 }
 
+/** Hidden names, "..", characters Windows refuses, reserved names: never part of a path we act on. */
+export const badNamePart = (p: string) =>
+  !p || p.length > 200 || /^\.|[.]$|[<>:"|?*\u0000-\u001f]/.test(p) || RESERVED.test(p.split(".")[0]);
+
 /**
- * Creates the folders the AI asked for, inside the office only. It can only add: nothing here
- * deletes, moves or renames. A part that exists under a slightly different spelling is reused.
+ * Creates the folders the AI asked for, inside the office only. It can only add. A part that exists under a slightly different spelling is reused.
  */
 export function createFolders(office: OfficeConfig, wanted: string[]): { created: string[]; existing: string[]; refused: string[] } {
   const out = { created: [] as string[], existing: [] as string[], refused: wanted.slice(MAX_NEW_FOLDERS) };
   const realRoot = realpathSync(office.root);
   for (const raw of wanted.slice(0, MAX_NEW_FOLDERS)) {
     const parts = raw.replaceAll("\\", "/").replace(/\/+$/, "").split("/").map((p) => p.trim());
-    const bad = (p: string) => !p || p.length > 100 || /^\.|[.]$|[<>:"|?*\u0000-\u001f]/.test(p) || RESERVED.test(p.split(".")[0]);
-    if (parts.length > MAX_FOLDER_DEPTH || parts.some(bad)) {
+    if (parts.length > MAX_FOLDER_DEPTH || parts.some(badNamePart)) {
       out.refused.push(raw);
       continue;
     }

@@ -29,6 +29,15 @@ export interface WrittenFile {
   bytes: number;
 }
 
+/** One line of a move list under an answer; paths start at the office folder. */
+export interface FileMove {
+  id: number;
+  message_id: number;
+  from_path: string;
+  to_path: string;
+  status: "proposed" | "done" | "undone" | "failed";
+}
+
 export function parseList<T>(json: string | null): T[] {
   try {
     return json ? (JSON.parse(json) as T[]) : [];
@@ -88,6 +97,7 @@ export interface ChatState {
   runningSessionId: number | null;
   activity: string | null;
   messages: Message[];
+  moves: FileMove[];
   sessions: SessionSummary[];
 }
 

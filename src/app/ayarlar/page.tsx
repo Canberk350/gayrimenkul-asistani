@@ -159,7 +159,7 @@ export default function SettingsPage() {
             <section>
               <h2 className="section-title">Ofis klasörü</h2>
               <p className="muted section-lead">
-                Yapay zekalar bu klasörü yalnızca okur; hiçbir dosyayı silemez ya da değiştiremez. Hazırladıkları
+                Yapay zekalar bu klasörü yalnızca okur; hiçbir dosyayı silemez ya da değiştiremez. Taşıma, siz listeyi görüp onaylayınca yapılır. Hazırladıkları
                 dosyaları uygulama, ilgili ilanın ya da müşterinin <strong>yapay-zeka</strong> klasörüne tarih ve saatle kaydeder.
               </p>
               <dl className="facts wide-facts">

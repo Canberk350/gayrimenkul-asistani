@@ -133,7 +133,7 @@ Bunlar prompt ile değil **kodla** uygulanır, model aşamaz:
 7. Dosya silme, onay sonrası Geri Dönüşüm Kutusu'na taşımadır. Toplu taşımadan önce liste gösterilir, işlem geri alınabilir.
 8. CLI'lar en kısıtlı yetki moduyla çalışır. Onayları topluca kapatan modları kullanma. Kısıtlama mümkün değilse bana bildir. Ayrıca (25 Aralık 2026'da güncellendi):
    - Ana bağlam klasörü `emlak-ofisim`'dir (Masaüstü). CLI'lar bir IDE'de açılmış proje gibi bu klasörde çalışır ve dosyaları **yalnızca okur**. Okuma bilgisayarın geri kalanına da açıktır; yapay zeka hesaplarının anahtarları, tarayıcı profilleri ve uygulamanın kendi verisi gibi hassas klasörler tek tek reddedilir (`config/office.json` → `denyRead`).
-   - CLI'ların yazma, düzenleme, silme, kabuk, web ve alt ajan araçları kapalıdır. Kaynak dosyalar yerinde ve değişmeden kalır.
+   - CLI'ların yazma, düzenleme, silme, kabuk, web ve alt ajan araçları kapalıdır. Kaynak dosyaların içeriği değişmez. Yer değiştirmeyi yalnızca uygulama yapar: yapay zeka liste önerir, danışman "Taşı"ya basar, "Geri al" ile döner (kural 7).
    - Yeni dosyaları **uygulama** yazar: yapay zeka içeriği cevabında verir, uygulama onu ilgili müşterinin `yapay-zeka/<YYYY-AA-GG SS.dd>/` klasörüne (müşteri seçilmediyse ofisin `yapay-zeka/` klasörüne) yeni dosya olarak kaydeder. Var olan dosyanın üzerine asla yazmaz.
    - Sohbetin müşterisi sohbetin üstünden seçilir. Yüklenen dosyalar emlak-ofisim'e değil uygulamanın kendi klasörüne gider.
    - Codex dosya okuyamaz (her okuma komutu onay istiyor, `approval_policy="never"` yasak). Ona klasör ağacını ve metin dosyalarını uygulama verir, görselleri `--image` ile ekler.

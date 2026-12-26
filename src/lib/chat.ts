@@ -6,10 +6,10 @@ import { loadConfig, loadRole } from "./config";
 import { getDb, type Db } from "./db";
 import { agyResetTime } from "./accounts";
 import {
-  addEvent, addMessage, createChat, currentChat, failStaleRunning, finishMessage, getProviderStatuses, getSession,
-  getSessionState, getSetting, listSessions, localDay, sessionEvents, sessionMessages, setCustomer,
-  setProviderStatus, setSessionState, setSetting, updateMessage,
-  type Message, type Session, type SessionSummary,
+  addEvent, addMessage, addMoves, createChat, currentChat, failStaleRunning, finishMessage, followCustomer, getProviderStatuses, getSession,
+  getSessionState, getSetting, listSessions, localDay, messageMoves, messageSession, sessionEvents, sessionMessages, sessionMoves, setCustomer,
+  setMoveStatus, setProviderStatus, setSessionState, setSetting, updateMessage,
+  type FileMove, type Message, type Session, type SessionSummary,
 } from "./db/queries";
 import { log } from "./log";
 import {
@@ -21,6 +21,7 @@ import {
   createFolders, customerDir, folderLabel, folderTree, isListing, isPicture, listActiveListings, listCustomers, listPictures, loadOffice, officeExists, parseFileBlocks, parseFolderBlocks, readTextFiles, writeOutputs,
   type OfficeConfig, type WrittenFile,
 } from "./office";
+import { moveOne, parseMoveBlocks, planMoves, reason } from "./moves";
 import { providerFor } from "./providers";
 import type { Provider, RunContext } from "./providers/types";
 import {
@@ -53,6 +54,8 @@ export interface ChatState {
   /** What the AI is doing now, in plain words; null when nothing runs. */
   activity: string | null;
   messages: Message[];
+  /** Move lists proposed in this chat's answers, with what happened to each item. */
+  moves: FileMove[];
   sessions: SessionSummary[];
 }
 
@@ -186,7 +189,7 @@ export function officeContext({ office, customer, attachments, readsFiles, image
   return parts.join("\n\n");
 }
 
-const SUMMARY_EVENTS = ["chat.customer", "files.written", "folders.created", "provider.switched", "chat.queued"];
+const SUMMARY_EVENTS = ["chat.customer", "files.written", "folders.created", "files.move_proposed", "files.moved", "files.move_undone", "provider.switched", "chat.queued"];
 
 const clock = (iso: string) =>
   new Date(iso).toLocaleString("tr-TR", { timeZone: "Europe/Istanbul", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
@@ -215,6 +218,13 @@ export function eventSummary(
       }
       case "folders.created":
         return Array.isArray(d.paths) ? [`${at}: Açılan klasörler: ${d.paths.join(", ")}`] : [];
+      case "files.move_proposed":
+        return [`${at}: ${String(d.count)} öğelik taşıma listesi gösterildi; danışman "Taşı"ya basınca taşınır.`];
+      case "files.moved":
+      case "files.move_undone":
+        return Array.isArray(d.moves) && d.moves.length
+          ? [`${at}: ${e.type === "files.moved" ? "Taşındı" : "Geri alındı"}: ${d.moves.slice(0, 15).join("; ")}${d.moves.length > 15 ? ` ve ${d.moves.length - 15} öğe daha` : ""}`]
+          : [];
       case "provider.switched":
         if (d.reason === "busy") return [`${at}: ${labelOf(String(d.from))} çok yoğundu, o mesajı ${labelOf(String(d.to))} cevapladı.`];
         return [`${at}: ${possessive(labelOf(String(d.from)))} kullanım hakkı doldu${d.to ? `, ${labelOf(String(d.to))} devraldı` : ""}.`];
@@ -292,6 +302,7 @@ export function createChatService(deps: ChatDeps) {
       runningSessionId: running?.sessionId ?? null,
       activity: running?.activity ?? null,
       messages: sessionMessages(deps.db, session.id),
+      moves: sessionMoves(deps.db, session.id),
       sessions,
     };
   }
@@ -334,6 +345,54 @@ export function createChatService(deps: ChatDeps) {
       notes.push("Klasör açılamadı.");
     }
     return [rest, ...notes].filter(Boolean).join("\n\n");
+  }
+
+  /** Stores the move list of an answer for the user to approve. Nothing moves here. */
+  function proposeMoves(session: Session, messageId: number, text: string): string {
+    const { moves, invalid, rest } = parseMoveBlocks(text);
+    if (moves.length === 0 && invalid.length === 0) return text;
+    if (!deps.office || !officeExists(deps.office)) return [rest, "Ofis klasörü bulunamadığı için taşıma yapılamaz."].filter(Boolean).join("\n\n");
+    const { planned, refused } = planMoves(deps.office, moves);
+    refused.push(...invalid.map((line) => `${line}: anlaşılamadı`));
+    if (planned.length) {
+      addMoves(deps.db, messageId, planned);
+      addEvent(deps.db, session.id, "files.move_proposed", { count: planned.length });
+    }
+    const note = refused.length ? `**Taşınamayacaklar:**\n${refused.map((r) => `- ${r}`).join("\n")}` : "";
+    return [rest || (planned.length ? "Taşınacakları aşağıda listeledim." : ""), note].filter(Boolean).join("\n\n");
+  }
+
+  /** "Taşı" or "Geri al" on an answer's list. Each item stands alone; failed ones can be tried again. */
+  function runMoves(messageId: number, action: "apply" | "undo"): ChatState & { moveErrors: string[] } {
+    const { db, office } = deps;
+    // An AI may be reading these files right now.
+    if (running) throw new UserError(BUSY_TEXT);
+    const sessionId = messageSession(db, messageId);
+    if (sessionId === undefined || !office || !officeExists(office)) throw new UserError("Taşıma listesi ya da ofis klasörü bulunamadı.");
+    const all = messageMoves(db, messageId);
+    // Undo runs backwards, so items moved into a folder that itself moved find their way.
+    const items = action === "apply" ? all.filter((m) => m.status !== "done") : all.filter((m) => m.status === "done").reverse();
+    const moved: string[] = [];
+    const moveErrors: string[] = [];
+    const prefix = `${office.customersDir}/`;
+    for (const item of items) {
+      const pair = action === "apply" ? { from: item.from_path, to: item.to_path } : { from: item.to_path, to: item.from_path };
+      try {
+        moveOne(office, pair);
+      } catch (error) {
+        moveErrors.push(`${folderLabel(pair.from)}: ${reason(error)}`);
+        if (action === "apply") setMoveStatus(db, item.id, "failed");
+        continue;
+      }
+      setMoveStatus(db, item.id, action === "apply" ? "done" : "undone");
+      moved.push(`${pair.from} -> ${pair.to}`);
+      if (pair.from.startsWith(prefix) && pair.to.startsWith(prefix)) {
+        followCustomer(db, pair.from.slice(prefix.length), pair.to.slice(prefix.length));
+      }
+    }
+    if (moved.length) addEvent(db, sessionId, action === "apply" ? "files.moved" : "files.move_undone", { moves: moved });
+    if (moveErrors.length) log("warn", "files.move_failed", { action, count: moveErrors.length });
+    return { ...state(sessionId), moveErrors };
   }
 
   function saveFiles(session: Session, text: string): { content: string; files: WrittenFile[] } {
@@ -436,7 +495,7 @@ export function createChatService(deps: ChatDeps) {
 
         if (kind === null) {
           const visible = plainFileLinks(keepState(session, reply.text, provider.id));
-          const saved = saveFiles(session, makeFolders(session, visible));
+          const saved = saveFiles(session, proposeMoves(session, answer.id, makeFolders(session, visible)));
           finishMessage(db, answer.id, "done", saved.content || FILES_SAVED_TEXT, { ...details, files: saved.files });
           setProviderStatus(db, provider.id, "ready");
           addEvent(db, session.id, "chat.answered", { provider: provider.id, ms: result.ms, usage: reply.usage, files: saved.files.length });
@@ -553,7 +612,7 @@ export function createChatService(deps: ChatDeps) {
     return true;
   }
 
-  return { state, newChat, chooseCustomer, send, retry, stop, activity, selection, setSelection };
+  return { state, newChat, chooseCustomer, send, retry, runMoves, stop, activity, selection, setSelection };
 }
 
 export type ChatService = ReturnType<typeof createChatService>;

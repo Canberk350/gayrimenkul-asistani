@@ -161,6 +161,54 @@ export function addEvent(db: Db, sessionId: number | null, type: string, detail:
     .run(sessionId, type, JSON.stringify(detail), new Date().toISOString());
 }
 
+/** One line of a move list; the list belongs to the answer that proposed it. Paths are inside the office. */
+export interface FileMove {
+  id: number;
+  message_id: number;
+  from_path: string;
+  to_path: string;
+  status: "proposed" | "done" | "undone" | "failed";
+}
+
+const batchOf = (messageId: number) => `msg-${messageId}`;
+const MOVE_COLUMNS = "id, CAST(substr(batch_id, 5) AS INTEGER) AS message_id, from_path, to_path, status";
+
+export function addMoves(db: Db, messageId: number, moves: { from: string; to: string }[]): void {
+  const insert = db.prepare(
+    "INSERT INTO file_operations (batch_id, operation, from_path, to_path, status, created_at) VALUES (?, 'move', ?, ?, 'proposed', ?)",
+  );
+  const at = new Date().toISOString();
+  db.transaction(() => moves.forEach((m) => insert.run(batchOf(messageId), m.from, m.to, at)))();
+}
+
+export function messageMoves(db: Db, messageId: number): FileMove[] {
+  return db.prepare(`SELECT ${MOVE_COLUMNS} FROM file_operations WHERE batch_id = ? AND operation = 'move' ORDER BY id`)
+    .all(batchOf(messageId)) as FileMove[];
+}
+
+export function sessionMoves(db: Db, sessionId: number): FileMove[] {
+  return db.prepare(
+    `SELECT ${MOVE_COLUMNS} FROM file_operations WHERE operation = 'move'
+     AND batch_id IN (SELECT 'msg-' || id FROM messages WHERE session_id = ?) ORDER BY id`,
+  ).all(sessionId) as FileMove[];
+}
+
+export function setMoveStatus(db: Db, id: number, status: FileMove["status"]): void {
+  db.prepare("UPDATE file_operations SET status = ? WHERE id = ?").run(status, id);
+}
+
+export function messageSession(db: Db, messageId: number): number | undefined {
+  return (db.prepare("SELECT session_id FROM messages WHERE id = ?").get(messageId) as { session_id: number } | undefined)?.session_id;
+}
+
+/** Chats tied to a folder that moved follow it. Paths as stored in sessions.customer. */
+export function followCustomer(db: Db, from: string, to: string): void {
+  db.prepare(
+    `UPDATE sessions SET customer = @to || substr(customer, length(@from) + 1)
+     WHERE customer = @from OR substr(customer, 1, length(@from) + 1) = @from || '/'`,
+  ).run({ from, to });
+}
+
 export function setCustomer(db: Db, sessionId: number, customer: string | null): void {
   db.prepare("UPDATE sessions SET customer = ? WHERE id = ?").run(customer, sessionId);
 }

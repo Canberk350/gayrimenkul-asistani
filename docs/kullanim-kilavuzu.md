@@ -17,7 +17,8 @@ Asistan bilmediği bilgiyi (fiyat, metrekare, kat…) uydurmaz, size sorar. Bilm
 - Henüz aktif ilan klasörü yoksa listede müşteriler görünür.
 - Hazırladığı dosyalar o ilanın klasöründe **yapay-zeka** klasörüne, tarih ve saatle kaydedilir. Cevaptaki **Klasörde göster** ile açabilirsiniz.
 - Yeni klasörü asistana da açtırabilirsiniz: *"Bornova 3+1 için aktif ilan klasörü aç."*
-- Asistan hiçbir dosyanızı ya da klasörünüzü silmez ve değiştirmez.
+- Dosya ve klasörlerin yerini de değiştirtebilirsiniz: *"Serkan Kanat'ı aktif ilanlara taşı."* Asistan bir liste gösterir; kontrol edip **Taşı**'ya basın. Yanlış olduysa **Geri al**'a basın.
+- Asistan hiçbir dosyanızı silmez, içini değiştirmez ve siz **Taşı**'ya basmadan yerini değiştirmez.
 
 ## Dosya eklemek
 Kutunun solundaki **+** düğmesine basın ya da dosyayı sürükleyip sayfanın üstüne bırakın. Ekran görüntüsü aldıysanız **Ctrl + V** ile yapıştırabilirsiniz. Sonra ne yapılacağını yazın: *"Bu tapuyu özetle."*

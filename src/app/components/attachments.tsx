@@ -1,7 +1,7 @@
 "use client";
 
 import { IconFile, IconFolder, IconX } from "./icons";
-import type { AttachmentInfo, WrittenFile } from "./types";
+import type { AttachmentInfo, FileMove, WrittenFile } from "./types";
 
 export function size(bytes: number): string {
   if (bytes < 1024) return `${bytes} B`;
@@ -26,6 +26,35 @@ export function AttachmentChips({ files, onRemove }: { files: AttachmentInfo[]; 
           )}
         </span>
       ))}
+    </div>
+  );
+}
+
+const MOVE_STATUS: Record<FileMove["status"], string> = { proposed: "", done: "Taşındı", undone: "Geri alındı", failed: "Taşınamadı" };
+
+/** The move list of an answer: nothing moves until "Taşı" is pressed, and "Geri al" puts it back. */
+export function MoveList({ moves, disabled, onRun }: { moves: FileMove[]; disabled: boolean; onRun: (action: "apply" | "undo") => void }) {
+  if (moves.length === 0) return null;
+  const waiting = moves.filter((m) => m.status !== "done").length;
+  const done = moves.length - waiting;
+  const fresh = moves.every((m) => m.status === "proposed");
+  return (
+    <div className="saved">
+      <p className="saved-title"><IconFolder /> {fresh ? `Taşınacak ${moves.length} öğe. Kontrol edip Taşı'ya basın.` : `Taşıma listesi: ${done} / ${moves.length} taşındı`}</p>
+      <ul className="moves">
+        {moves.map((m) => (
+          <li key={m.id}>
+            <strong>{m.from_path.split("/").at(-1)}</strong>
+            {MOVE_STATUS[m.status] && <span className={`move-status ${m.status}`}>{MOVE_STATUS[m.status]}</span>}
+            <span className="move-path">{m.from_path.split("/").join(" › ")}</span>
+            <span className="move-path">→ {m.to_path.split("/").join(" › ")}</span>
+          </li>
+        ))}
+      </ul>
+      <div className="move-actions">
+        {waiting > 0 && <button className="primary" disabled={disabled} onClick={() => onRun("apply")}>{fresh ? "Taşı" : "Kalanları taşı"}</button>}
+        {done > 0 && <button className="ghost" disabled={disabled} onClick={() => onRun("undo")}>Geri al</button>}
+      </div>
     </div>
   );
 }
