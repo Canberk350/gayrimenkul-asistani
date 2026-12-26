@@ -1,6 +1,6 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import path from "node:path";
-import type { ProviderConfig } from "../config";
+import type { ProviderConfig, QuickConfig } from "../config";
 import { log } from "../log";
 import { dataDir } from "../paths";
 import { classifyCommon } from "./classify";
@@ -64,7 +64,9 @@ export function createCliProvider(spec: CliSpec, config: ProviderConfig): Provid
       }
       const attempt = (timeoutMs: number, abort: AbortSignal, onLine?: (line: string) => void) =>
         runProcess(file, prepared.args, { cwd: ctx.cwd, input: spec.stdin(prompt), timeoutMs, signal: abort, onLine });
-      return runWatched(spec, config, attempt, signal, onProgress);
+      return context?.quick
+        ? runQuick(spec, config.stall ? context.quick : { ...context.quick, silentMs: context.quick.totalMs }, attempt, signal, onProgress)
+        : runWatched(spec, config, attempt, signal, onProgress);
     },
 
     parseOutput: spec.parse,
@@ -137,6 +139,48 @@ async function runWatched(
     log("warn", "provider.restarted", { provider: spec.id, reason: stalled, restart: restarts, ms: result.ms });
     onProgress?.({ phase: "restarting", attempt: restarts + 1 });
   }
+}
+
+/**
+ * One try only. An answer takes several server calls (look, read, think, write) and each can end up
+ * in the queue, so the waits are added up: past the limit the run stops and the next AI is asked.
+ * Silence only counts for a CLI that reports its steps (the ones with "stall"); codex thinks silently.
+ */
+async function runQuick(
+  spec: CliSpec, quick: QuickConfig, attempt: Attempt, signal: AbortSignal, onProgress?: (p: Progress) => void,
+): Promise<ProcessResult> {
+  const { progress } = spec;
+  const watchdog = new AbortController();
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  let waitedMs = 0;
+  let waitingSince: number | null = null;
+  const arm = (ms: number) => {
+    clearTimeout(timer);
+    timer = setTimeout(() => watchdog.abort(), Math.max(0, ms));
+  };
+  if (progress) arm(quick.silentMs);
+  const result = await attempt(quick.totalMs, AbortSignal.any([signal, watchdog.signal]), progress && ((line) => {
+    const event = jsonLines(line)[0];
+    if (!event) return;
+    const p = progress(event);
+    if (p?.phase === "waiting") {
+      if (waitingSince === null) {
+        waitingSince = Date.now();
+        arm(quick.waitMs - waitedMs);
+      }
+    } else if (p || waitingSince === null) {
+      if (waitingSince !== null) waitedMs += Date.now() - waitingSince;
+      waitingSince = null;
+      arm(quick.silentMs);
+    }
+    if (p) onProgress?.(p);
+  }));
+  clearTimeout(timer);
+  if (signal.aborted || !(watchdog.signal.aborted || result.timedOut)) return result;
+  // It may have finished in the same moment it was stopped.
+  if (!result.cancelled && !result.timedOut) return result;
+  log("warn", "provider.gave_up", { provider: spec.id, ms: result.ms, waitedMs, waiting: waitingSince !== null });
+  return { ...result, cancelled: false, timedOut: false, overloaded: true };
 }
 
 export function jsonLines(text: string): Record<string, unknown>[] {

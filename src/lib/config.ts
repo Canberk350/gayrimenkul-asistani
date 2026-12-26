@@ -21,8 +21,12 @@ export interface StallConfig {
 export interface ProviderConfig {
   label: string;
   command: string;
-  /** Models used in automatic mode: light for short messages, strong for files and long work. */
-  tiers: Record<Tier, { model: string; effort: string }>;
+  /** Models used in automatic mode: light for short messages, strong for files and long work, share for sharing. */
+  tiers: Record<"light" | "strong", TierModel> & { share?: TierModel };
+  /** Told to this AI only, e.g. that it can search the web. */
+  note?: string;
+  /** False: shares it prepared are not filled in by the app in Chrome; the user pastes them. */
+  fillsForms?: boolean;
   /** For one question, restarts included. */
   timeoutMs: number;
   /** Only for CLIs that report progress as they go. */
@@ -51,13 +55,34 @@ export interface AccountConfig {
   logout: string[];
 }
 
-export type Tier = "light" | "strong";
+export type Tier = "light" | "strong" | "share";
+export interface TierModel {
+  model: string;
+  effort: string;
+}
 
 export interface RoutingConfig {
   strongMinChars: number;
   strongWithAttachments: boolean;
   strongWithCustomer: boolean;
   strongKeywords: string[];
+  sharing?: SharingConfig;
+}
+
+/** Sharing work never waits in an AI's queue: the next AI takes the message instead. */
+export interface SharingConfig extends QuickConfig {
+  keywords: string[];
+  /** An AI that was full is not tried first again for this long. */
+  busyMinutes: number;
+}
+
+export interface QuickConfig {
+  /** Waiting for the AI's servers, added up over the whole question. */
+  waitMs: number;
+  /** No sign of life at all for this long. */
+  silentMs: number;
+  /** For the whole question. */
+  totalMs: number;
 }
 
 export interface AppConfig {

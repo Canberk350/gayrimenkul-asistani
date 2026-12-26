@@ -14,7 +14,7 @@ import {
 import { log } from "./log";
 import {
   BUSY_TEXT, EMPTY_TEXT, FILES_SAVED_TEXT, FILE_SAVE_FAILED_TEXT, NOTHING_TO_RETRY_TEXT,
-  TOO_LONG_TEXT, UNKNOWN_CUSTOMER_TEXT, UNKNOWN_UPLOAD_TEXT, UNKNOWN_MODEL_TEXT, allExhaustedText, busySwitchText, errorText, progressText,
+  TOO_LONG_TEXT, UNKNOWN_CUSTOMER_TEXT, UNKNOWN_UPLOAD_TEXT, UNKNOWN_MODEL_TEXT, allExhaustedText, busySwitchText, errorText, failedSwitchText, progressText,
 } from "./messages-tr";
 import { catalog, validManual, type ProviderCatalog } from "./models";
 import {
@@ -32,9 +32,10 @@ import {
   readableTime, tierFor, type Selection,
 } from "./routing";
 import {
-  fullText, loadPlatforms, openInWindows, pageFor, parseShareBlocks, phoneFromUser, resolveShareFiles, whatsappLink,
+  fullText, isStatus, loadPlatforms, openInWindows, pageFor, parseShareBlocks, pathsForDialog, phoneFromUser, resolveShareFiles, whatsappKind, whatsappLink,
   type Opener, type ShareFile,
 } from "./shares";
+import { isMedia } from "./media";
 import { createPublisher, loadPublishConfig, type PublishStatus, type Publisher } from "./publish";
 import { dataDir } from "./paths";
 import { extractState, stateForPrompt, type ConversationState } from "./state";
@@ -172,6 +173,8 @@ interface ContextInput {
   images?: string[];
   /** A listing's name and owner in one line, for the AI. */
   labelOf?: (listing: string) => string;
+  /** Put the folder's text files in the prompt even for an AI that can open them: every file it opens is one more wait. */
+  inline?: boolean;
 }
 
 /** The pictures an AI that cannot open files gets with the message; uploads come first. */
@@ -187,7 +190,7 @@ export function picturesFor(
 }
 
 /** What the AI is told about the office folder, this chat's customer and the uploads. */
-export function officeContext({ office, customer, attachments, readsFiles, images = [], labelOf = folderLabel }: ContextInput): string {
+export function officeContext({ office, customer, attachments, readsFiles, images = [], labelOf = folderLabel, inline = false }: ContextInput): string {
   const parts: string[] = [];
   if (!office || !officeExists(office)) {
     parts.push(`Ofis klasörü bu bilgisayarda bulunamadı${office ? ` (${office.root})` : ""}. Dosyalara bakamazsın; yalnızca mesajlardaki bilgilerle çalış.`);
@@ -199,6 +202,13 @@ export function officeContext({ office, customer, attachments, readsFiles, image
     } else {
       parts.push(`Bu sohbet belirli bir ilana ya da müşteriye bağlı değil. Hazırladığın dosyalar ofisin \`${office.outputDir}/<tarih saat>/\` klasörüne kaydedilir.\nMüşteriler: ${listCustomers(office).join(", ") || "(yok)"}\nAktif ilanlar: ${listActiveListings(office).map((l) => (labelOf(l) === folderLabel(l) ? labelOf(l) : `${labelOf(l)} [klasör: ${folderLabel(l)}]`)).join(", ") || "(yok)"}`);
       parts.push(`Ofis klasörünün içeriği:\n${folderTree(office.root, office.treeMaxEntries)}`);
+    }
+    if (readsFiles && inline) {
+      const texts = dir ? readTextFiles(dir, office.inlineTextMaxChars) : [];
+      if (texts.length > 0) {
+        parts.push(`Klasördeki metin dosyaları aşağıda; bunları ve klasörü yeniden açma. Başka dosyayı yalnızca gerçekten gerekiyorsa aç:\n${texts
+          .map((t) => `### ${path.relative(office.root, t.path)}\n${t.text}`).join("\n\n")}`);
+      }
     }
     if (!readsFiles) {
       // codex cannot open files in this setup: give it the text files it would have read.
@@ -296,6 +306,17 @@ export function createChatService(deps: ChatDeps) {
   const opener = deps.opener ?? openInWindows;
   const publisher = deps.publisher ?? createPublisher(loadPublishConfig());
   let running: { controller: AbortController; sessionId: number; activity: string | null } | null = null;
+
+  /** AIs whose servers were full during sharing work, until when. */
+  const busyUntil = new Map<string, number>();
+
+  /** Sharing work, or going on with it: such messages do not wait in a queue. */
+  function isSharing(text: string, history: Message[]): boolean {
+    const lower = text.toLocaleLowerCase("tr-TR");
+    if (config.routing.sharing?.keywords.some((k) => lower.includes(k))) return true;
+    const last = history.findLast((m) => m.role === "assistant" && m.status === "done");
+    return last !== undefined && Boolean(config.routing.sharing) && sessionShares(deps.db, messageSession(deps.db, last.id) ?? -1).some((s) => s.message_id === last.id);
+  }
 
   const labelOf = (id: string) => config.providers[id]?.label ?? id;
 
@@ -517,12 +538,18 @@ export function createChatService(deps: ChatDeps) {
     return [rest || (planned.length ? "Taşınacakları aşağıda listeledim." : ""), note].filter(Boolean).join("\n\n");
   }
 
+  /** The app fills in the form itself, unless the AI that wrote the texts is set not to (Grok). */
+  function fillsFor(share: { platform: string; kind: string | null; message_id: number }, files: number): boolean {
+    const by = sessionMessages(deps.db, messageSession(deps.db, share.message_id) ?? -1).find((m) => m.id === share.message_id)?.provider;
+    return !(by && config.providers[by]?.fillsForms === false) && publisher.canFill(share.platform, share.kind, files);
+  }
+
   function shareCards(sessionId: number): ShareCard[] {
     return sessionShares(deps.db, sessionId).flatMap(({ files_json, cover_path, ...row }) => {
       const platform = platforms[row.platform];
       if (!platform) return [];
       const files = (JSON.parse(files_json) as ShareFile[]).map(({ name, bytes }) => ({ name, bytes }));
-      return [{ ...row, label: platform.label, files, steps: pageFor(platform, row.kind).steps, has_cover: cover_path !== null, fills: publisher.canFill(row.platform, row.kind, files.length) }];
+      return [{ ...row, label: platform.label, files, steps: pageFor(platform, row.kind).steps, has_cover: cover_path !== null, fills: fillsFor(row, files.length) }];
     });
   }
 
@@ -546,8 +573,13 @@ export function createChatService(deps: ChatDeps) {
       const { files, missing } = resolveShareFiles(deps.office, uploads, share.files);
       problems.push(...missing.map((m) => `${platform.label}: dosya eklenemedi: ${m}`));
       if (!share.text && !share.title && files.length === 0) continue;
+      const kind = whatsappKind(share, messages.at(-1)?.content ?? "");
+      if (isStatus({ platform: share.platform, kind }) && (files.length === 0 || !files.every((f) => isMedia(f.name)))) {
+        problems.push("WhatsApp Durum için fotoğraf ya da video gerekiyor. Hangisi paylaşılsın?");
+        continue;
+      }
       addShare(deps.db, messageId, {
-        platform: share.platform, kind: share.kind, person: share.person,
+        platform: share.platform, kind, person: share.person,
         phone: phoneFromUser(share.phone, userText), title: share.title, text: share.text, tags: share.tags, cover_frame: share.cover, files_json: JSON.stringify(files),
       });
       addEvent(deps.db, session.id, "share.proposed", { platform: platform.label });
@@ -591,7 +623,7 @@ export function createChatService(deps: ChatDeps) {
     approveShare(deps.db, id, { ...approved, cover_path: cover });
     addEvent(deps.db, sessionId, "share.approved", { platform: platform.label });
 
-    if (!publisher.canFill(share.platform, share.kind, files.length)) return openShare(id);
+    if (!fillsFor(share, files.length)) return openShare(id);
     const started = publisher.start({ shareId: id, file: files[0].path, cover, caption: text });
     if (!started) throw new UserError("Başka bir paylaşım dolduruluyor. Bitmesini bekleyin.");
     void started.then(() => {
@@ -608,9 +640,11 @@ export function createChatService(deps: ChatDeps) {
     const { share, sessionId, platform, files } = storedShare(id);
     if (!share.approved_at) throw new UserError("Önce paylaşımı onaylayın.");
     const whatsapp = share.platform === "whatsapp";
-    const link = whatsapp ? whatsappLink(platform.url, fullText(share), share.phone) : { url: pageFor(platform, share.kind).url, hasText: false };
+    const status = isStatus(share);
+    const link = status ? { url: pageFor(platform, share.kind).url, hasText: true } : whatsapp ? whatsappLink(platform.url, fullText(share), share.phone) : { url: pageFor(platform, share.kind).url, hasText: false };
     try {
-      await opener({ url: link.url, files: whatsapp ? files.map((f) => f.path) : [] });
+      const paths = files.map((f) => f.path);
+      await opener(status ? { url: link.url, text: pathsForDialog(paths) } : { url: link.url, files: whatsapp ? paths : [] });
     } catch (error) {
       // The command line of the error is noise; the link may hold a phone number.
       log("error", "share.open_failed", { platform: share.platform, code: (error as { code?: unknown }).code });
@@ -718,11 +752,16 @@ export function createChatService(deps: ChatDeps) {
           attachments_json: attachments.length ? JSON.stringify(attachments.map(({ id, name, size }) => ({ id, name, size }))) : null,
         });
       }
-      const tier = tierFor(text, config.routing, { attachments: attachments.length, customer: session.customer });
+      const sharing = config.routing.sharing && isSharing(text, history) ? config.routing.sharing : undefined;
+      const tier = sharing ? "share" : tierFor(text, config.routing, { attachments: attachments.length, customer: session.customer });
       const statuses = getProviderStatuses(db);
       const { candidates, exhausted } = planCandidates(
         config, selection(), tier, statuses, (id) => deps.providerFor(id).isAvailable(), now(),
       );
+      if (sharing && selection().mode === "auto") {
+        const full = (c: { provider: string }) => Number((busyUntil.get(c.provider) ?? 0) > now().getTime());
+        candidates.sort((a, b) => full(a) - full(b)); // stable: the config order stays otherwise
+      }
       if (candidates.length === 0) {
         if (exhausted.length > 0) queue(session, statuses);
         else addMessage(db, session.id, { role: "assistant", content: errorText("not_installed", "Yapay zeka"), status: "failed" });
@@ -756,10 +795,13 @@ export function createChatService(deps: ChatDeps) {
           handover ? HANDOVER : "",
         ].filter(Boolean).join("\n\n");
         const prompt = buildPrompt(role, history, text, config.history,
-          officeContext({ office, customer: session.customer, attachments, readsFiles: provider.readsFiles, images, labelOf: listingText }), memory);
+          officeContext({ office, customer: session.customer, attachments, readsFiles: provider.readsFiles, images, labelOf: listingText, inline: Boolean(sharing) }), memory);
+        const note = config.providers[provider.id]?.note;
 
         current.activity = progressText({ phase: "starting" }, provider.label);
-        const result = await provider.run(prompt, choice, controller.signal, context && { ...context, images }, (p) => {
+        const result = await provider.run(note ? `${prompt}\n\n(${note})` : prompt, choice, controller.signal,
+          // The last one may take its time: nobody is left to ask.
+          context && { ...context, images, quick: candidates[index + 1] ? sharing : undefined }, (p) => {
           current.activity = progressText(p, provider.label);
         });
         const reply = provider.parseOutput(result);
@@ -805,10 +847,20 @@ export function createChatService(deps: ChatDeps) {
         // Its servers stayed full through every try: the next AI takes this one message. The AI is
         // not marked as used up, so the next message starts with it again.
         const backup = candidates[index + 1];
+        if (sharing && result.overloaded) busyUntil.set(provider.id, now().getTime() + sharing.busyMinutes * 60_000);
         if (result.overloaded && kind === "rate_limit" && backup) {
           updateMessage(db, answer.id, {
             role: "notice", status: "done", error_kind: "rate_limit", content: busySwitchText(provider.label, labelOf(backup.provider)),
           });
+          addEvent(db, session.id, "provider.switched", { from: provider.id, to: backup.provider, reason: "busy" });
+          switched = true;
+          continue;
+        }
+
+        // Sharing work goes on with whoever can do it, whatever stopped this one.
+        if (sharing && backup && !["cancelled", "network"].includes(kind) && !controller.signal.aborted) {
+          if (kind === "login_required") setProviderStatus(db, provider.id, "login_required", null, reply.errorMessage ?? null);
+          updateMessage(db, answer.id, { role: "notice", status: "done", error_kind: kind, content: failedSwitchText(provider.label, labelOf(backup.provider)) });
           addEvent(db, session.id, "provider.switched", { from: provider.id, to: backup.provider, reason: "busy" });
           switched = true;
           continue;

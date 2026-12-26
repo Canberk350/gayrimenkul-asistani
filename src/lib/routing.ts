@@ -67,8 +67,9 @@ export function planCandidates(
   }
   for (const id of config.order) {
     if (candidates.some((c) => c.provider === id) || !usable(id)) continue;
-    const t = config.providers[id]?.tiers?.[tier];
-    if (t) candidates.push({ provider: id, choice: { model: t.model, effort: t.effort }, tier });
+    const t = config.providers[id]?.tiers;
+    const model = t?.[tier] ?? t?.strong;
+    if (model) candidates.push({ provider: id, choice: { model: model.model, effort: model.effort }, tier });
   }
   return { candidates, exhausted };
 }

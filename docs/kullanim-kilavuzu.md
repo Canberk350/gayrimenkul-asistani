@@ -23,11 +23,15 @@ Asistan bilmediği bilgiyi (fiyat, metrekare, kat…) uydurmaz, size sorar. Bilm
 
 ## Paylaşmak
 **Video paylaşmak:**
-1. Yukarıdaki **Paylaşım hazırla** düğmesine basın. İlanı, videoyu ve nerede paylaşacağınızı seçin.
+1. Yukarıdaki **Paylaşım hazırla** düğmesine basın. İlanı, videoyu ya da fotoğrafı (ilan kartı) ve nerede paylaşacağınızı seçin.
 2. Asistan yazınca cevabın altında kart çıkar. Sırayla videonun adını, metni, etiketleri ve kapağı gösterir. İstediğinizi değiştirin, **Tamam, devam**'a basın.
 3. **Onayla ve başlat**'a basın. Siz basmadan hiçbir sayfa açılmaz.
 4. Instagram'da ayrı bir Chrome penceresi açılır ve form kendiliğinden dolar. **İlk seferde** o pencerede Instagram'a bir kez giriş yapın; asistan şifrenizi görmez.
 5. "Hazır" yazınca pencereyi kontrol edin ve **Paylaş**'a siz basın. Bir şey bulunamazsa asistan durur ve ne yapacağınızı yazar.
+
+**WhatsApp Durum:** kartta dosyayı görüp onaylayın. WhatsApp açılır; Durum'dan *Fotoğraflar ve videolar*'ı seçin, açılan pencerede **Ctrl + V** ve **Enter** yapın, sonra gönderin. Bir kişiye mesaj atmak için: *"Bu ilanı WhatsApp'tan Ayşe Hanım'a gönder."*
+
+Paylaşımda Gemini yoğunsa beklemeden ChatGPT, o da olmazsa Grok hazırlar. Grok hazırladıysa form kendiliğinden dolmaz; metni kopyalayıp karttaki adımları izleyin.
 
 Diğer yerlerde (Facebook, LinkedIn, YouTube, hikaye) sayfa açılır; metin kopyalanmış olur, altındaki adımları izlersiniz.
 
@@ -41,6 +45,7 @@ Diğer yerlerde (Facebook, LinkedIn, YouTube, hikaye) sayfa açılır; metin kop
 Kutunun solundaki **+** düğmesine basın ya da dosyayı sürükleyip sayfanın üstüne bırakın. Ekran görüntüsü aldıysanız **Ctrl + V** ile yapıştırabilirsiniz. Sonra ne yapılacağını yazın: *"Bu tapuyu özetle."*
 
 ## Sohbetler
+- Ayarlardan ya da bu sayfadan konuşmaya dönmek için sol üstteki **Emlak Asistanı** yazısına basın; en son açık olan sohbet gelir.
 - **Yeni sohbet**: soldaki düğme. Farklı bir iş için yeni sohbet açın.
 - Eski sohbetler solda günlere göre durur. Ertesi gün başlıkları başladıkları tarih olur (örneğin "25 Aralık 2026"); istediğinize tıklayıp kaldığınız yerden devam edebilirsiniz.
 

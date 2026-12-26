@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { longDay } from "./components/format";
+import { shorten } from "./components/format";
 import { AttachmentChips, MoveList, SavedFiles } from "./components/attachments";
 import { IconCopy, IconFile, IconMenu, IconPlus, IconRefresh, IconSend, IconStop, IconUser } from "./components/icons";
 import { Markdown } from "./components/markdown";
@@ -10,7 +10,7 @@ import { ModelPicker } from "./components/model-picker";
 import { ShareCardView, type ApprovedShare } from "./components/share-card";
 import { ListingName } from "./components/listing-name";
 import { ShareDialog, type ShareRequest } from "./components/share-dialog";
-import { Sidebar } from "./components/sidebar";
+import { Sidebar, rememberChat } from "./components/sidebar";
 import { Toasts, useToasts } from "./components/toasts";
 import {
   PROVIDER_LABEL, activeProvider, folderName, fullText, markFor, parseList, type AttachmentInfo, type ChatState, type Message, type OfficeInfo,
@@ -62,6 +62,7 @@ export default function ChatPage() {
 
   const show = useCallback((next: ChatState) => {
     setState(next);
+    rememberChat(next.sessionId);
     const url = `/?session=${next.sessionId}`;
     if (window.location.pathname + window.location.search !== url) window.history.replaceState(null, "", url);
   }, []);
@@ -487,10 +488,15 @@ export default function ChatPage() {
             <IconMenu />
           </button>
           <div className="title-block">
-            <h1 title={state?.title ?? ""}>{state?.title ?? "Yeni sohbet"}</h1>
+            <div className="title-row">
+              <h1 title={state?.title ?? ""}>{shorten(state?.title ?? "Yeni sohbet")}</h1>
+              {/* The title of an earlier chat is its date; its topic goes beside it. */}
+              {pastDay && state.topic && (
+                <span className="muted subline-text" title={state.topic}>{shorten(state.topic)}</span>
+              )}
+            </div>
             {state && (
               <div className="subline">
-                <span className="muted subline-text" title={pastDay ? state.topic ?? "" : ""}>{pastDay ? state.topic ?? longDay(state.day) : longDay(state.day)}</span>
                 {office && (
                   <label className="customer-pick" title={office.exists ? office.root : `Ofis klasörü bulunamadı: ${office.root}`}>
                     <IconUser />
@@ -513,9 +519,6 @@ export default function ChatPage() {
             )}
           </div>
           <button className="ghost share-top" onClick={() => setSharing(true)} disabled={busy || !office?.exists}>Paylaşım hazırla</button>
-          <button className="icon-button new-top" onClick={newChat} aria-label="Yeni sohbet" title="Yeni sohbet (Ctrl+Shift+O)">
-            <IconPlus />
-          </button>
           <ModelPicker
             selection={state?.selection ?? null}
             active={active}
@@ -629,7 +632,7 @@ export default function ChatPage() {
                 }}
                 placeholder={`${label} için mesajınızı yazın…`}
                 aria-label="Mesaj"
-                rows={2}
+                rows={1}
               />
               {busy ? (
                 <button className="danger big" onClick={stop}><IconStop /> Durdur</button>
@@ -637,13 +640,11 @@ export default function ChatPage() {
                 <button className="primary big" onClick={() => send()} disabled={!text.trim() || uploading > 0}><IconSend /> Gönder</button>
               )}
             </div>
-            <p className="hint">
-              {uploading > 0
-                ? "Dosyalar ekleniyor…"
-                : busy && !busyHere
-                  ? "Başka bir sohbette cevap hazırlanıyor; bitince buradan devam edebilirsiniz."
-                  : "Enter ile gönderin, yeni satır için Shift + Enter. Dosya eklemek için +, sürükleyip bırakma ya da Ctrl + V."}
-            </p>
+            {(uploading > 0 || (busy && !busyHere)) && (
+              <p className="hint" role="status">
+                {uploading > 0 ? "Dosyalar ekleniyor…" : "Başka bir sohbette cevap hazırlanıyor; bitince buradan devam edebilirsiniz."}
+              </p>
+            )}
           </footer>
       </div>
 

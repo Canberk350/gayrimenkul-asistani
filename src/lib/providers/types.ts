@@ -1,3 +1,5 @@
+import type { QuickConfig } from "../config";
+
 // Every CLI implements the same interface (PROMPT.md 4.1).
 
 export type ErrorKind =
@@ -55,6 +57,8 @@ export interface RunContext {
   denyRead: string[];
   /** Pictures to send along with the message, for a CLI that cannot open files itself. */
   images?: string[];
+  /** Give up early instead of waiting or starting again; another AI is ready to take over. */
+  quick?: QuickConfig;
 }
 
 export interface Provider {

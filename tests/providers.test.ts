@@ -120,12 +120,12 @@ describe("config/providers.json", async () => {
     expect(all).not.toMatch(/dangerously|yolo|approval_policy|bypass|full-auto|danger-full-access|workspace-write/i);
   });
 
-  it("lets the AIs only read: no command, write or web tools anywhere", () => {
+  it("lets the AIs only read: no command, write or page-opening tools anywhere", () => {
     const codex = config.providers.codex.args;
     expect(codex[codex.indexOf("--sandbox") + 1]).toBe("read-only");
     expect(codex).toContain("shell_tool");
     const grok = config.providers.grok.args;
-    expect(grok[grok.indexOf("--tools") + 1]).toBe("read_file,list_dir");
+    expect(grok[grok.indexOf("--tools") + 1]).toBe("read_file,list_dir,web_search");
     for (const tool of ["Bash", "Edit", "Write", "MCPTool", "WebFetch"]) expect(grok).toContain(tool);
     expect(Number(grok[grok.indexOf("--max-turns") + 1])).toBeLessThanOrEqual(12);
     const agy = JSON.stringify(config.providers.agy.files);

@@ -1,5 +1,12 @@
 # İlerleme
 
+## Paylaşımda bekleme yok, WhatsApp Durum, Grok'a arama (26 Aralık 2026)
+
+- **Sebep:** agy bir cevap için birçok sunucu isteği yapıyor (bak, oku, düşün, yaz), her biri 503 sırasına girebiliyor; yeniden başlatma yapılan işi de siliyordu, araya giren başarılı adım sayacı sıfırlıyordu.
+- **Paylaşım işlerinde** (`routing.sharing`, `runQuick`): yeniden başlatma yok. Toplam sıra bekleme 5 sn, 25 sn sessizlik ya da toplam 60 sn aşılırsa sıradaki yapay zeka alır: Gemini, ChatGPT, Grok. Yoğun olan 10 dakika sona kalır. Giriş, zaman aşımı gibi hatalarda da geçilir; ağ hatası ve Durdur geçirmez. Klasördeki metin dosyaları mesaja konur ki Gemini daha az istek yapsın. Diğer işlerde eski davranış sürüyor.
+- **Grok:** `web_search` açıldı. `web_fetch`, kabuk, yazma ve silme kapalı; dosyayı uygulama oluşturur. Hazırladığı paylaşımı uygulama forma doldurmaz (`fillsForms: false`).
+- **WhatsApp:** kişi varsa mesaj; "paylaş" ise Durum (`tür: durum`), yalnızca fotoğraf/video. Dosyanın yolu panoya konur, WhatsApp'ın dosya penceresine yapıştırılır. Durum için hazır bağlantı yok; adımlar WhatsApp yardım sayfasından, gerçek hesapta denenmedi.
+
 ## İlan açma ve bitirme (26 Aralık 2026)
 
 - Babamın düzeni: `İLANLARIM/AKTİF İLANLARIM/<ilan>`; `config/office.json` buna göre. Eski adlar da bulunur.

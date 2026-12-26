@@ -44,7 +44,7 @@ Merhaba Canberk Bey,
 Fiyat: 5.250.000 TL & krediye uygun
 \`\`\``;
 
-function chatAnswering(answer: string, opener: (t: { url?: string; files?: string[] }) => Promise<void>, publisher?: Publisher) {
+function chatAnswering(answer: string, opener: (t: { url?: string; files?: string[]; text?: string }) => Promise<void>, publisher?: Publisher) {
   const provider: Provider = {
     id: "agy", label: "Gemini", readsFiles: true, isAvailable: () => true, modelId: (c) => c.model,
     run: async () => ({ exitCode: 0, stdout: answer, stderr: "", ms: 1, timedOut: false, cancelled: false }),
@@ -126,6 +126,23 @@ describe("sharing", () => {
     expect(fullText({ title: "", text: "a", tags: "" })).toBe("a");
   });
 
+  it("shares in WhatsApp Status with the file's place on the clipboard; a message to a person stays a message", async () => {
+    const opened: { url?: string; files?: string[]; text?: string }[] = [];
+    const file = "dosya: MÜŞTERİLER/ÖRNEK/tanıtım videosu.mp4";
+    // The AI forgot "tür: durum"; the user said "paylaş" and named nobody.
+    const chat = chatAnswering(`\`\`\`paylaş\nplatform: whatsapp\n${file}\n\`\`\``, async (t) => void opened.push(t));
+    const { shares: [card] } = await chat.send("Bu videoyu WhatsApp'ta paylaş");
+    expect(card).toMatchObject({ kind: "durum", text: "", fills: false });
+    expect(card.steps[0]).toContain("Durum");
+    await chat.startShare(card.id, {});
+    expect(opened).toEqual([{ url: "whatsapp://", text: expect.stringMatching(/ÖRNEK\\tanıtım videosu\.mp4$/) }]);
+
+    const person = await chatAnswering(`\`\`\`paylaş\nplatform: whatsapp\nkişi: Ayşe\n${file}\n\`\`\``, async () => {}).send("Ayşe ile paylaş");
+    expect(person.shares.at(-1)!.kind).toBeNull();
+    const empty = await chatAnswering("```paylaş\nplatform: whatsapp\ntür: durum\nmetin: Satılık\n```", async () => {}).send("durumda paylaş");
+    expect(empty.messages.at(-1)!.content).toContain("fotoğraf ya da video gerekiyor");
+  });
+
   it("refuses files outside the office and unknown platforms, and says so", async () => {
     const chat = chatAnswering("```paylaş\nplatform: instagram\ntür: Hikaye\ndosya: ../gizli.txt\nmetin: x\n```\n\n```paylaş\nplatform: tiktok\nmetin: y\n```", async () => {});
     const state = await chat.send("paylaş");
@@ -137,6 +154,6 @@ describe("sharing", () => {
 
   it("only ever opens https pages or WhatsApp", () => {
     const urls = Object.values(loadPlatforms()).flatMap((p) => [p.url, ...Object.values(p.kinds ?? {}).map((k) => k.url)]);
-    expect(urls.every((u) => /^https:\/\/|^whatsapp:\/\/send$/.test(u))).toBe(true);
+    expect(urls.every((u) => /^https:\/\/|^whatsapp:\/\/(send)?$/.test(u))).toBe(true);
   });
 });

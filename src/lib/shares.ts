@@ -24,6 +24,23 @@ export function loadPlatforms(): Record<string, PlatformConfig> {
   return JSON.parse(readFileSync(path.join(projectRoot, "config", "platforms.json"), "utf8"));
 }
 
+/** A photo or video in the user's WhatsApp Status, seen by their contacts; not a message to a person. */
+export const isStatus = (share: { platform: string; kind: string | null }) => share.platform === "whatsapp" && share.kind === "durum";
+
+/**
+ * "WhatsApp'ta paylaş" means the Status, "Ayşe'ye gönder" a message. The AI says which; when it
+ * did not and named nobody, the user's own word decides.
+ */
+export function whatsappKind(draft: ShareDraft, lastUserText: string): string | null {
+  if (draft.platform !== "whatsapp") return draft.kind;
+  if (draft.kind === "durum") return "durum";
+  if (draft.kind || draft.person || draft.phone || draft.files.length === 0) return null;
+  return /payla[şs]|\bdurum/i.test(lastUserText) ? "durum" : null;
+}
+
+/** What the file window's name box takes: one path, or several in quotes. */
+export const pathsForDialog = (files: string[]) => (files.length === 1 ? files[0] : files.map((f) => `"${f}"`).join(" "));
+
 export function pageFor(platform: PlatformConfig, kind: string | null): PlatformPage {
   return (kind && platform.kinds?.[kind]) || platform;
 }
@@ -134,21 +151,22 @@ export function whatsappLink(base: string, text: string, phone: string | null): 
   return { url: phone ? `${base}?phone=${phone}` : `${base}?text=`, hasText: false };
 }
 
-export type Opener = (target: { url?: string; files?: string[] }) => Promise<void>;
+export type Opener = (target: { url?: string; files?: string[]; text?: string }) => Promise<void>;
 
 // Values travel in environment variables, never inside the script, so no text is run as a command.
 const SCRIPT = `$ErrorActionPreference='Stop'
 if ($env:EMLAK_FILES) { $f = ConvertFrom-Json $env:EMLAK_FILES; Set-Clipboard -LiteralPath ([string[]]@($f)) }
+if ($env:EMLAK_TEXT) { Set-Clipboard -Value $env:EMLAK_TEXT }
 if ($env:EMLAK_URL) { Start-Process $env:EMLAK_URL }`;
 
-/** Puts files on the clipboard as Explorer's Ctrl+C does, then opens the link in its own program. */
-export const openInWindows: Opener = async ({ url, files }) => {
+/** Puts files (as Explorer's Ctrl+C does) or a text on the clipboard, then opens the link in its own program. */
+export const openInWindows: Opener = async ({ url, files, text }) => {
   await promisify(execFile)(
     "powershell.exe",
     ["-NoProfile", "-NonInteractive", "-STA", "-EncodedCommand", Buffer.from(SCRIPT, "utf16le").toString("base64")],
     {
       windowsHide: true, timeout: 20_000,
-      env: { ...process.env, EMLAK_URL: url ?? "", EMLAK_FILES: files?.length ? JSON.stringify(files) : "" },
+      env: { ...process.env, EMLAK_URL: url ?? "", EMLAK_TEXT: text ?? "", EMLAK_FILES: files?.length ? JSON.stringify(files) : "" },
     },
   );
 };

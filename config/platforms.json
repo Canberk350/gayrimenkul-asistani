@@ -6,7 +6,18 @@
       "Açılan pencerede kişiyi seçin (numara yazıldıysa sohbet kendiliğinden açılır).",
       "Mesaj kutusuna tıklayıp Ctrl + V'ye basın; video ve fotoğraflar eklenir.",
       "Kontrol edip Gönder'e basın."
-    ]
+    ],
+    "kinds": {
+      "durum": {
+        "url": "whatsapp://",
+        "steps": [
+          "WhatsApp'ta soldaki Durum (yuvarlak) simgesine, sonra Durumum'a basın.",
+          "Fotoğraflar ve videolar'ı seçin; dosya penceresi açılır.",
+          "Dosya adı kutusunda Ctrl + V'ye, sonra Enter'a basın; dosyanın yeri kopyalandı.",
+          "Kontrol edip gönder okuna basın. Durum, WhatsApp'taki gizlilik ayarınıza göre kişilerinize görünür."
+        ]
+      }
+    }
   },
   "instagram": {
     "label": "Instagram",

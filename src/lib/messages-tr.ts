@@ -27,6 +27,8 @@ export function errorText(kind: ErrorKind, label: string): string {
 /** The AI stayed busy after every try; its allowance is not used up, so only this message moves on. */
 export const busySwitchText = (label: string, next: string) => `${label} şu an çok yoğun, bu mesajı ${next} cevaplıyor.`;
 
+export const failedSwitchText = (label: string, next: string) => `${label} şu an cevap veremedi, bu mesajı ${next} cevaplıyor.`;
+
 /** The line shown while an answer is being prepared. */
 export function progressText(p: Progress, label: string): string {
   switch (p.phase) {

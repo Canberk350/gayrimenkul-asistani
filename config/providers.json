@@ -24,7 +24,15 @@
       "evrak",
       "fotoğraf",
       "pazarlama"
-    ]
+    ],
+    "sharing": {
+      "_comment": "Paylaşım işlerinde sıra beklenmez: toplam bekleme waitMs'i geçerse, silentMs boyunca hiç ses çıkmazsa ya da iş totalMs'i aşarsa sıradaki yapay zeka alır. Yoğun olan busyMinutes boyunca paylaşımda sona kalır.",
+      "keywords": ["paylaş", "instagram", "facebook", "linkedin", "youtube", "whatsapp", "reels", "hikaye", "hashtag"],
+      "waitMs": 5000,
+      "silentMs": 25000,
+      "totalMs": 60000,
+      "busyMinutes": 10
+    }
   },
   "switching": {
     "_comment": "Sıfırlanma zamanı bilinmeyen bir kota hatasından sonra o sağlayıcı bu kadar dakika denenmez.",
@@ -133,6 +141,10 @@
         "strong": {
           "model": "gemini-helium",
           "effort": "high"
+        },
+        "share": {
+          "model": "gemini-helium",
+          "effort": "medium"
         }
       }
     },
@@ -202,12 +214,18 @@
         "strong": {
           "model": "gpt-6-luna",
           "effort": "high"
+        },
+        "share": {
+          "model": "gpt-6-luna",
+          "effort": "medium"
         }
       }
     },
     "grok": {
       "label": "Grok",
       "command": "grok",
+      "fillsForms": false,
+      "note": "web_search aracın varsa internette arama yapabilirsin; yoksa arama aracı arama, elindeki bilgiyle yaz. Aramayı yalnızca genel bilgi için kullan: semt, ulaşım, piyasa, güncel etiketler. Aramaya müşteri adı, telefon, açık adres, kimlik ya da tapu bilgisi yazma. Hesaplara giremez, sayfa açamaz, form dolduramazsın.",
       "timeoutMs": 300000,
       "args": [
         "-p",
@@ -217,11 +235,12 @@
         "--no-subagents",
         "--no-memory",
         "--no-plan",
-        "--disable-web-search",
         "--permission-mode",
         "dontAsk",
         "--tools",
-        "read_file,list_dir",
+        "read_file,list_dir,web_search",
+        "--allow",
+        "WebSearch",
         "--deny",
         "Bash",
         "--deny",
@@ -248,6 +267,10 @@
         "strong": {
           "model": "grok-4.7",
           "effort": "high"
+        },
+        "share": {
+          "model": "grok-4.7",
+          "effort": "low"
         }
       }
     }

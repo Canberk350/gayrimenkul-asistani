@@ -26,6 +26,23 @@ const agy = (counter: string, okAfter: number, maxRestarts: number, workAt = 0) 
 });
 const choice = { model: "m", effort: "low" };
 
+describe("sharing work", () => {
+  const quick = { waitMs: 400, silentMs: 5000, totalMs: 8000 };
+  const run = async (counter: string, okAfter: number) => {
+    const provider = agy(path.join(dir, counter), okAfter, 9);
+    const at = Date.now();
+    const result = await provider.run("soru", choice, new AbortController().signal, { cwd: dir, readable: [], denyRead: [], quick });
+    return { kind: provider.classifyError(result, provider.parseOutput(result)), overloaded: result.overloaded, ms: Date.now() - at };
+  };
+  it("gives up after the short wait, without starting again", async () => {
+    const busy = await run("q1", 9);
+    expect(busy).toMatchObject({ kind: "rate_limit", overloaded: true });
+    expect(busy.ms).toBeLessThan(4000);
+    expect(readFileSync(path.join(dir, "q1"), "utf8")).toBe("x");
+    expect((await run("q2", 1)).kind).toBeNull();
+  });
+});
+
 describe("a stuck Gemini", () => {
   it("is stopped and asked again until it answers", async () => {
     const counter = path.join(dir, "a");

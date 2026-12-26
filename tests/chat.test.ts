@@ -377,6 +377,25 @@ describe("switching between AIs", () => {
     expect((await chat.send("bir daha")).messages.at(-1)!.provider).toBe("agy");
   });
 
+  it("sharing work goes to the next AI whatever failed, and a full AI is not asked first again for a while", async () => {
+    let at = NOW;
+    const busy = fakeProvider(async () => process_({ exitCode: null, overloaded: true }), "agy", "Gemini");
+    const signedOut = fakeProvider(async () => process_({ exitCode: 1, stderr: "Error: not signed in" }), "codex", "ChatGPT");
+    const grok = fakeProvider(async () => answer("Hazır."), "grok", "Grok");
+    const config = testConfig([busy.provider, signedOut.provider, grok.provider]);
+    const sharing = { keywords: ["paylaş"], waitMs: 1, silentMs: 1, totalMs: 1, busyMinutes: 10 };
+    const chat = serviceWith([busy.provider, signedOut.provider, grok.provider], { now: () => at, config: { ...config, routing: { ...routing, sharing } } });
+    const state = await chat.send("Bu ilanı paylaş");
+    expect(state.messages.slice(1).map((m) => m.content)).toEqual([
+      "Gemini şu an çok yoğun, bu mesajı ChatGPT cevaplıyor.", "ChatGPT şu an cevap veremedi, bu mesajı Grok cevaplıyor.", "Hazır.",
+    ]);
+    await chat.send("Bir daha paylaş");
+    expect([busy, signedOut, grok].map((p) => p.prompts.length)).toEqual([1, 2, 2]);
+    at = new Date(NOW.getTime() + 11 * 60_000);
+    await chat.send("Şimdi paylaş");
+    expect(busy.prompts).toHaveLength(2);
+  });
+
   it("rate limits and sign-in problems do not switch either", async () => {
     let call = 0;
     const gemini = fakeProvider(async () =>

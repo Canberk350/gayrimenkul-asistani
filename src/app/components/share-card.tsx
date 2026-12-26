@@ -27,7 +27,7 @@ interface Props {
 
 type Step = "title" | "text" | "tags" | "cover" | "check";
 const HEADING: Record<Step, string> = {
-  title: "Videonun adı", text: "Metin", tags: "Etiketler", cover: "Kapak fotoğrafı", check: "Son kontrol",
+  title: "Başlık", text: "Metin", tags: "Etiketler", cover: "Kapak fotoğrafı", check: "Son kontrol",
 };
 
 /** The user approves one thing at a time; only the last button starts anything, and it never sends. */
@@ -43,7 +43,8 @@ export function ShareCardView({ share, publish, disabled, onStart, onOpen, onCop
   const whatsapp = share.platform === "whatsapp";
   const video = share.files.length === 1 && /\.(mp4|m4v|mov|webm)$/i.test(share.files[0].name);
   const hasCover = video && share.kind !== "hikaye" && (share.platform === "instagram" || share.platform === "youtube");
-  const steps: Step[] = whatsapp ? ["text", "check"] : ["title", "text", "tags", ...(hasCover ? ["cover" as const] : []), "check"];
+  const status = whatsapp && share.kind === "durum";
+  const steps: Step[] = status && !share.text ? ["check"] : whatsapp ? ["text", "check"] : ["title", "text", "tags", ...(hasCover ? ["cover" as const] : []), "check"];
   const step = steps[Math.min(index, steps.length - 1)];
 
   useEffect(() => {
@@ -105,7 +106,10 @@ export function ShareCardView({ share, publish, disabled, onStart, onOpen, onCop
           )}
           {step === "check" && (
             <>
-              <div className="share-text">{all || "(metin yok)"}</div>
+              {all && <div className="share-text">{all}</div>}
+              {status && (video
+                ? <video className="share-cover" controls preload="metadata" src={`/api/share/video?share=${share.id}`} />
+                : <img className="share-cover" src={`/api/share/video?share=${share.id}`} alt="Durumda paylaşılacak fotoğraf" />)}
               {chosen && <img className="share-cover" src={chosen.url} alt="Seçilen kapak" />}
               {share.opened_at && <p className="share-warning">Bu paylaşımı {dateTime(share.opened_at)} tarihinde açtınız. İki kez paylaşmamaya dikkat edin.</p>}
             </>
@@ -122,14 +126,14 @@ export function ShareCardView({ share, publish, disabled, onStart, onOpen, onCop
         </>
       ) : (
         <>
-          <div className="share-text">{fullText(share)}</div>
+          {fullText(share) && <div className="share-text">{fullText(share)}</div>}
           {mine && <p className={mine.state === "stopped" ? "share-warning" : "share-status"} role="status">{mine.text}{mine.state === "running" ? "…" : ""}</p>}
           {!mine && share.opened_at && <p className="share-warning">Bu paylaşımı {dateTime(share.opened_at)} tarihinde açtınız. İki kez paylaşmamaya dikkat edin.</p>}
           {(!share.fills || mine?.state === "stopped") && <ol className="share-steps">{share.steps.map((s) => <li key={s}>{s}</li>)}</ol>}
           <div className="move-actions">
             {mine?.state === "stopped" && <button className="primary" disabled={disabled} onClick={onOpen}>{share.label} aç, kendim yapayım</button>}
             {!share.fills && <button className="primary" disabled={disabled} onClick={onOpen}>{share.label} aç</button>}
-            <button className="ghost" onClick={() => onCopy(fullText(share))}><IconCopy /> Metni kopyala</button>
+            {fullText(share) && <button className="ghost" onClick={() => onCopy(fullText(share))}><IconCopy /> Metni kopyala</button>}
             {share.files.length > 0 && <button className="ghost" onClick={() => onShow("show")}><IconFolder /> Dosyayı göster</button>}
             {share.has_cover && <button className="ghost" onClick={() => onShow("cover")}><IconFolder /> Kapağı göster</button>}
             <button className="ghost" disabled={mine?.state === "running"} onClick={() => { setIndex(0); setEditing(true); }}>Değiştir ya da yeniden başlat</button>

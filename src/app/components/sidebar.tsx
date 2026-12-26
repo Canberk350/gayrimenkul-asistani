@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { dayLabel } from "./format";
 import { IconHelp, IconPlus, IconSearch, IconSettings } from "./icons";
 import { ThemeSwitch } from "./theme";
@@ -22,10 +22,29 @@ interface Props {
   onClose: () => void;
 }
 
+const LAST_CHAT = "emlak-last-chat";
+/** The chat on screen, so the logo can lead back to it from the settings and the guide. */
+export function rememberChat(id: number) {
+  try {
+    localStorage.setItem(LAST_CHAT, String(id));
+  } catch {
+    // Storage may be switched off; the logo then opens today's chat.
+  }
+}
+
 const fold = (s: string) => s.toLocaleLowerCase("tr-TR");
 
 export function Sidebar({ sessions, currentId, today, page, open, onSelect, onNew, onClose }: Props) {
   const [query, setQuery] = useState("");
+  const [lastChat, setLastChat] = useState("/");
+  useEffect(() => {
+    try {
+      const id = Number(localStorage.getItem(LAST_CHAT));
+      if (Number.isInteger(id) && id > 0) setLastChat(`/?session=${id}`);
+    } catch {
+      // Today's chat.
+    }
+  }, []);
 
   // Grouped by day, newest first, as Claude and ChatGPT do.
   const groups = useMemo(() => {
@@ -36,14 +55,17 @@ export function Sidebar({ sessions, currentId, today, page, open, onSelect, onNe
     return [...byDay].sort(([a], [b]) => b.localeCompare(a));
   }, [sessions, query]);
 
+  const logo = <><span className="mark" aria-hidden>E</span><span>Emlak Asistanı</span></>;
+
   return (
     <>
       <div className={`scrim${open ? " open" : ""}`} onClick={onClose} aria-hidden />
       <aside className={`sidebar${open ? " open" : ""}`}>
-        <div className="brand">
-          <span className="mark" aria-hidden>E</span>
-          <span>Emlak Asistanı</span>
-        </div>
+        {page === "chat" ? (
+          <button className="brand" onClick={onClose}>{logo}</button>
+        ) : (
+          <Link className="brand" href={lastChat} title="Sohbete dön">{logo}</Link>
+        )}
 
         {page === "chat" && onNew ? (
           <button className="primary wide new-chat" onClick={onNew}><IconPlus /> Yeni sohbet</button>

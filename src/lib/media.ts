@@ -1,15 +1,18 @@
 import { createReadStream, readdirSync, statSync } from "node:fs";
 import path from "node:path";
 import { Readable } from "node:stream";
-import type { OfficeConfig } from "./office";
+import { listPictures, type OfficeConfig } from "./office";
 
 // Videos of the office for the share screen: the list to pick from, and the bytes for the player.
 
 const TYPES: Record<string, string> = {
+  ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".png": "image/png", ".webp": "image/webp",
   ".mp4": "video/mp4", ".m4v": "video/mp4", ".mov": "video/quicktime", ".webm": "video/webm",
 };
 const MAX_VIDEOS = 500;
-export const isVideo = (name: string) => path.extname(name).toLowerCase() in TYPES;
+const typeOf = (name: string) => TYPES[path.extname(name).toLowerCase()];
+export const isMedia = (name: string) => typeOf(name) !== undefined;
+export const isVideo = (name: string) => typeOf(name)?.startsWith("video/") === true;
 
 export interface OfficeVideo {
   /** From the office folder, with "/". */
@@ -43,11 +46,19 @@ export function listVideos(office: OfficeConfig): OfficeVideo[] {
   return found.sort((a, b) => a.path.localeCompare(b.path, "tr", { numeric: true }));
 }
 
+/** The pictures in one listing's folder, newest first: a listing card just made comes on top. */
+export function listListingPictures(office: OfficeConfig, dir: string): OfficeVideo[] {
+  return listPictures(dir, "").filter((p) => isMedia(p.path))
+    .map((p) => ({ full: p.path, stat: statSync(p.path) }))
+    .sort((a, b) => b.stat.mtimeMs - a.stat.mtimeMs).slice(0, MAX_VIDEOS)
+    .map(({ full, stat }) => ({ path: path.relative(office.root, full).replaceAll("\\", "/"), bytes: stat.size }));
+}
+
 /** The file, or the part of it a video player asks for with a Range header. */
 export function mediaResponse(file: string, range: string | null): Response {
   const size = statSync(file).size;
   const headers: Record<string, string> = {
-    "content-type": TYPES[path.extname(file).toLowerCase()] ?? "application/octet-stream",
+    "content-type": typeOf(file) ?? "application/octet-stream",
     "accept-ranges": "bytes", "cache-control": "no-store", "x-content-type-options": "nosniff",
     "cross-origin-resource-policy": "same-origin",
   };
