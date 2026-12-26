@@ -121,7 +121,7 @@ export function ShareCardView({ share, publish, disabled, onStart, onOpen, onCop
               : <button className="primary" disabled={step === "cover" && frames === null} onClick={() => setIndex(index + 1)}>Tamam, devam</button>}
           </div>
           {step === "check" && (
-            <p className="muted small">{share.fills ? "Chrome açılır ve form doldurulur. Paylaş'a siz basarsınız." : whatsapp && !status && share.files.length > 0 ? "WhatsApp açılır; metin ve dosya eklenir. Gönder'e siz basarsınız." : `${share.label} açılır. Son tuşa siz basarsınız.`}</p>
+            <p className="muted small">{share.fills ? "Chrome açılır ve form doldurulur. Paylaş'a siz basarsınız." : status ? "WhatsApp açılır ve dosya Durum'a eklenir. Göndermeye siz basarsınız." : whatsapp && share.files.length > 0 ? "WhatsApp açılır; metin ve dosya eklenir. Gönder'e siz basarsınız." : `${share.label} açılır. Son tuşa siz basarsınız.`}</p>
           )}
         </>
       ) : (

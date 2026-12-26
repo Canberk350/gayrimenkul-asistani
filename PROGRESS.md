@@ -4,8 +4,8 @@
 
 - **Dal:** iş `ai-media-automation` dalında. `guncelle.cmd` artık bu dalı izler (`UPDATE_BRANCH`, `scripts/update.mjs`); dal GitHub'dan silinirse `main`'e döner. Babamda geçiş için bir kez **iki defa** çalıştırılmalı.
 - **`src/lib/whatsapp.ts`:** sohbet metni hazır açılır, Windows erişilebilirlik arayüzüyle (UIA) içinde bizim metnimiz olan mesaj kutusu beklenir, yalnızca oraya Ctrl+V yapılır. Başka tuşa ve Gönder'e basılmaz. Kutu bulunamazsa durur, elle yapılacak adımı yazar.
-- Sahte bir pencerede üç durum denendi (numaralı, kişi seçmeli, açıklaması boş). **Gerçek WhatsApp'ta denenmedi:** önizlemenin tanınması ve metnin açıklamaya geçmesi orada doğrulanmalı.
-- **Durum** hâlâ elle: düğme adları gerçek WhatsApp'ta görülmeden otomatik yapılmadı.
+- **Gerçek WhatsApp'ta denendi** (2.2649, Türkçe): kişiye mesaj 4,7 sn, metin açıklamaya geçti. Kişi seçmeli akış yalnızca sahte pencerede denendi.
+- **Durum** da otomatik: Durum → Durum ekle → Fotoğraflar ve Videolar → dosya penceresi. Fotoğraf 7,7 sn, video 5,9 sn; önizlemede duruyor, gönder okuna basılmıyor (adında gönder/paylaş geçen düğmeye basmayı kod reddeder). Düğme adları `config/platforms.json`'da; WhatsApp bir adı değiştirirse oraya eklenir.
 - **"Dosyayı göster" Belgelerim'i açıyordu:** yolda boşluk olunca Node bütün parametreyi tırnağa alıyor, Explorer anlamıyordu (`src/lib/reveal.ts`).
 
 ## Paylaşımda bekleme yok, WhatsApp Durum, Grok'a arama (26 Aralık 2026)

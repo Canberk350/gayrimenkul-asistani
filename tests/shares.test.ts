@@ -179,6 +179,16 @@ describe("sharing", () => {
     expect(opened).toHaveLength(1);
   });
 
+  it("puts a file into WhatsApp Status through buttons that never send", async () => {
+    const jobs: AttachJob[] = [];
+    const attacher: Attacher = { status: () => null, clear: () => undefined, start: async (job) => void jobs.push(job) };
+    const chat = chatAnswering("```paylaş\nplatform: whatsapp\ntür: durum\ndosya: MÜŞTERİLER/ÖRNEK/tanıtım videosu.mp4\n```", async () => {}, undefined, attacher);
+    const { shares: [card] } = await chat.send("durumda paylaş");
+    await chat.startShare(card.id, {});
+    expect(jobs).toMatchObject([{ url: "whatsapp://", status: { status: expect.arrayContaining(["Durum"]) } }]);
+    expect(Object.values(jobs[0].status!).flat().some((n) => /gönder|paylaş|send|share|post/i.test(n))).toBe(false);
+  });
+
   it("quotes only the path for Explorer, so a folder with spaces does not open Documents", () => {
     expect(revealArgument("C:/Ofis/AKTİF İLANLARIM/video, son.mp4")).toBe('/select,"C:\\Ofis\\AKTİF İLANLARIM\\video, son.mp4"');
   });

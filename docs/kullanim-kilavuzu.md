@@ -29,7 +29,7 @@ Asistan bilmediği bilgiyi (fiyat, metrekare, kat…) uydurmaz, size sorar. Bilm
 4. Instagram'da ayrı bir Chrome penceresi açılır ve form kendiliğinden dolar. **İlk seferde** o pencerede Instagram'a bir kez giriş yapın; asistan şifrenizi görmez.
 5. "Hazır" yazınca pencereyi kontrol edin ve **Paylaş**'a siz basın. Bir şey bulunamazsa asistan durur ve ne yapacağınızı yazar.
 
-**WhatsApp Durum:** kartta dosyayı görüp onaylayın. WhatsApp açılır; Durum'dan *Fotoğraflar ve videolar*'ı seçin, açılan pencerede **Ctrl + V** ve **Enter** yapın, sonra gönderin. Bir kişiye mesaj atmak için: *"Bu ilanı WhatsApp'tan Ayşe Hanım'a gönder."*
+**WhatsApp Durum:** kartta dosyayı görüp onaylayın. WhatsApp açılır ve dosya Durum'a kendiliğinden eklenir; o sırada birkaç saniye fareye dokunmayın. Kontrol edip yeşil gönder okuna siz basın. Bir kişiye mesaj atmak için: *"Bu ilanı WhatsApp'tan Ayşe Hanım'a gönder."*
 
 Paylaşımda Gemini yoğunsa beklemeden ChatGPT, o da olmazsa Grok hazırlar. Grok hazırladıysa form kendiliğinden dolmaz; metni kopyalayıp karttaki adımları izleyin.
 

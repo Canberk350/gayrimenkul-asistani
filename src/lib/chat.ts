@@ -651,8 +651,9 @@ export function createChatService(deps: ChatDeps) {
     const link = status ? { url: pageFor(platform, share.kind).url, hasText: true } : whatsapp ? whatsappLink(platform.url, fullText(share), share.phone) : { url: pageFor(platform, share.kind).url, hasText: false };
     try {
       const paths = files.map((f) => f.path);
-      if (whatsapp && !status && attacher && files.length > 0 && fullText(share) && link.hasText) {
-        await attacher.start({ shareId: id, url: link.url, files: paths, text: fullText(share), hasPhone: Boolean(share.phone) });
+      const buttons = status ? pageFor(platform, share.kind).buttons : undefined;
+      if (whatsapp && attacher && files.length > 0 && (buttons || (!status && fullText(share) && link.hasText))) {
+        await attacher.start({ shareId: id, url: link.url, files: paths, text: fullText(share), hasPhone: Boolean(share.phone), status: buttons });
       } else await opener(status ? { url: link.url, text: pathsForDialog(paths) } : { url: link.url, files: whatsapp ? paths : [] });
     } catch (error) {
       // The command line of the error is noise; the link may hold a phone number.

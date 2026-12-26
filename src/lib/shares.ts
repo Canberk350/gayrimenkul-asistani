@@ -13,6 +13,8 @@ import type { Attachment } from "./uploads";
 interface PlatformPage {
   url: string;
   steps: string[];
+  /** WhatsApp Status: what the buttons on the way to the file window are called. */
+  buttons?: { status: string[]; add: string[]; media: string[] };
 }
 export interface PlatformConfig extends PlatformPage {
   label: string;

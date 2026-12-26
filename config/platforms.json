@@ -10,8 +10,13 @@
     "kinds": {
       "durum": {
         "url": "whatsapp://",
+        "buttons": {
+          "status": ["Durum", "Status"],
+          "add": ["Durum ekle", "Add status"],
+          "media": ["Fotoğraflar ve Videolar", "Fotoğraflar ve videolar", "Photos & videos", "Photos and videos"]
+        },
         "steps": [
-          "WhatsApp'ta soldaki Durum (yuvarlak) simgesine, sonra Durumum'a basın.",
+          "WhatsApp'ta soldaki Durum (yuvarlak) simgesine, sonra üstteki + düğmesine basın.",
           "Fotoğraflar ve videolar'ı seçin; dosya penceresi açılır.",
           "Dosya adı kutusunda Ctrl + V'ye, sonra Enter'a basın; dosyanın yeri kopyalandı.",
           "Kontrol edip gönder okuna basın. Durum, WhatsApp'taki gizlilik ayarınıza göre kişilerinize görünür."
