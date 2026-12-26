@@ -77,7 +77,7 @@ describe.skipIf(!CHROME)("filling Instagram", () => {
   it.each(["?eski=1", "?gec=1"])("also with the older menu, and when the note about Reels comes late (%s)", async (query) => {
     const publisher = publisherFor(query);
     await publisher.start(job());
-    expect(publisher.status()).toMatchObject({ state: "ready" });
+    expect(publisher.status()).toMatchObject({ state: "ready", text: expect.stringContaining("Hazır") });
     expect(fake.state()).toMatchObject({ crop: "Orijinal", step: "Yeni Reels videosu", shared: 0 });
     await publisher.close();
   });

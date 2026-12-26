@@ -113,7 +113,9 @@ function tools(page: Page, site: string, config: PublishConfig, forbidden?: stri
 export async function fillInstagram(page: Page, job: PublishJob, config: PublishConfig, report: (text: string) => void): Promise<void> {
   const { names, url } = config.instagram;
   const { named, appears, need, press, visit, write } = tools(page, "Instagram", config);
-  const dialog = page.getByRole("dialog").last();
+  // The window with the steps, not a note that lies over it (see "through").
+  const note = names.ok.map((n) => page.getByText(n, { exact: true })).reduce((a, b) => a.or(b));
+  const dialog = page.locator("[role=dialog]").filter({ hasNot: note }).last();
   const create = named(page, names.create);
   await visit(url, create, names.create[0], report);
 
@@ -136,25 +138,46 @@ export async function fillInstagram(page: Page, job: PublishJob, config: Publish
   await input.setInputFiles(job.files, { timeout: config.uploadWaitMs });
   const next = named(dialog, names.next);
   const ok = named(page, names.ok);
-  // For a video, a note ("Video gönderileri artık Reels videoları oldu") lies over the page, sometimes a moment later.
-  await page.addLocatorHandler(ok, () => safeClick(ok, config.stepWaitMs));
-  // Pressed only by this handler, right before the next click: "İleri" already stands behind the note.
-  await need(next, names.next[0], config.uploadWaitMs);
+  // For a video, a note ("Video gönderileri artık Reels videoları oldu") lies over the page, sometimes a
+  // moment later, and hides everything under it. So "Tamam" is looked for before every press and in between.
+  const through = async (target: Locator, what: string, timeout = config.stepWaitMs) => {
+    const deadline = Date.now() + timeout;
+    while (Date.now() < deadline) {
+      const now = (await ok.isVisible()) ? ok : (await target.isVisible()) ? target : null;
+      if (now) {
+        const done = await safeClick(now, 1500).then(() => true, (error) => {
+          if (error instanceof PublishStop) throw error;
+          return false; // covered in the meantime
+        });
+        if (done && now === target) return;
+      }
+      await new Promise((r) => setTimeout(r, 100));
+    }
+    await need(target, what, 1);
+    throw new PublishStop(`Instagram sayfasında "${what}" düğmesine basılamadı. Penceredeki sayfayı kontrol edin.`);
+  };
+  await need(next.or(ok).first(), names.next[0], config.uploadWaitMs);
 
   // Instagram crops to a square unless told otherwise. Not worth stopping for: the user sees it.
+  // The note may close the open menu, then it is opened once more.
+  const original = named(dialog, names.original);
   const crop = named(dialog, names.crop);
-  if (await crop.isVisible()) {
-    await safeClick(crop, config.stepWaitMs);
-    const original = named(dialog, names.original);
-    if (await appears(original, 3000)) await safeClick(original, config.stepWaitMs);
+  for (let i = 0; i < 2; i++) {
+    if (await ok.isVisible()) await safeClick(ok, config.stepWaitMs);
+    if (!(await appears(crop, 1500))) continue;
+    if (!(await original.isVisible())) await through(crop, names.crop[0]);
+    if (!(await appears(original, 3000))) continue;
+    if (await safeClick(original, 3000).then(() => true, () => false)) break;
   }
   // "İleri" is on every page of this window: the next one is pressed only after the page has changed.
   const heading = async () => `${await dialog.getAttribute("aria-label").catch(() => "")}|${(await dialog.innerText().catch(() => "")).trim().split("\n")[0]}`;
   const forward = async () => {
+    if (await ok.isVisible()) await safeClick(ok, config.stepWaitMs);
     const before = await heading();
-    await press(next, names.next[0]);
+    await through(next, names.next[0]);
     const deadline = Date.now() + config.stepWaitMs;
-    while ((await heading()) === before) {
+    while ((await ok.isVisible()) || (await heading()) === before) {
+      if (await ok.isVisible()) await safeClick(ok, 1500).catch(() => {});
       if (Date.now() > deadline) throw new PublishStop("Instagram sonraki adıma geçmedi. Penceredeki sayfayı kontrol edin.");
       await new Promise((r) => setTimeout(r, 100));
     }
