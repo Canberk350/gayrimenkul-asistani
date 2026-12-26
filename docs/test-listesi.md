@@ -18,7 +18,7 @@ Her maddeyi babam kendisi yapsın, ben yalnızca izleyeyim. Takıldığı, sordu
 - [ ] Cevabın altındaki (i) işaretine gelip hangi yapay zekanın cevap verdiğini gördü.
 
 ## 2. Müşteri klasörü ve dosyalar
-- [ ] `MÜŞTERİLER/İLANLAR/AKTİF İLANLAR/` içine bir ilan klasörü açıldı, sayfaya dönünce listede çıktı ve seçildi.
+- [ ] Yeni ilanın adı asistana yazıldı, `İLANLARIM/AKTİF İLANLARIM/` içinde klasörü açıldı ve üstteki listede çıktı. "Satıldı" yazılıp Taşı'ya basılınca listeden kalktı.
 - [ ] Ekran görüntüsünü Ctrl + V ile yapıştırdı, asistan içindekini okudu.
 - [ ] Beklerken noktaların yanında ne yapıldığı yazdı.
 - [ ] "Bu müşterinin klasöründe hangi belgeler var?" diye sordu, cevap klasörle uyuşuyor.

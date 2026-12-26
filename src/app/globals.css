@@ -355,7 +355,7 @@ button:disabled { opacity: 0.45; cursor: not-allowed; }
 .customer-pick:hover { border-color: var(--slate); }
 .customer-pick select {
   font: inherit; font-size: 15px; font-weight: 600; color: var(--ink); background: transparent; border: 0;
-  padding: 4px 6px; max-width: 260px; cursor: pointer; outline: none;
+  padding: 4px 6px; max-width: min(460px, 60vw); cursor: pointer; outline: none;
 }
 .customer-pick select option { background: var(--bg); color: var(--ink); }
 .customer-pick select:disabled { cursor: default; color: var(--muted); }

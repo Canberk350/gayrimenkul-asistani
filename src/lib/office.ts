@@ -11,9 +11,11 @@ import { dataRoot, projectRoot } from "./paths";
 export interface OfficeConfig {
   root: string;
   customersDir: string;
-  /** Holds listings, not a customer: MÜŞTERİLER/İLANLAR/AKTİF İLANLAR/<listing>/. */
+  /** Holds listings, not a customer: İLANLAR/AKTİF İLANLAR/<listing>/, beside or inside MÜŞTERİLER. */
   listingsDir: string;
   activeListingsDir: string;
+  /** Made inside a new listing's folder. */
+  newListingFolders?: string[];
   outputDir: string;
   outputExtensions: string[];
   treeMaxEntries: number;
@@ -50,42 +52,142 @@ export function listCustomers(office: OfficeConfig): string[] {
     return readdirSync(path.join(office.root, office.customersDir), { withFileTypes: true })
       .filter((e) => e.isDirectory() && visible(e.name))
       .map((e) => e.name)
-      .filter((name) => ![office.listingsDir, office.activeListingsDir].some((d) => fold(d) === fold(name)))
+      .filter((name) => !isActiveDir(office, name) && stem(name) !== stem(office.listingsDir))
       .sort((a, b) => a.localeCompare(b, "tr"));
   } catch {
     return [];
   }
 }
 
-/** How deep under MÜŞTERİLER the active listings folder may be: also finds <customer>/İLANLAR/AKTİF İLANLAR. */
-const LISTING_DEPTH = 3;
+/** How deep in the office the active listings folder may be, wherever it is. */
+const LISTINGS_DEPTH = 4;
+
+/** Letters and digits only, no accents: "Aktif İlanlar" and "AKTIF_ILANLAR" look alike. */
+export const plain = (name: string) => fold(name).normalize("NFD").replace(/[^A-Z0-9]/g, "");
+/** Without the plural and "-ım": İLANLAR, İLANLARIM and İLAN are the same folder to the user. */
+const stem = (name: string) => plain(name).replace(/LAR(IM)?$/, "");
+const isActiveDir = (office: OfficeConfig, name: string) => plain(name).startsWith(stem(office.activeListingsDir));
+
+/** Folders that hold one listing's papers and pictures, so their parent is a listing itself. */
+const CONTENT = /EVRAK|BELGE|TAPU|SOZLESME|FOTO|RESIM|GORSEL|VIDEO|SOSYAL|SECIL|RAPOR/;
+
+export function foldersIn(office: OfficeConfig, parts: string[]): { names: string[]; files: boolean } {
+  try {
+    const entries = readdirSync(path.join(office.root, ...parts), { withFileTypes: true }).filter((e) => visible(e.name));
+    return {
+      names: entries.filter((e) => e.isDirectory() && e.name !== office.outputDir).map((e) => e.name),
+      files: entries.some((e) => e.isFile() && !/^(desktop\.ini|thumbs\.db)$/i.test(e.name)),
+    };
+  } catch {
+    return { names: [], files: false };
+  }
+}
+
+/** A path from the office folder as chats store it: from MÜŞTERİLER, so "../İLANLAR/..." is beside it. */
+export const fromCustomers = (office: OfficeConfig, officePath: string) => path.posix.relative(office.customersDir, officePath);
 
 /**
- * Every folder inside an "AKTİF İLANLAR" folder, as a path under MÜŞTERİLER with "/" in it
- * ("İLANLAR/AKTİF İLANLAR/Bornova 3+1"). That "/" tells a listing from a customer name.
+ * Every listing inside an "AKTİF İLANLAR" folder (<listing>/, or <customer>/<listing>/), as a path from MÜŞTERİLER with "/" in it
+ * ("İLANLAR/AKTİF İLANLAR/Bornova 3+1", or "../İLANLAR/..." when it is beside MÜŞTERİLER).
+ * That "/" tells a listing from a customer name.
  */
 export function listActiveListings(office: OfficeConfig): string[] {
   const out: string[] = [];
-  const walk = (parts: string[]) => {
-    let names: string[];
-    try {
-      names = readdirSync(path.join(office.root, office.customersDir, ...parts), { withFileTypes: true })
-        .filter((e) => e.isDirectory() && visible(e.name)).map((e) => e.name);
-    } catch {
-      return;
+  for (const parts of activeDirs(office)) {
+    for (const name of foldersIn(office, parts).names) {
+      const inner = foldersIn(office, [...parts, name]);
+      // Only folders in it, none of them for papers or pictures: a customer with several listings.
+      const customer = !inner.files && inner.names.length > 0 && !inner.names.some((n) => CONTENT.test(plain(n)));
+      const found = customer ? inner.names.map((n) => [...parts, name, n]) : [[...parts, name]];
+      out.push(...found.map((p) => fromCustomers(office, p.join("/"))));
     }
-    if (parts.length > 0 && fold(parts[parts.length - 1]) === fold(office.activeListingsDir)) {
-      out.push(...names.filter((n) => n !== office.outputDir).map((n) => [...parts, n].join("/")));
-    } else if (parts.length < LISTING_DEPTH) {
-      for (const name of names) walk([...parts, name]);
+  }
+  return out.sort((a, b) => a.localeCompare(b, "tr"));
+}
+
+/** Every "AKTİF İLANLAR" folder, as path parts from the office folder. */
+export function activeDirs(office: OfficeConfig): string[][] {
+  const out: string[][] = [];
+  const walk = (parts: string[]) => {
+    const { names } = foldersIn(office, parts);
+    if (parts.length > 0 && isActiveDir(office, parts[parts.length - 1])) {
+      out.push(parts);
+    } else if (parts.length < LISTINGS_DEPTH) {
+      // The config's spelling of MÜŞTERİLER, so stored paths stay the same whatever the disk says.
+      const spell = (n: string) => (parts.length === 0 && fold(n) === fold(office.customersDir) ? office.customersDir : n);
+      for (const name of names) walk([...parts, spell(name)]);
     }
   };
   walk([]);
-  return out.sort((a, b) => a.localeCompare(b, "tr"));
+  return out;
 }
 
 export const isListing = (name: string) => name.includes("/");
 export const folderLabel = (name: string) => name.split("/").at(-1) ?? name;
+
+/** What a listing is called and whose it is; null where nobody wrote it down. */
+export interface ListingLabel {
+  title: string | null;
+  owner: string | null;
+}
+
+/** musteri-bilgileri.md, in the folder itself or in any folder directly inside it. */
+function infoFiles(dir: string): string[] {
+  const read = (d: string) => {
+    try {
+      return readdirSync(d, { withFileTypes: true }).filter((e) => visible(e.name));
+    } catch {
+      return [];
+    }
+  };
+  const top = read(dir);
+  const isInfo = (name: string) => /^MUSTERIBILGI.*(MD|TXT)$/.test(plain(name));
+  return [
+    ...top.filter((e) => e.isFile() && isInfo(e.name)).map((e) => path.join(dir, e.name)),
+    ...top.filter((e) => e.isDirectory()).flatMap((d) =>
+      read(path.join(dir, d.name)).filter((e) => e.isFile() && isInfo(e.name)).map((e) => path.join(dir, d.name, e.name))),
+  ];
+}
+
+/** "Mülk / Portföy Adı" and "Ad Soyad" from the customer's info file, if there is one. */
+function readInfo(dir: string): ListingLabel {
+  for (const file of infoFiles(dir)) {
+    let text: string;
+    try {
+      text = readFileSync(file, "utf8").slice(0, 20_000);
+    } catch {
+      continue;
+    }
+    const value = (key: string) => {
+      for (const line of text.split(/\r?\n/)) {
+        const [, name, rest] = /^[\s-]*([^:]+):\s*(.*)$/.exec(line.replaceAll("*", "")) ?? [];
+        if (name && fold(name).startsWith(fold(key))) return rest.trim() || null;
+      }
+      return null;
+    };
+    return { title: value("Mülk") ?? value("İlan Adı"), owner: value("Ad Soyad") };
+  }
+  return { title: null, owner: null };
+}
+
+/**
+ * The name given in the app wins, then the info file, then the folder. A folder that carries its
+ * owner's name says nothing about the listing, so its title stays empty.
+ */
+export function listingLabel(office: OfficeConfig, listing: string, given: Partial<ListingLabel> = {}): ListingLabel {
+  const parts = listing.split("/").filter((p) => p !== "..");
+  const folder = folderLabel(listing);
+  const info = readInfo(path.join(office.root, office.customersDir, ...listing.split("/")));
+  const active = parts.findIndex((p) => isActiveDir(office, p));
+  const parent = active >= 0 && parts.length - active > 2 ? parts[active + 1] // AKTİF İLANLAR/<customer>/<listing>
+    : !listing.startsWith("../") && active > 0 && stem(parts[0]) !== stem(office.listingsDir) ? parts[0] // <customer>/.../AKTİF İLANLAR/<listing>
+      : null;
+  // Nobody wrote the owner down: once the listing has a name of its own, the folder's name stays beside it.
+  const renamed = given.title && !plain(given.title).startsWith(plain(folder)) ? folder : null;
+  const owner = given.owner ?? info.owner ?? parent ?? renamed;
+  const title = given.title || info.title || (owner && fold(owner) === fold(folder) ? null : folder);
+  return { title, owner };
+}
 
 /** Only an existing customer or active listing folder, named exactly; never a path someone typed. */
 export function customerDir(office: OfficeConfig, name: string): string | null {

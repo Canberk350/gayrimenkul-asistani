@@ -5,7 +5,8 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { createChatService } from "../src/lib/chat";
 import { openDb, type Db } from "../src/lib/db";
 import { moveOne, parseMoveBlocks, planMoves } from "../src/lib/moves";
-import type { OfficeConfig } from "../src/lib/office";
+import { fromCustomers, type OfficeConfig } from "../src/lib/office";
+import { followCustomer, getSession } from "../src/lib/db/queries";
 import type { Provider } from "../src/lib/providers/types";
 
 let dir: string;
@@ -103,9 +104,22 @@ describe("move lists", () => {
     expect(read(`${ACTIVE}/SERKAN KANAT/EVRAKLAR/tapu.pdf`)).toBe("serkan");
     expect(existsSync(at("MÜŞTERİLER/SERKAN KANAT"))).toBe(false);
 
+    // A name given in the app goes back and forth with the folder.
+    const active = "İLANLAR/AKTİF İLANLAR/SERKAN KANAT";
+    expect(chat.nameListing(active, "  Osmanlar   Arsa ").labels[active].title).toBe("Osmanlar Arsa");
+    expect(() => chat.nameListing("REYHAN ÇELİK", "x")).toThrow(/bulunamadı/);
+
     const back = chat.runMoves(answer.id, "undo");
     expect(back.moves[0].status).toBe("undone");
     expect(back.customer).toBe("SERKAN KANAT");
     expect(read("MÜŞTERİLER/SERKAN KANAT/EVRAKLAR/tapu.pdf")).toBe("serkan");
+    chat.runMoves(answer.id, "apply");
+    expect(chat.officeInfo().labels[active].title).toBe("Osmanlar Arsa");
+  });
+
+  it("the chat follows a folder moved to AKTİF İLANLAR beside MÜŞTERİLER", () => {
+    const id = Number(db.prepare("INSERT INTO sessions (day, created_at, updated_at, customer) VALUES ('2026-12-26', 'x', 'x', 'REYHAN ÇELİK')").run().lastInsertRowid);
+    followCustomer(db, fromCustomers(office, "MÜŞTERİLER/REYHAN ÇELİK"), fromCustomers(office, "İLANLAR/AKTİF İLANLAR/REYHAN ÇELİK"));
+    expect(getSession(db, id)!.customer).toBe("../İLANLAR/AKTİF İLANLAR/REYHAN ÇELİK");
   });
 });

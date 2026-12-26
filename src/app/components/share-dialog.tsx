@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { size } from "./attachments";
-import { folderName } from "./types";
+import { folderName, officePath, type OfficeInfo } from "./types";
 import { contactSheet, grabFrames } from "./video-frames";
 
 const TARGETS = [
@@ -21,7 +21,7 @@ export interface ShareRequest {
 }
 
 interface Props {
-  customersDir: string;
+  office: OfficeInfo;
   folders: string[];
   current: string | null;
   onClose: () => void;
@@ -29,7 +29,7 @@ interface Props {
 }
 
 /** Listing + the user's own video + platforms. The AI then writes the texts; nothing opens yet. */
-export function ShareDialog({ customersDir, folders, current, onClose, onStart }: Props) {
+export function ShareDialog({ office, folders, current, onClose, onStart }: Props) {
   const [customer, setCustomer] = useState(current ?? "");
   const [videos, setVideos] = useState<{ path: string; bytes: number }[] | null>(null);
   const [video, setVideo] = useState("");
@@ -44,12 +44,14 @@ export function ShareDialog({ customersDir, folders, current, onClose, onStart }
     return () => window.removeEventListener("keydown", onKey);
   }, [onClose]);
 
-  const inside = (p: string) => customer !== "" && p.startsWith(`${customersDir}/${customer}/`);
+  const under = (folder: string, p: string) => p.startsWith(`${officePath(folder, office)}/`);
+  const inside = (p: string) => customer !== "" && under(customer, p);
   const own = videos?.filter((v) => inside(v.path)) ?? [];
   const others = videos?.filter((v) => !inside(v.path)) ?? [];
   const option = (v: { path: string; bytes: number }) => {
     const parts = v.path.split("/");
-    const where = inside(v.path) ? "" : ` – ${parts[0] === customersDir ? parts[1] : parts[0]}`;
+    const folder = [...office.listings, ...office.customers].find((f) => under(f, v.path));
+    const where = inside(v.path) ? "" : ` – ${folder ? folderName(folder, office) : parts[0]}`;
     return <option key={v.path} value={v.path}>{parts.at(-1)}{where} ({size(v.bytes)})</option>;
   };
 
@@ -61,7 +63,7 @@ export function ShareDialog({ customersDir, folders, current, onClose, onStart }
     onStart({
       customer: customer || null, sheet,
       message: [
-        `${customer ? `"${folderName(customer)}" için bu videoyu` : "Bu videoyu"} paylaşmak istiyorum: ${names}.`,
+        `${customer ? `"${folderName(customer, office, Infinity)}" için bu videoyu` : "Bu videoyu"} paylaşmak istiyorum: ${names}.`,
         `Video: ${video}`,
         "Videoyu olduğu gibi paylaşacağım. Her platform için ayrı paylaşım kartı hazırla: başlık, metin ve etiketler.",
         sheet ? "Ekte videonun 1'den 8'e numaralı kareleri var; kapağa en uygun olanın numarasını yaz." : "",
@@ -77,7 +79,7 @@ export function ShareDialog({ customersDir, folders, current, onClose, onStart }
         <label>İlan
           <select aria-label="İlan" value={customer} onChange={(e) => { setCustomer(e.target.value); setVideo(""); }}>
             <option value="">Seçilmedi</option>
-            {folders.map((f) => <option key={f} value={f}>{folderName(f)}</option>)}
+            {folders.map((f) => <option key={f} value={f}>{folderName(f, office)}</option>)}
           </select>
         </label>
         <label>Video

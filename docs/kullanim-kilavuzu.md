@@ -11,12 +11,13 @@ Masaüstündeki **Emlak Asistanı** simgesine çift tıklayın. Birkaç saniye i
 Asistan bilmediği bilgiyi (fiyat, metrekare, kat…) uydurmaz, size sorar. Bilmiyorsanız "bunu yazma" deyin.
 
 ## İlanla çalışmak
-- Her ilan için `MÜŞTERİLER → İLANLAR → AKTİF İLANLAR` içinde bir klasör açın; belgeleri ve fotoğrafları içine koyun.
+- **Yeni ilan:** sahibinden'e girdiğiniz ilanın adını asistana yazın: *"Sahibinden'e Urla Taş Ev ilanını girdim, sahibi Reyhan Çelik."* `İLANLARIM → AKTİF İLANLARIM` içinde klasörü açılır ve üstteki listeye eklenir. Belgeleri ve fotoğrafları o klasöre koyun.
+- **Biten ilan:** *"Urla Taş Ev satıldı"* yazın, sonra **Taşı**'ya basın. Klasör `İLANLARIM` içine geçer, listeden kalkar; hiçbir şey silinmez.
 - Sayfanın üstündeki listeden **aktif ilanı** seçin. Asistan o ilanın klasöründeki belgeleri ve fotoğrafları okur. Yeni açtığınız klasör, sayfaya dönünce listede çıkar.
-- İlan satılınca klasörünü AKTİF İLANLAR'dan çıkarın; listeden de kalkar.
+- Listede ilanın adı, yanında parantez içinde sahibi yazar: *Urla Taş Ev (Reyhan Çelik)*. "İlan adı yok" yazıyorsa ilanı seçip yanındaki **İlana ad ver** düğmesine basın.
 - Henüz aktif ilan klasörü yoksa listede müşteriler görünür.
 - Hazırladığı dosyalar o ilanın klasöründe **yapay-zeka** klasörüne, tarih ve saatle kaydedilir. Cevaptaki **Klasörde göster** ile açabilirsiniz.
-- Yeni klasörü asistana da açtırabilirsiniz: *"Bornova 3+1 için aktif ilan klasörü aç."*
+- Yeni klasörü asistana da açtırabilirsiniz: *"Urla Taş Ev'in içine PLANLAR klasörü aç."*
 - Dosya ve klasörlerin yerini de değiştirtebilirsiniz: *"Serkan Kanat'ı aktif ilanlara taşı."* Asistan bir liste gösterir; kontrol edip **Taşı**'ya basın. Yanlış olduysa **Geri al**'a basın.
 - Asistan hiçbir dosyanızı silmez, içini değiştirmez ve siz **Taşı**'ya basmadan yerini değiştirmez.
 

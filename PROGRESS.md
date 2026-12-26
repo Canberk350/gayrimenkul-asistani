@@ -1,5 +1,17 @@
 # İlerleme
 
+## İlan açma ve bitirme (26 Aralık 2026)
+
+- Babamın düzeni: `İLANLARIM/AKTİF İLANLARIM/<ilan>`; `config/office.json` buna göre. Eski adlar da bulunur.
+- Yapay zeka ```` ```ilan ```` bloğu yazar (`yeni` ya da `bitti`), klasörü `src/lib/listings.ts` seçer. Yeni ilanın klasörü hemen açılır ve sohbet ona bağlanır. Biten ilan **Taşı** onayıyla `İLANLARIM` içine geçer, **Geri al** çalışır. Bitmiş ilan yeniden söylenirse geri taşımayı önerir.
+- İlanın adı ve sahibi `listing_labels` ayarında; klasörle birlikte taşınır.
+
+## Üstteki listede ilan adı ve sahibi (26 Aralık 2026)
+
+- Babamda `İLANLAR/AKTİF İLANLAR`, MÜŞTERİLER'in yanında duruyor; uygulama yalnızca içine bakıyordu. Artık ikisi de bulunuyor (sohbette `../İLANLAR/...` olarak saklanır).
+- Ad sırası: uygulamadan verilen ad (`listing_labels` ayarı), `musteri-bilgileri.md` içindeki **Mülk / Portföy Adı**, klasör adı. Sahibi: **Ad Soyad** ya da ilanın içinde durduğu müşteri klasörü. Uzun ad 32 harfte kesilir.
+- Babamın klasör yapısı bizdekinden farklı ve görülmedi; bu yüzden tek düzene bağlı değil: AKTİF İLANLAR ofisin 4 seviyesine kadar her yerde, yazımı farklı olsa da bulunur; `<ilan>/` ve `<müşteri>/<ilan>/` düzenleri tanınır; bilgi dosyası ilanın içinde herhangi bir klasörde olabilir, hiç olmayabilir.
+
 ## Onaylı paylaşım ve Instagram formunu doldurma (26 Aralık 2026)
 
 - **Paylaşım hazırla** penceresi: ilan, ofisteki video, platformlar. Yapay zeka başlık, metin, etiket ve kapak karesi önerir (8 kareyi tarayıcı çıkarır, ffmpeg gerekmez).

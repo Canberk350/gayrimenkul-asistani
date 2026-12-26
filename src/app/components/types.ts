@@ -84,15 +84,31 @@ export interface OfficeInfo {
   exists: boolean;
   customersDir: string;
   customers: string[];
-  /** Active listings as paths under MÜŞTERİLER; the last part is the listing's name. */
+  /** Active listings as paths from MÜŞTERİLER; "../" when their folder is beside it. */
   listings: string[];
+  /** Per listing: its name and its owner, null where unknown. */
+  labels: Record<string, { title: string | null; owner: string | null }>;
 }
 
-/** "Bornova 3+1", or "Bornova 3+1 (SERKAN KANAT)" when the listing is inside a customer's folder. */
-export function folderName(path: string): string {
-  const parts = path.split("/");
-  return parts.length > 3 ? `${parts.at(-1)} (${parts[0]})` : parts.at(-1) ?? path;
+const TITLE_MAX = 32;
+/** "REYHAN ÇELİK" as "Reyhan Çelik". */
+const nameCase = (s: string) =>
+  s.toLocaleLowerCase("tr-TR").replace(/(^|[\s-])(\p{L})/gu, (_, gap: string, c: string) => gap + c.toLocaleUpperCase("tr-TR"));
+
+/** "Urla Taş Ev (Reyhan Çelik)"; a long listing name is cut, the owner never is. Customers as they are. */
+export function folderName(path: string, office: OfficeInfo | null, max = TITLE_MAX): string {
+  const last = path.split("/").at(-1) ?? path;
+  const label = office?.labels[path];
+  if (!label) return last;
+  const owner = label.owner && nameCase(label.owner);
+  if (!label.title) return `${owner ?? last} (ilan adı yok)`;
+  const title = label.title.length > max ? `${label.title.slice(0, max - 1).trimEnd()}…` : label.title;
+  return owner ? `${title} (${owner})` : title;
 }
+
+/** The path from the office folder itself: "MÜŞTERİLER/X", or "İLANLAR/..." for one beside it. */
+export const officePath = (folder: string, office: OfficeInfo) =>
+  folder.startsWith("../") ? folder.slice(3) : `${office.customersDir}/${folder}`;
 
 export interface SessionSummary {
   id: number;

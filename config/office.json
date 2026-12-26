@@ -1,8 +1,9 @@
 {
   "root": "{home}\\Desktop\\emlak-ofisim",
   "customersDir": "MÜŞTERİLER",
-  "listingsDir": "İLANLAR",
-  "activeListingsDir": "AKTİF İLANLAR",
+  "listingsDir": "İLANLARIM",
+  "activeListingsDir": "AKTİF İLANLARIM",
+  "newListingFolders": ["EVRAKLAR", "FOTOĞRAFLAR", "SOSYAL MEDYA"],
   "outputDir": "yapay-zeka",
   "outputExtensions": ["md", "txt", "csv", "html", "json"],
   "treeMaxEntries": 400,

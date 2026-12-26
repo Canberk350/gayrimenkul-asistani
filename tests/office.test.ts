@@ -3,11 +3,12 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import {
-  createFolders, customerDir, folderTree, isAppOutput, listActiveListings, listCustomers, listPictures, parseFileBlocks, parseFolderBlocks, safeFileName, stamp, writeOutputs,
+  createFolders, customerDir, folderTree, isAppOutput, listActiveListings, listingLabel, listCustomers, listPictures, parseFileBlocks, parseFolderBlocks, safeFileName, stamp, writeOutputs,
   type OfficeConfig,
 } from "../src/lib/office";
 import { picturesFor } from "../src/lib/chat";
 import { prepareCodex } from "../src/lib/providers/codex";
+import { folderName, officePath, type OfficeInfo } from "../src/app/components/types";
 import { cleanUploadName, findUpload, saveUpload } from "../src/lib/uploads";
 
 let root: string;
@@ -50,6 +51,75 @@ describe("office folder", () => {
       expect(customerDir(other, "İLANLAR/Aktif İlanlar/../../SELİN AKTAŞ")).toBeNull();
       const [file] = writeOutputs(other, direct, [{ name: "ilan.md", content: "x" }]);
       expect(file.path.startsWith(path.join(base, "MÜŞTERİLER", "İLANLAR", "Aktif İlanlar", "Bornova 3+1", "yapay-zeka"))).toBe(true);
+    } finally {
+      rmSync(base, { recursive: true, force: true });
+    }
+  });
+
+  it("finds AKTİF İLANLAR beside MÜŞTERİLER and shows each listing with its owner", () => {
+    const base = mkdtempSync(path.join(tmpdir(), "emlak yan "));
+    try {
+      const other = { ...office, root: base };
+      const listing = (name: string, info?: string) => {
+        mkdirSync(path.join(base, "İLANLAR/AKTİF İLANLAR", name, "EVRAKLAR"), { recursive: true });
+        if (info !== undefined) writeFileSync(path.join(base, "İLANLAR/AKTİF İLANLAR", name, "EVRAKLAR/musteri-bilgileri.md"), info);
+      };
+      const info = (owner: string, title: string) => `\ufeff# Müşteri & Portföy Bilgileri\r\n\r\n- **Ad Soyad:** ${owner}\r\n- **Telefon:** \r\n- **Mülk / Portföy Adı:** ${title}\r\n`;
+      mkdirSync(path.join(base, "MÜŞTERİLER/ERGÜN KARABACAK"), { recursive: true });
+      listing("NAZAN ÖZAYDIN", info("NAZAN ÖZAYDIN", ""));
+      listing("REYHAN ÇELİK", info("REYHAN ÇELİK", "Urla Taş Ev"));
+      listing("Bayındır Zeytinlik", info("IŞIL İNCE", ""));
+      listing("Boş");
+      const at = (name: string) => `../İLANLAR/AKTİF İLANLAR/${name}`;
+      const listings = listActiveListings(other);
+      expect(listings).toEqual(["Bayındır Zeytinlik", "Boş", "NAZAN ÖZAYDIN", "REYHAN ÇELİK"].map(at));
+      expect(listCustomers(other)).toEqual(["ERGÜN KARABACAK"]);
+      expect(customerDir(other, at("REYHAN ÇELİK"))).toBe(path.join(base, "İLANLAR", "AKTİF İLANLAR", "REYHAN ÇELİK"));
+      expect(customerDir(other, "../İLANLAR")).toBeNull();
+      expect(customerDir(other, "../../kaçak")).toBeNull();
+      expect(writeOutputs(other, at("Boş"), [{ name: "a.md", content: "x" }])).toHaveLength(1);
+
+      const long = "Urla Yelaltı Deniz Manzaralı Müstakil 4+1 Villa";
+      const screen = (given: Record<string, string> = {}) => {
+        const labels = Object.fromEntries(listings.map((l) => [l, listingLabel(other, l, { title: given[l] })]));
+        const o = { customersDir: "MÜŞTERİLER", labels } as unknown as OfficeInfo;
+        expect(officePath(listings[0], o)).toBe("İLANLAR/AKTİF İLANLAR/Bayındır Zeytinlik");
+        return listings.map((l) => folderName(l, o));
+      };
+      expect(screen()).toEqual(["Bayındır Zeytinlik (Işıl İnce)", "Boş", "Nazan Özaydın (ilan adı yok)", "Urla Taş Ev (Reyhan Çelik)"]);
+      expect(screen({ [at("NAZAN ÖZAYDIN")]: long })[2]).toBe("Urla Yelaltı Deniz Manzaralı Mü… (Nazan Özaydın)");
+      expect(folderName("ERGÜN KARABACAK", null)).toBe("ERGÜN KARABACAK");
+    } finally {
+      rmSync(base, { recursive: true, force: true });
+    }
+  });
+
+  it("does not depend on one folder layout", () => {
+    const base = mkdtempSync(path.join(tmpdir(), "emlak düzen "));
+    try {
+      const other = { ...office, root: base };
+      const make = (p: string, text?: string) => {
+        mkdirSync(path.join(base, text === undefined ? p : path.dirname(p)), { recursive: true });
+        if (text !== undefined) writeFileSync(path.join(base, p), text);
+      };
+      make("MÜŞTERİLER/ERGÜN KARABACAK/EVRAKLAR");
+      make("İlanlar/Aktif Ilanlar/REYHAN ÇELİK/Urla Taş Ev/Fotolar"); // customer, then listing
+      make("İlanlar/Aktif Ilanlar/REYHAN ÇELİK/Çeşme Arsa");
+      make("İlanlar/Aktif Ilanlar/NAZAN ÖZAYDIN/tapu.pdf", "x"); // files directly inside, no info file
+      make("İlanlar/Aktif Ilanlar/SERKAN KANAT/Belgeler/Müşteri Bilgileri.md", "Ad Soyad: SERKAN KANAT\nMülk Adı: Osmanlar Arsa");
+      make("İlanlar/Aktif Ilanlar/ÖZKAN ÖNDER/desktop.ini", "x"); // empty for the user
+      make("İlanlar/Satılanlar/ESKİ");
+      const at = "../İlanlar/Aktif Ilanlar/";
+      const given = { [`${at}NAZAN ÖZAYDIN`]: "Kemalpaşa Kagir Ev" } as Record<string, string>;
+      const listings = listActiveListings(other);
+      const o = { labels: Object.fromEntries(listings.map((l) => [l, listingLabel(other, l, { title: given[l] })])) } as unknown as OfficeInfo;
+      expect(listings.map((l) => folderName(l, o)).sort()).toEqual([
+        "Kemalpaşa Kagir Ev (Nazan Özaydın)", "Osmanlar Arsa (Serkan Kanat)", "Urla Taş Ev (Reyhan Çelik)", "ÖZKAN ÖNDER", "Çeşme Arsa (Reyhan Çelik)",
+      ].sort());
+      expect(customerDir(other, `${at}REYHAN ÇELİK/Urla Taş Ev`)).not.toBeNull();
+      // The folder may also stand alone at the top.
+      make("AKTİF İLANLAR/Bornova 3+1");
+      expect(listActiveListings(other)).toContain("../AKTİF İLANLAR/Bornova 3+1");
     } finally {
       rmSync(base, { recursive: true, force: true });
     }

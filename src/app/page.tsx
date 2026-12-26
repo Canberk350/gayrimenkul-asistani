@@ -8,6 +8,7 @@ import { Markdown } from "./components/markdown";
 import { MessageDetails, labelFor } from "./components/message-details";
 import { ModelPicker } from "./components/model-picker";
 import { ShareCardView, type ApprovedShare } from "./components/share-card";
+import { ListingName } from "./components/listing-name";
 import { ShareDialog, type ShareRequest } from "./components/share-dialog";
 import { Sidebar } from "./components/sidebar";
 import { Toasts, useToasts } from "./components/toasts";
@@ -46,6 +47,7 @@ export default function ChatPage() {
   const [uploading, setUploading] = useState(0);
   const [moving, setMoving] = useState(false);
   const [sharing, setSharing] = useState(false);
+  const [naming, setNaming] = useState(false);
   const [dragging, setDragging] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
   const dragDepth = useRef(0);
@@ -405,6 +407,17 @@ export default function ChatPage() {
     }
   }
 
+  const closeNaming = useCallback(() => setNaming(false), []);
+  async function nameListing(name: string, owner: string) {
+    setNaming(false);
+    try {
+      const { ok, body } = await post("/api/office", { listing: state?.customer, name, owner });
+      if (ok) setOffice(body);
+      else notify(body.error ?? "Ad kaydedilemedi.");
+    } catch {
+      notify("Uygulamaya ulaşılamadı.", "action");
+    }
+  }
   const closeSharing = useCallback(() => setSharing(false), []);
 
   const dropHandlers = {
@@ -488,10 +501,13 @@ export default function ChatPage() {
                       aria-label={hasListings ? "Bu sohbetin aktif ilanı" : "Bu sohbetin müşterisi"}
                     >
                       <option value="">{office.exists ? (hasListings ? "Aktif ilan seçin" : "Genel (müşteri seçilmedi)") : "Ofis klasörü bulunamadı"}</option>
-                      {state.customer && !folders.includes(state.customer) && <option value={state.customer}>{folderName(state.customer)}</option>}
-                      {folders.map((f) => <option key={f} value={f}>{folderName(f)}</option>)}
+                      {state.customer && !folders.includes(state.customer) && <option value={state.customer}>{folderName(state.customer, office)}</option>}
+                      {folders.map((f) => <option key={f} value={f}>{folderName(f, office)}</option>)}
                     </select>
                   </label>
+                )}
+                {office && state.customer && office.labels[state.customer] && (
+                  <button className="chip" onClick={() => setNaming(true)}>{office.labels[state.customer].title && office.labels[state.customer].owner ? "Adını değiştir" : "İlana ad ver"}</button>
                 )}
               </div>
             )}
@@ -631,8 +647,11 @@ export default function ChatPage() {
           </footer>
       </div>
 
+      {naming && office && state?.customer && office.labels[state.customer] && (
+        <ListingName label={office.labels[state.customer]} onClose={closeNaming} onSave={nameListing} />
+      )}
       {sharing && office && (
-        <ShareDialog customersDir={office.customersDir} folders={folders} current={state?.customer ?? null} onClose={closeSharing} onStart={prepareShare} />
+        <ShareDialog office={office} folders={folders} current={state?.customer ?? null} onClose={closeSharing} onStart={prepareShare} />
       )}
       <Toasts toasts={toasts} close={close} />
     </div>

@@ -18,9 +18,12 @@ import {
 } from "./messages-tr";
 import { catalog, validManual, type ProviderCatalog } from "./models";
 import {
-  createFolders, customerDir, folderLabel, folderTree, isListing, isPicture, listActiveListings, listCustomers, listPictures, loadOffice, officeExists, parseFileBlocks, parseFolderBlocks, readTextFiles, writeOutputs,
-  type OfficeConfig, type WrittenFile,
+  createFolders, customerDir, folderLabel, fromCustomers, listingLabel, plain, folderTree, isListing, isPicture, listActiveListings, listCustomers, listPictures, loadOffice, officeExists, parseFileBlocks, parseFolderBlocks, readTextFiles, writeOutputs,
+  type ListingLabel, type OfficeConfig, type WrittenFile,
 } from "./office";
+import {
+  createListing, findFinished, finishMove, listingFolder, matchListing, parseListingBlocks, reopenMove,
+} from "./listings";
 import { moveOne, parseMoveBlocks, planMoves, reason } from "./moves";
 import { providerFor } from "./providers";
 import type { Provider, RunContext } from "./providers/types";
@@ -119,6 +122,8 @@ export interface ChatDeps {
 }
 
 const SELECTION_KEY = "selection";
+const NAMES_KEY = "listing_labels";
+const MAX_LISTING_NAME = 80;
 const TEXT_ATTACHMENT = /\.(txt|md|csv|json|html?)$/i;
 
 async function defaultIsOnline(): Promise<boolean> {
@@ -165,6 +170,8 @@ interface ContextInput {
   readsFiles: boolean;
   /** Pictures sent along with the message, in this order. */
   images?: string[];
+  /** A listing's name and owner in one line, for the AI. */
+  labelOf?: (listing: string) => string;
 }
 
 /** The pictures an AI that cannot open files gets with the message; uploads come first. */
@@ -180,17 +187,17 @@ export function picturesFor(
 }
 
 /** What the AI is told about the office folder, this chat's customer and the uploads. */
-export function officeContext({ office, customer, attachments, readsFiles, images = [] }: ContextInput): string {
+export function officeContext({ office, customer, attachments, readsFiles, images = [], labelOf = folderLabel }: ContextInput): string {
   const parts: string[] = [];
   if (!office || !officeExists(office)) {
     parts.push(`Ofis klasörü bu bilgisayarda bulunamadı${office ? ` (${office.root})` : ""}. Dosyalara bakamazsın; yalnızca mesajlardaki bilgilerle çalış.`);
   } else {
     const dir = customer ? customerDir(office, customer) : null;
     if (dir && customer) {
-      parts.push(`Bu sohbet ${isListing(customer) ? `**${folderLabel(customer)}** aktif ilanıyla` : `**${customer}** müşterisiyle`} ilgili. Klasörü: ${dir}\nHazırladığın dosyalar bu klasörün \`${office.outputDir}/<tarih saat>/\` klasörüne kaydedilir.`);
+      parts.push(`Bu sohbet ${isListing(customer) ? `**${labelOf(customer)}** aktif ilanıyla` : `**${customer}** müşterisiyle`} ilgili. Klasörü: ${dir}\nHazırladığın dosyalar bu klasörün \`${office.outputDir}/<tarih saat>/\` klasörüne kaydedilir.`);
       parts.push(`Klasörün içeriği:\n${folderTree(dir, office.treeMaxEntries)}`);
     } else {
-      parts.push(`Bu sohbet belirli bir ilana ya da müşteriye bağlı değil. Hazırladığın dosyalar ofisin \`${office.outputDir}/<tarih saat>/\` klasörüne kaydedilir.\nMüşteriler: ${listCustomers(office).join(", ") || "(yok)"}\nAktif ilanlar: ${listActiveListings(office).map(folderLabel).join(", ") || "(yok)"}`);
+      parts.push(`Bu sohbet belirli bir ilana ya da müşteriye bağlı değil. Hazırladığın dosyalar ofisin \`${office.outputDir}/<tarih saat>/\` klasörüne kaydedilir.\nMüşteriler: ${listCustomers(office).join(", ") || "(yok)"}\nAktif ilanlar: ${listActiveListings(office).map((l) => (labelOf(l) === folderLabel(l) ? labelOf(l) : `${labelOf(l)} [klasör: ${folderLabel(l)}]`)).join(", ") || "(yok)"}`);
       parts.push(`Ofis klasörünün içeriği:\n${folderTree(office.root, office.treeMaxEntries)}`);
     }
     if (!readsFiles) {
@@ -361,6 +368,107 @@ export function createChatService(deps: ChatDeps) {
     const session = empty ? latest : createChat(deps.db);
     if (empty && latest.customer) setCustomer(deps.db, latest.id, null);
     return state(session.id);
+  }
+
+  const listingNames = () => getSetting<Record<string, Partial<ListingLabel>>>(deps.db, NAMES_KEY) ?? {};
+
+  function listingText(listing: string): string {
+    if (!deps.office) return folderLabel(listing);
+    const { title, owner } = listingLabel(deps.office, listing, listingNames()[listing]);
+    return title && owner && title !== owner ? `${title} (sahibi: ${owner})` : title ?? owner ?? folderLabel(listing);
+  }
+
+  /** The office folder as the screens need it. */
+  function officeInfo() {
+    const { office } = deps;
+    if (!office) throw new UserError("Ofis klasörü ayarlanmamış.");
+    const exists = officeExists(office);
+    const listings = exists ? listActiveListings(office) : [];
+    const names = listingNames();
+    const labels: Record<string, ListingLabel> = Object.fromEntries(listings.map((l) => [l, listingLabel(office, l, names[l])]));
+    return { root: office.root, exists, customersDir: office.customersDir, customers: exists ? listCustomers(office) : [], listings, labels };
+  }
+
+  /** Remembers a name or owner for a listing; empty values go back to what the folder says. */
+  function rememberListing(listing: string, given: Partial<ListingLabel>): void {
+    const { [listing]: _old, ...others } = listingNames();
+    const clean = (s?: string | null) => s?.replace(/\s+/g, " ").trim().slice(0, MAX_LISTING_NAME) || null;
+    const next = { title: clean(given.title), owner: clean(given.owner) };
+    setSetting(deps.db, NAMES_KEY, next.title || next.owner ? { ...others, [listing]: next } : others);
+  }
+
+  /** New and finished listings an answer announced (```ilan). What really happened goes under it. */
+  function manageListings(session: Session, messageId: number, text: string): string {
+    const { requests, rest } = parseListingBlocks(text);
+    if (requests.length === 0) return text;
+    const { office } = deps;
+    if (!office || !officeExists(office)) return [rest, "Ofis klasörü bulunamadığı için ilan klasörüne dokunulamadı."].filter(Boolean).join("\n\n");
+    const notes: string[] = [];
+    const moves: { from: string; to: string }[] = [];
+    for (const { action, title, owner } of requests) {
+      const listings = Object.entries(officeInfo().labels);
+      if (action === "finished") {
+        const listing = title ? matchListing(listings, title) : session.customer && listings.some(([l]) => l === session.customer) ? session.customer : null;
+        if (!listing) {
+          notes.push(`Hangi ilanın bittiği anlaşılamadı${title ? ` (${title})` : ""}. Aktif ilanlar: ${listings.map(([l]) => listingText(l)).join(", ") || "yok"}.`);
+          continue;
+        }
+        moves.push(finishMove(office, listing, localDay()));
+        notes.push(`**${listingText(listing)}** aktif ilanlardan çıkarılacak. Aşağıdaki **Taşı** düğmesine basın.`);
+        continue;
+      }
+      const folder = title && listingFolder(title);
+      if (!title || !folder) {
+        notes.push("İlanın adı olmadığı için klasör açılmadı.");
+        continue;
+      }
+      const same = (a: string | null | undefined, b: string | null | undefined) => Boolean(a && b && plain(a) === plain(b));
+      const known = listings.find(([l, label]) => same(label.title, title) || same(folderLabel(l), folder))
+        // The owner's folder is already active but has no listing name yet: this is its name.
+        ?? listings.find(([l, label]) => same(folderLabel(l), owner) && (!label.title || same(label.title, owner)));
+      if (known) {
+        const [listing, label] = known;
+        const old = listingNames()[listing];
+        rememberListing(listing, { title: same(label.title, title) ? old?.title : title, owner: owner ?? old?.owner });
+        notes.push(`**${listingText(listing)}** zaten aktif ilanlarda.`);
+        continue;
+      }
+      const finished = findFinished(office, folder);
+      if (finished) {
+        moves.push(reopenMove(office, finished));
+        notes.push(`**${folderLabel(finished)}** daha önce bitmiş bir ilan. Yeniden aktif yapmak için aşağıdaki **Taşı** düğmesine basın.`);
+        continue;
+      }
+      try {
+        const listing = createListing(office, folder);
+        rememberListing(listing, { title: folder === title ? null : title, owner });
+        if (!session.customer) {
+          setCustomer(deps.db, session.id, listing);
+          session.customer = listing; // Files in this same answer belong there too.
+        }
+        addEvent(deps.db, session.id, "folders.created", { paths: [path.posix.join(office.customersDir, listing)] });
+        notes.push(`**${listingText(listing)}** aktif ilanlara eklendi.`);
+      } catch (error) {
+        log("error", "listing.create_failed", { error: String(error) });
+        notes.push(`"${title}" için klasör açılamadı.`);
+      }
+    }
+    if (moves.length) {
+      const { planned, refused } = planMoves(office, moves);
+      if (planned.length) {
+        addMoves(deps.db, messageId, planned);
+        addEvent(deps.db, session.id, "files.move_proposed", { count: planned.length });
+      }
+      notes.push(...refused.map((r) => `Taşınamaz: ${r}`));
+    }
+    return [rest, ...notes].filter(Boolean).join("\n\n");
+  }
+
+  /** The user's own name for a listing, kept by the app; nothing in the office folder changes. */
+  function nameListing(listing: string, title: string, owner = "") {
+    if (!deps.office || !isListing(listing) || !customerDir(deps.office, listing)) throw new UserError("Bu ilan bulunamadı. Sayfayı yenileyin.");
+    rememberListing(listing, { title, owner });
+    return officeInfo();
   }
 
   /** Ties a chat to a customer folder (null = general). Only existing folders are accepted. */
@@ -537,7 +645,6 @@ export function createChatService(deps: ChatDeps) {
     const items = action === "apply" ? all.filter((m) => m.status !== "done") : all.filter((m) => m.status === "done").reverse();
     const moved: string[] = [];
     const moveErrors: string[] = [];
-    const prefix = `${office.customersDir}/`;
     for (const item of items) {
       const pair = action === "apply" ? { from: item.from_path, to: item.to_path } : { from: item.to_path, to: item.from_path };
       try {
@@ -549,8 +656,12 @@ export function createChatService(deps: ChatDeps) {
       }
       setMoveStatus(db, item.id, action === "apply" ? "done" : "undone");
       moved.push(`${pair.from} -> ${pair.to}`);
-      if (pair.from.startsWith(prefix) && pair.to.startsWith(prefix)) {
-        followCustomer(db, pair.from.slice(prefix.length), pair.to.slice(prefix.length));
+      const [from, to] = [fromCustomers(office, pair.from), fromCustomers(office, pair.to)];
+      followCustomer(db, from, to);
+      const names = listingNames();
+      if (names[from]) {
+        const { [from]: name, ...others } = names;
+        setSetting(db, NAMES_KEY, { ...others, [to]: name });
       }
     }
     if (moved.length) addEvent(db, sessionId, action === "apply" ? "files.moved" : "files.move_undone", { moves: moved });
@@ -645,7 +756,7 @@ export function createChatService(deps: ChatDeps) {
           handover ? HANDOVER : "",
         ].filter(Boolean).join("\n\n");
         const prompt = buildPrompt(role, history, text, config.history,
-          officeContext({ office, customer: session.customer, attachments, readsFiles: provider.readsFiles, images }), memory);
+          officeContext({ office, customer: session.customer, attachments, readsFiles: provider.readsFiles, images, labelOf: listingText }), memory);
 
         current.activity = progressText({ phase: "starting" }, provider.label);
         const result = await provider.run(prompt, choice, controller.signal, context && { ...context, images }, (p) => {
@@ -658,7 +769,7 @@ export function createChatService(deps: ChatDeps) {
 
         if (kind === null) {
           const visible = plainFileLinks(keepState(session, reply.text, provider.id));
-          const saved = saveFiles(session, proposeShares(session, answer.id, proposeMoves(session, answer.id, makeFolders(session, visible))));
+          const saved = saveFiles(session, proposeShares(session, answer.id, proposeMoves(session, answer.id, makeFolders(session, manageListings(session, answer.id, visible)))));
           finishMessage(db, answer.id, "done", saved.content || FILES_SAVED_TEXT, { ...details, files: saved.files });
           setProviderStatus(db, provider.id, "ready");
           addEvent(db, session.id, "chat.answered", { provider: provider.id, ms: result.ms, usage: reply.usage, files: saved.files.length });
@@ -775,7 +886,7 @@ export function createChatService(deps: ChatDeps) {
     return true;
   }
 
-  return { state, newChat, chooseCustomer, send, retry, runMoves, startShare, openShare, shareFile, shareCover, publishStatus: publisher.status, stop, activity, selection, setSelection };
+  return { state, newChat, chooseCustomer, officeInfo, nameListing, send, retry, runMoves, startShare, openShare, shareFile, shareCover, publishStatus: publisher.status, stop, activity, selection, setSelection };
 }
 
 export type ChatService = ReturnType<typeof createChatService>;
