@@ -111,6 +111,8 @@ Kayıtlar mümkün olduğunca bir ilana bağlansın. Raporlarda veriyi SQL süze
 ## 7. Paylaşım otomasyonu
 
 Platform başına tercih:
+- **Hepsi için ilk adım (26 Aralık 2026):** paylaşım kartı. Yapay zeka metni ve dosyayı hazırlar, uygulama sayfayı ya da sohbeti açar, son tuşa babam basar. Ayrıntı ve sonraki adımlar: `docs/platforms.md`.
+- **WhatsApp:** kişisel hesapta otomatik gönderim yok (WhatsApp yasaklıyor, hesap kapanabilir).
 - **YouTube, Instagram, LinkedIn:** önce resmi API'yi araştır. Hesap türü, uygulama onayı ve doğrulanmamış uygulamalara konan kısıtlamaları (örneğin videonun gizli kalması) kontrol edip bana raporla.
 - **sahibinden.com, MyRemax:** önce kullanım koşullarını kontrol et. Otomasyon yasaksa bana bildir ve kod yazma. Alternatif olarak, metinleri tek tıkla kopyalatan ve sayfayı açan bir "yardımcı mod" öner.
 

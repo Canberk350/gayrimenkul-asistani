@@ -1,0 +1,20 @@
+{
+  "_comment": "Tarayıcıda form doldurma. Instagram bir düğmenin adını değiştirirse buraya yeni adını ekleyin. Paylaş düğmesi burada yoktur ve kod ona basmayı reddeder.",
+  "loginWaitMs": 300000,
+  "stepWaitMs": 20000,
+  "uploadWaitMs": 180000,
+  "instagram": {
+    "url": "https://www.instagram.com/",
+    "kinds": ["reels", "gönderi"],
+    "names": {
+      "create": ["Oluştur", "Yeni gönderi", "Create", "New post"],
+      "post": ["Gönderi", "Post"],
+      "ok": ["Tamam", "OK"],
+      "crop": ["Kırpma seç", "Select crop"],
+      "original": ["Orijinal", "Original"],
+      "next": ["İleri", "Next"],
+      "caption": ["Açıklama yaz...", "Açıklama yaz…", "Write a caption...", "Write a caption…"],
+      "share": ["Paylaş", "Share"]
+    }
+  }
+}

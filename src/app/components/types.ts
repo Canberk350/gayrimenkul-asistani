@@ -38,6 +38,39 @@ export interface FileMove {
   status: "proposed" | "done" | "undone" | "failed";
 }
 
+/** A prepared share; opening it never sends anything. */
+export interface ShareCard {
+  id: number;
+  message_id: number;
+  platform: string;
+  label: string;
+  kind: string | null;
+  person: string | null;
+  phone: string | null;
+  title: string;
+  text: string;
+  tags: string;
+  /** The cover frame the AI suggested, 1-8. */
+  cover_frame: number | null;
+  has_cover: boolean;
+  files: { name: string; bytes: number }[];
+  steps: string[];
+  /** The app fills the form in Chrome itself; otherwise it opens the page and the user pastes. */
+  fills: boolean;
+  approved_at: string | null;
+  opened_at: string | null;
+}
+
+/** The form being filled in Chrome, or the last one. */
+export interface PublishStatus {
+  shareId: number;
+  state: "running" | "ready" | "stopped";
+  text: string;
+}
+
+export const fullText = (s: { title: string; text: string; tags: string }) =>
+  [s.title, s.text, s.tags].map((p) => p.trim()).filter(Boolean).join("\n\n");
+
 export function parseList<T>(json: string | null): T[] {
   try {
     return json ? (JSON.parse(json) as T[]) : [];
@@ -49,6 +82,7 @@ export function parseList<T>(json: string | null): T[] {
 export interface OfficeInfo {
   root: string;
   exists: boolean;
+  customersDir: string;
   customers: string[];
   /** Active listings as paths under MÜŞTERİLER; the last part is the listing's name. */
   listings: string[];
@@ -98,6 +132,8 @@ export interface ChatState {
   activity: string | null;
   messages: Message[];
   moves: FileMove[];
+  shares: ShareCard[];
+  publish: PublishStatus | null;
   sessions: SessionSummary[];
 }
 

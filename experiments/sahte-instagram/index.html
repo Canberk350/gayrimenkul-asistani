@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="tr">
+<meta charset="utf-8">
+<title>Sahte Instagram (deneme)</title>
+<style>
+  body { margin: 0; font: 15px system-ui; display: flex; height: 100vh; color: #111; background: #fafafa; }
+  nav { width: 220px; border-right: 1px solid #ddd; padding: 24px 14px; background: #fff; }
+  nav a, [role=button] { cursor: pointer; } nav a { display: flex; gap: 10px; padding: 12px; }
+  .menu { margin-left: 26px; } main { flex: 1; display: grid; place-items: center; }
+  [role=dialog] { width: 720px; min-height: 430px; background: #fff; border-radius: 14px; box-shadow: 0 8px 40px #0003; }
+  header { display: flex; justify-content: space-between; padding: 14px; border-bottom: 1px solid #ddd; font-weight: 600; }
+  header [role=button], .link { color: #0095f6; } .body { padding: 20px; display: grid; gap: 14px; justify-items: center; }
+  .blue { background: #0095f6; color: #fff; padding: 9px 16px; border-radius: 8px; }
+  video, img { max-height: 220px; max-width: 320px; } [contenteditable] { width: 100%; min-height: 130px; border: 1px solid #ddd; padding: 10px; white-space: pre-wrap; box-sizing: border-box; }
+  .note { position: fixed; right: 12px; bottom: 12px; color: #999; }
+</style>
+<nav id="nav"></nav><main id="main"></main><div class="note">Bu gerçek Instagram değil, yerel bir deneme sayfasıdır.</div>
+<script>
+const q = new URLSearchParams(location.search), $ = (s) => document.querySelector(s);
+const send = (o) => fetch("/olay", { method: "POST", body: JSON.stringify(o) });
+const next = q.has("bozuk") ? "Sonraki adım" : "İleri";
+document.addEventListener("click", () => send({ click: true }), true);
+let video, cover, crop = "1:1", caption = "";
+const btn = (t, id, cls = "") => `<div role="button" tabindex="0" id="${id}" class="${cls}">${t}</div>`;
+const later = (f) => setTimeout(f, 350); // the real page is not instant either
+
+function home() {
+  $("#nav").innerHTML = `<h2>Instagram</h2><a role="link" tabindex="0">Ana Sayfa</a><a role="link" tabindex="0" id="create"><svg aria-label="Yeni gönderi" role="img" width="20" height="20"><rect width="20" height="20" rx="5" fill="#ccc"/></svg><span>Oluştur</span></a><div class="menu" id="menu"></div>`;
+  $("#main").innerHTML = "<p>Akış burada olurdu.</p>";
+  $("#create").onclick = () => later(() => { $("#menu").innerHTML = `<a role="link" tabindex="0" id="post"><span>Gönderi</span></a><a role="link" tabindex="0"><span>Canlı yayın</span></a>`; $("#post").onclick = pick; });
+}
+const dialog = (title, right, body) => { $("#main").innerHTML = `<div role="dialog" aria-label="${title}"><header><span>${title}</span>${right}</header><div class="body">${body}</div></div>`; send({ step: title }); };
+const preview = () => video.type.startsWith("video") ? `<video muted src="${URL.createObjectURL(video)}"></video>` : `<img src="${URL.createObjectURL(video)}">`;
+
+function pick() {
+  $("#menu").innerHTML = "";
+  dialog("Yeni gönderi oluştur", "", `<p>Fotoğrafları ve videoları buraya sürükle</p>${btn("Bilgisayardan seç", "choose", "blue")}<input id="file" type="file" hidden multiple accept="image/jpeg,image/png,video/mp4,video/quicktime">`);
+  $("#choose").onclick = () => $("#file").click();
+  $("#file").onchange = (e) => { video = e.target.files[0]; send({ video: { name: video.name, size: video.size } }); later(video.type.startsWith("video") ? info : cropStep); };
+}
+function info() {
+  dialog("Bilgi", "", `<p>Video gönderileri artık reels videosu olarak paylaşılıyor</p>${btn("Tamam", "ok", "blue")}`);
+  $("#ok").onclick = () => later(cropStep);
+}
+function cropStep() {
+  dialog("Kırp", btn(next, "next"), `${preview()}<div role="button" tabindex="0" id="cropb"><svg aria-label="Kırpma seç" role="img" width="24" height="24"><rect width="24" height="24" fill="#999"/></svg></div><div id="crops"></div>`);
+  $("#cropb").onclick = () => { $("#crops").innerHTML = ["Orijinal", "1:1", "9:16"].map((c, i) => btn(`<span>${c}</span>`, "c" + i)).join(""); ["Orijinal", "1:1", "9:16"].forEach((c, i) => ($("#c" + i).onclick = () => { crop = c; send({ crop }); })); };
+  $("#next").onclick = () => later(edit);
+}
+function edit() {
+  dialog("Düzenle", btn(next, "next"), `${preview()}<b>Kapak fotoğrafı</b>${btn("Bilgisayardan seç", "choosec", "link")}<input id="cfile" type="file" hidden accept="image/jpeg,image/png"><div id="cprev"></div>`);
+  $("#choosec").onclick = () => $("#cfile").click();
+  $("#cfile").onchange = (e) => { cover = e.target.files[0]; send({ cover: { name: cover.name, size: cover.size } }); $("#cprev").innerHTML = `<img src="${URL.createObjectURL(cover)}">`; };
+  $("#next").onclick = () => later(write);
+}
+function write() {
+  dialog("Yeni reels videosu", btn("Paylaş", "share"), `${cover ? `<img src="${URL.createObjectURL(cover)}">` : preview()}<div contenteditable="true" role="textbox" id="cap" aria-label="Açıklama yaz..."></div>`);
+  $("#cap").oninput = () => send({ caption: $("#cap").innerText });
+  $("#share").onclick = () => { send({ share: true }); $("#main").innerHTML = "<h2>Reels videon paylaşıldı (sahte).</h2>"; };
+}
+if (q.has("giris")) {
+  $("#main").innerHTML = `<div><input name="username" placeholder="Kullanıcı adı"><input name="password" type="password" placeholder="Şifre">${btn("Giriş yap", "login", "blue")}</div>`;
+  $("#login").onclick = home;
+} else home();
+</script>
+</html>

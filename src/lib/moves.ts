@@ -57,17 +57,23 @@ interface Resolved {
   missing: string[];
 }
 
-/** Checks one move against the disk as it is now. Paths cannot leave the office: no "..", no links. */
+/** An existing file or folder inside the office. Paths cannot leave it: no "..", no links. */
+export function findEntry(office: OfficeConfig, raw: string): { full: string; isFile: boolean } {
+  let full = realpathSync(office.root);
+  let isFile = false;
+  for (const part of split(raw)) {
+    const entry: Dirent | undefined = isFile ? undefined : find(full, part);
+    if (!entry) throw new MoveError("bulunamadı");
+    full = path.join(full, entry.name);
+    isFile = entry.isFile();
+  }
+  return { full, isFile };
+}
+
+/** Checks one move against the disk as it is now. */
 function resolve(office: OfficeConfig, move: MovePair): Resolved {
   const root = realpathSync(office.root);
-  let source = root;
-  let sourceIsFile = false;
-  for (const part of split(move.from)) {
-    const entry: Dirent | undefined = sourceIsFile ? undefined : find(source, part);
-    if (!entry) throw new MoveError("bulunamadı");
-    source = path.join(source, entry.name);
-    sourceIsFile = entry.isFile();
-  }
+  const { full: source, isFile: sourceIsFile } = findEntry(office, move.from);
 
   const wanted = split(move.to);
   // "…/FOTOĞRAFLAR" for a photo means "into that folder", also when it does not exist yet.

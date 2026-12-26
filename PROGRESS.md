@@ -1,5 +1,22 @@
 # İlerleme
 
+## Onaylı paylaşım ve Instagram formunu doldurma (26 Aralık 2026)
+
+- **Paylaşım hazırla** penceresi: ilan, ofisteki video, platformlar. Yapay zeka başlık, metin, etiket ve kapak karesi önerir (8 kareyi tarayıcı çıkarır, ffmpeg gerekmez).
+- Kart sırayla ad, metin, etiket, kapak onaylatır. Sunucu **Onayla ve başlat**'ta gelen metni kaydeder; onaysız paylaşım açılmaz (`approved_at`, şema 6).
+- Instagram gönderi/reels (tek dosya): `src/lib/publish.ts`, `playwright-core` ile kurulu Chrome'da, ayrı profilde (`paylasim-chrome`), görünür pencerede sabit adımlar. Bütün tıklamalar `safeClick`'ten geçer; Paylaş/Yayınla/Gönder adlı düğmeye basmaz. Alan bulunamazsa durur, `logs` klasörüne ekran görüntüsü koyar. Düğme adları `config/publish.json`'da.
+- Diğer platformlar eskisi gibi: sayfa açılır, metin panoda.
+- **Denendi:** `experiments/sahte-instagram` (sahte sayfa) üzerinde. **Denenmedi:** gerçek Instagram'da oturum açıkken; düğme adları doğrulanmadı.
+- Yapay zekaya doldurtma karşılaştırması (aynı sahte sayfa, birer deneme): sabit adımlar 6,5 sn ve 0 token; Codex 53 sn, 21 araç çağrısı, 425 bin girdi token'ı (409 bini önbellek), hepsi doğru; Gemini (`agy /browser`) 64 sn sonra başlayamadı, çünkü günlük Chrome profilinde uzaktan hata ayıklama açılmasını istiyor.
+
+## Paylaşım kartı: WhatsApp, Instagram, Facebook, LinkedIn, YouTube (26 Aralık 2026)
+
+- Yapay zeka ```` ```paylaş ```` bloğu yazıyor; uygulama (`src/lib/shares.ts`) metni ve dosyaları doğrulayıp cevabın altında kart gösteriyor. Sayfa adresleri ve adımlar `config/platforms.json`'da.
+- **WhatsApp:** `whatsapp://send` ile metin hazır açılıyor, dosyalar panoya konuyor (Ctrl+V). Numara yalnızca danışmanın kendi yazdığı mesajda geçiyorsa kullanılıyor.
+- **Diğerleri:** metin kopyalanıyor, sayfa varsayılan tarayıcıda açılıyor, dosya Gezgin'de gösteriliyor.
+- Hiçbir şey kendiliğinden gönderilmiyor. Aynı paylaşım daha önce açıldıysa kartta uyarı var; gönderilip gönderilmediğini uygulama bilemez.
+- Araştırma ve tam otomatik yol: `docs/platforms.md`. Şema 5 (`shares`).
+
 ## Aktif ilanlar, takılan Gemini, canlı durum, Ctrl+V (26 Aralık 2026)
 
 - **Takılmanın sebebi (ölçüldü):** Google sunucusu `503 No capacity available for model gemini-helium-*` dönüyor. agy bunu göstermeden bekleyip kendi içinde yeniden deniyor (günlüklerde 4 ile 60 sn arası beklemeler). stream-json'da yalnızca `error_message` adımı görünüyor.

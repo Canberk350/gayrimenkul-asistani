@@ -7,11 +7,13 @@ import { IconCopy, IconFile, IconMenu, IconPlus, IconRefresh, IconSend, IconStop
 import { Markdown } from "./components/markdown";
 import { MessageDetails, labelFor } from "./components/message-details";
 import { ModelPicker } from "./components/model-picker";
+import { ShareCardView, type ApprovedShare } from "./components/share-card";
+import { ShareDialog, type ShareRequest } from "./components/share-dialog";
 import { Sidebar } from "./components/sidebar";
 import { Toasts, useToasts } from "./components/toasts";
 import {
-  PROVIDER_LABEL, activeProvider, folderName, markFor, parseList, type AttachmentInfo, type ChatState, type Message, type OfficeInfo,
-  type ProviderCatalog, type Selection, type WrittenFile,
+  PROVIDER_LABEL, activeProvider, folderName, fullText, markFor, parseList, type AttachmentInfo, type ChatState, type Message, type OfficeInfo,
+  type ProviderCatalog, type Selection, type ShareCard, type WrittenFile,
 } from "./components/types";
 
 const POLL_MS = 2000;
@@ -43,6 +45,7 @@ export default function ChatPage() {
   const [pending, setPending] = useState<AttachmentInfo[]>([]);
   const [uploading, setUploading] = useState(0);
   const [moving, setMoving] = useState(false);
+  const [sharing, setSharing] = useState(false);
   const [dragging, setDragging] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
   const dragDepth = useRef(0);
@@ -147,6 +150,23 @@ export default function ChatPage() {
     return () => clearInterval(timer);
   }, [busy]);
 
+  // How far Chrome is with filling the share form.
+  const publishing = state?.publish?.state === "running";
+  const openedChat = state?.sessionId;
+  useEffect(() => {
+    if (!publishing) return;
+    const timer = setInterval(async () => {
+      try {
+        const { publish } = await (await fetch("/api/share", { cache: "no-store" })).json();
+        if (publish?.state === "running") setState((s) => s && { ...s, publish });
+        else await load(openedChat);
+      } catch {
+        // The next poll tries again.
+      }
+    }, ACTIVITY_MS);
+    return () => clearInterval(timer);
+  }, [publishing, openedChat, load]);
+
   // What the AI is doing, while waiting.
   useEffect(() => {
     if (!busyHere) return;
@@ -184,9 +204,10 @@ export default function ChatPage() {
     load(id);
   }
 
-  async function run(url: string, body: object, optimistic?: string) {
-    if (!state || busy) return;
-    const sessionId = state.sessionId;
+  /** from and files: another chat than the one on screen, when it was made a moment ago. */
+  async function run(url: string, body: object, optimistic?: string, from = state, files = pending) {
+    if (!from || busy) return;
+    const sessionId = from.sessionId;
     setSending(true);
     if (optimistic !== undefined) {
       setText("");
@@ -196,7 +217,7 @@ export default function ChatPage() {
         messages: [...s.messages, {
           id: -1, role: "user", content: optimistic, status: "done", provider: null, model: null, effort: null,
           created_at: new Date().toISOString(), duration_ms: null, usage_json: null, error_kind: null, finished_at: null,
-          attachments_json: pending.length ? JSON.stringify(pending) : null, files_json: null,
+          attachments_json: files.length ? JSON.stringify(files) : null, files_json: null,
         }],
       });
     }
@@ -210,7 +231,7 @@ export default function ChatPage() {
         return;
       }
       // A plain note when the AI ran out and another one took over (PROMPT.md part 9).
-      const before = Math.max(0, ...(state.messages.map((m) => m.id)));
+      const before = Math.max(0, ...(from.messages.map((m) => m.id)));
       for (const m of (answer.messages as Message[]).filter((m) => m.id > before && m.role === "notice")) notify(m.content);
       show(answer);
       const last: Message | undefined = answer.messages.at(-1);
@@ -316,6 +337,65 @@ export default function ChatPage() {
     }
   }
 
+  /** The "Paylaşım hazırla" window: a new chat on that listing, with the request already written. */
+  async function prepareShare({ customer, message, sheet }: ShareRequest) {
+    setSharing(false);
+    try {
+      let { ok, body } = await post("/api/chat/new");
+      if (ok && customer) ({ ok, body } = await post("/api/chat/customer", { session: body.sessionId, customer }));
+      if (!ok) {
+        notify(body.error ?? "Paylaşım hazırlanamadı.");
+        return;
+      }
+      const chat = body as ChatState;
+      let files: AttachmentInfo[] = [];
+      if (sheet) {
+        const form = new FormData();
+        form.append("session", String(chat.sessionId));
+        form.append("file", sheet);
+        const response = await fetch("/api/uploads", { method: "POST", body: form });
+        if (response.ok) files = (await response.json()).files;
+      }
+      show(chat);
+      await run("/api/chat", { text: message, attachments: files.map((f) => f.id) }, message, chat, files);
+    } catch {
+      notify("Uygulamaya ulaşılamadı.", "action");
+    }
+  }
+
+  async function openShare(share: ShareCard, approved?: ApprovedShare) {
+    if (moving) return;
+    setMoving(true);
+    try {
+      // WhatsApp gets the text in the link and the files on the clipboard; the others get the text.
+      const whatsapp = share.platform === "whatsapp";
+      const content = fullText(approved ?? share);
+      if (!whatsapp && content) await navigator.clipboard.writeText(content).catch(() => {});
+      const { ok, body } = await post("/api/share", { ...approved, id: share.id, action: approved ? "start" : "open" });
+      if (!ok) {
+        notify(body.error ?? "Açılamadı.", "action");
+        return;
+      }
+      show(body);
+      if (whatsapp && content && !body.hasText) {
+        notify("Metin uzun olduğu için WhatsApp'a kendiliğinden yazılamadı. Önce Ctrl + V ile dosyayı ekleyin, sonra Metni kopyala'ya basıp yapıştırın.", "action");
+      }
+    } catch {
+      notify("Uygulamaya ulaşılamadı.", "action");
+    } finally {
+      setMoving(false);
+    }
+  }
+
+  async function showShareFile(share: ShareCard, action: "show" | "cover") {
+    try {
+      const { ok, body } = await post("/api/share", { id: share.id, action });
+      if (!ok) notify(body.error ?? "Klasör açılamadı.");
+    } catch {
+      notify("Uygulamaya ulaşılamadı.", "action");
+    }
+  }
+
   async function openFile(file: WrittenFile) {
     try {
       const { ok, body } = await post("/api/files/open", { path: file.path });
@@ -324,6 +404,8 @@ export default function ChatPage() {
       notify("Uygulamaya ulaşılamadı.", "action");
     }
   }
+
+  const closeSharing = useCallback(() => setSharing(false), []);
 
   const dropHandlers = {
     onDragEnter: (e: React.DragEvent) => {
@@ -414,6 +496,7 @@ export default function ChatPage() {
               </div>
             )}
           </div>
+          <button className="ghost share-top" onClick={() => setSharing(true)} disabled={busy || !office?.exists}>Paylaşım hazırla</button>
           <button className="icon-button new-top" onClick={newChat} aria-label="Yeni sohbet" title="Yeni sohbet (Ctrl+Shift+O)">
             <IconPlus />
           </button>
@@ -463,6 +546,12 @@ export default function ChatPage() {
                       {m.status === "done" ? <Markdown text={m.content} /> : m.content}
                     </div>
                     <MoveList moves={state?.moves.filter((x) => x.message_id === m.id) ?? []} disabled={busy || moving} onRun={(a) => runMoves(m.id, a)} />
+                    {state?.shares.filter((s) => s.message_id === m.id).map((s) => (
+                      <ShareCardView
+                        key={s.id} share={s} publish={state.publish} disabled={moving}
+                        onStart={(approved) => openShare(s, approved)} onOpen={() => openShare(s)} onCopy={copy} onShow={(what) => showShareFile(s, what)}
+                      />
+                    ))}
                     <SavedFiles files={parseList<WrittenFile>(m.files_json)} onOpen={openFile} />
                     <div className="answer-foot">
                       {m.status === "done" && (
@@ -542,6 +631,9 @@ export default function ChatPage() {
           </footer>
       </div>
 
+      {sharing && office && (
+        <ShareDialog customersDir={office.customersDir} folders={folders} current={state?.customer ?? null} onClose={closeSharing} onStart={prepareShare} />
+      )}
       <Toasts toasts={toasts} close={close} />
     </div>
   );

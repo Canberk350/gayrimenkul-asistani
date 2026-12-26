@@ -1,13 +1,13 @@
 import { lookup } from "node:dns/promises";
-import { readFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import type { AppConfig } from "./config";
 import { loadConfig, loadRole } from "./config";
 import { getDb, type Db } from "./db";
 import { agyResetTime } from "./accounts";
 import {
-  addEvent, addMessage, addMoves, createChat, currentChat, failStaleRunning, finishMessage, followCustomer, getProviderStatuses, getSession,
-  getSessionState, getSetting, listSessions, localDay, messageMoves, messageSession, sessionEvents, sessionMessages, sessionMoves, setCustomer,
+  addEvent, addMessage, addMoves, addShare, approveShare, createChat, currentChat, failStaleRunning, finishMessage, followCustomer, getProviderStatuses, getSession, getShare,
+  getSessionState, getSetting, listSessions, localDay, messageMoves, markShareOpened, messageSession, sessionEvents, sessionMessages, sessionMoves, sessionShares, setCustomer,
   setMoveStatus, setProviderStatus, setSessionState, setSetting, updateMessage,
   type FileMove, type Message, type Session, type SessionSummary,
 } from "./db/queries";
@@ -28,11 +28,19 @@ import {
   earliestReset, isExhausted, normalizeSelection, parseResetTime, planCandidates, possessive, quotaNotice,
   readableTime, tierFor, type Selection,
 } from "./routing";
+import {
+  fullText, loadPlatforms, openInWindows, pageFor, parseShareBlocks, phoneFromUser, resolveShareFiles, whatsappLink,
+  type Opener, type ShareFile,
+} from "./shares";
+import { createPublisher, loadPublishConfig, type PublishStatus, type Publisher } from "./publish";
+import { dataDir } from "./paths";
 import { extractState, stateForPrompt, type ConversationState } from "./state";
 import { findUpload, uploadsDir, type Attachment } from "./uploads";
 
 export const MAX_MESSAGE_CHARS = 20_000;
 export const MAX_ATTACHMENTS = 20;
+const MAX_SHARE_CHARS = 5000;
+const MAX_COVER_BYTES = 10 * 1024 * 1024;
 
 /** An error whose message is safe to show the user as it is. */
 export class UserError extends Error {}
@@ -56,7 +64,32 @@ export interface ChatState {
   messages: Message[];
   /** Move lists proposed in this chat's answers, with what happened to each item. */
   moves: FileMove[];
+  shares: ShareCard[];
+  /** The form being filled in Chrome, or the last one. */
+  publish: PublishStatus | null;
   sessions: SessionSummary[];
+}
+
+/** A prepared share under an answer: what the user sees and checks before opening the platform. */
+export interface ShareCard {
+  id: number;
+  message_id: number;
+  platform: string;
+  label: string;
+  kind: string | null;
+  person: string | null;
+  phone: string | null;
+  title: string;
+  text: string;
+  tags: string;
+  cover_frame: number | null;
+  has_cover: boolean;
+  files: { name: string; bytes: number }[];
+  steps: string[];
+  /** The app fills the form in Chrome by itself; otherwise it opens the page and the user pastes. */
+  fills: boolean;
+  approved_at: string | null;
+  opened_at: string | null;
 }
 
 export interface ProviderInfo {
@@ -80,6 +113,9 @@ export interface ChatDeps {
   /** Asks a CLI itself when its allowance comes back, if the error text did not say. */
   quotaResetAt?: (providerId: string) => Promise<string | null>;
   now?: () => Date;
+  /** Opens a chat or page in Windows; replaced in tests. */
+  opener?: Opener;
+  publisher?: Publisher;
 }
 
 const SELECTION_KEY = "selection";
@@ -189,7 +225,7 @@ export function officeContext({ office, customer, attachments, readsFiles, image
   return parts.join("\n\n");
 }
 
-const SUMMARY_EVENTS = ["chat.customer", "files.written", "folders.created", "files.move_proposed", "files.moved", "files.move_undone", "provider.switched", "chat.queued"];
+const SUMMARY_EVENTS = ["chat.customer", "files.written", "folders.created", "files.move_proposed", "files.moved", "files.move_undone", "share.proposed", "share.approved", "share.opened", "provider.switched", "chat.queued"];
 
 const clock = (iso: string) =>
   new Date(iso).toLocaleString("tr-TR", { timeZone: "Europe/Istanbul", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
@@ -218,6 +254,12 @@ export function eventSummary(
       }
       case "folders.created":
         return Array.isArray(d.paths) ? [`${at}: Açılan klasörler: ${d.paths.join(", ")}`] : [];
+      case "share.proposed":
+        return [`${at}: ${String(d.platform)} paylaşım kartı hazırlandı.`];
+      case "share.approved":
+        return [`${at}: Danışman ${String(d.platform)} paylaşımını onayladı.`];
+      case "share.opened":
+        return [`${at}: Danışman ${String(d.platform)} paylaşımını açtı (gönderip göndermediği bilinmiyor).`];
       case "files.move_proposed":
         return [`${at}: ${String(d.count)} öğelik taşıma listesi gösterildi; danışman "Taşı"ya basınca taşınır.`];
       case "files.moved":
@@ -243,6 +285,9 @@ export function createChatService(deps: ChatDeps) {
   const isOnline = deps.isOnline ?? defaultIsOnline;
   const now = deps.now ?? (() => new Date());
   const { config } = deps;
+  const platforms = loadPlatforms();
+  const opener = deps.opener ?? openInWindows;
+  const publisher = deps.publisher ?? createPublisher(loadPublishConfig());
   let running: { controller: AbortController; sessionId: number; activity: string | null } | null = null;
 
   const labelOf = (id: string) => config.providers[id]?.label ?? id;
@@ -303,6 +348,8 @@ export function createChatService(deps: ChatDeps) {
       activity: running?.activity ?? null,
       messages: sessionMessages(deps.db, session.id),
       moves: sessionMoves(deps.db, session.id),
+      shares: shareCards(session.id),
+      publish: publisher.status(),
       sessions,
     };
   }
@@ -360,6 +407,122 @@ export function createChatService(deps: ChatDeps) {
     }
     const note = refused.length ? `**Taşınamayacaklar:**\n${refused.map((r) => `- ${r}`).join("\n")}` : "";
     return [rest || (planned.length ? "Taşınacakları aşağıda listeledim." : ""), note].filter(Boolean).join("\n\n");
+  }
+
+  function shareCards(sessionId: number): ShareCard[] {
+    return sessionShares(deps.db, sessionId).flatMap(({ files_json, cover_path, ...row }) => {
+      const platform = platforms[row.platform];
+      if (!platform) return [];
+      const files = (JSON.parse(files_json) as ShareFile[]).map(({ name, bytes }) => ({ name, bytes }));
+      return [{ ...row, label: platform.label, files, steps: pageFor(platform, row.kind).steps, has_cover: cover_path !== null, fills: publisher.canFill(row.platform, row.kind, files.length) }];
+    });
+  }
+
+  /** Stores the shares an answer prepared, for the user to check and open. Nothing is sent. */
+  function proposeShares(session: Session, messageId: number, text: string): string {
+    const { shares, rest } = parseShareBlocks(text);
+    if (shares.length === 0) return text;
+    const messages = sessionMessages(deps.db, session.id).filter((m) => m.role === "user");
+    const userText = messages.map((m) => m.content).join("\n");
+    const uploads = messages
+      .flatMap((m) => JSON.parse(m.attachments_json ?? "[]") as { id: string }[])
+      .flatMap((a) => findUpload(session.id, a.id) ?? []);
+    const problems: string[] = [];
+    let ready = 0;
+    for (const share of shares) {
+      const platform = platforms[share.platform];
+      if (!platform) {
+        problems.push(`${share.platform || "Platform yazılmamış"}: bu platform desteklenmiyor`);
+        continue;
+      }
+      const { files, missing } = resolveShareFiles(deps.office, uploads, share.files);
+      problems.push(...missing.map((m) => `${platform.label}: dosya eklenemedi: ${m}`));
+      if (!share.text && !share.title && files.length === 0) continue;
+      addShare(deps.db, messageId, {
+        platform: share.platform, kind: share.kind, person: share.person,
+        phone: phoneFromUser(share.phone, userText), title: share.title, text: share.text, tags: share.tags, cover_frame: share.cover, files_json: JSON.stringify(files),
+      });
+      addEvent(deps.db, session.id, "share.proposed", { platform: platform.label });
+      ready++;
+    }
+    const note = problems.length ? `**Dikkat:**\n${problems.map((p) => `- ${p}`).join("\n")}` : "";
+    return [rest || (ready ? "Paylaşım hazır, aşağıdan kontrol edin." : ""), note].filter(Boolean).join("\n\n");
+  }
+
+  function storedShare(id: number) {
+    const share = getShare(deps.db, id);
+    const sessionId = share && messageSession(deps.db, share.message_id);
+    const platform = share && platforms[share.platform];
+    if (!share || sessionId === undefined || !platform) throw new UserError("Bu paylaşım bulunamadı.");
+    const files = JSON.parse(share.files_json) as ShareFile[];
+    const gone = files.find((f) => !existsSync(f.path));
+    if (gone) throw new UserError(`${gone.name} artık yerinde değil. Paylaşımı yeniden hazırlatın.`);
+    return { share, sessionId, platform, files };
+  }
+
+  /** "Onayla ve başlat": stores what the user approved, then fills the form or opens the page. */
+  async function startShare(id: number, input: Record<string, unknown>): Promise<ChatState & { hasText: boolean }> {
+    const { share, sessionId, platform, files } = storedShare(id);
+    const field = (key: string) => String(input[key] ?? "").replace(/\r\n/g, "\n").trim();
+    const approved = { title: field("title"), text: field("text"), tags: field("tags") };
+    const text = fullText(approved);
+    if (text.length > MAX_SHARE_CHARS) throw new UserError("Metin çok uzun. Biraz kısaltın.");
+    if (!text && files.length === 0) throw new UserError("Paylaşılacak bir şey yok.");
+    if (publisher.status()?.state === "running") throw new UserError("Başka bir paylaşım dolduruluyor. Bitmesini bekleyin.");
+
+    let cover: string | null = null;
+    const image = /^data:image\/jpeg;base64,([A-Za-z0-9+/=]+)$/.exec(String(input.cover ?? ""));
+    if (image) {
+      const bytes = Buffer.from(image[1], "base64");
+      if (bytes.length > MAX_COVER_BYTES || bytes[0] !== 0xff || bytes[1] !== 0xd8) throw new UserError("Kapak resmi kullanılamadı. Başka bir kare seçin.");
+      const dir = path.join(dataDir("data"), "kapaklar");
+      mkdirSync(dir, { recursive: true });
+      cover = path.join(dir, `kapak-${id}.jpg`);
+      writeFileSync(cover, bytes);
+    }
+    approveShare(deps.db, id, { ...approved, cover_path: cover });
+    addEvent(deps.db, sessionId, "share.approved", { platform: platform.label });
+
+    if (!publisher.canFill(share.platform, share.kind, files.length)) return openShare(id);
+    const started = publisher.start({ shareId: id, file: files[0].path, cover, caption: text });
+    if (!started) throw new UserError("Başka bir paylaşım dolduruluyor. Bitmesini bekleyin.");
+    void started.then(() => {
+      const now = publisher.status();
+      if (now?.shareId !== id || now.state !== "ready") return;
+      markShareOpened(deps.db, id);
+      addEvent(deps.db, sessionId, "share.opened", { platform: platform.label });
+    }).catch((error) => log("error", "share.after_fill_failed", { error: String(error) }));
+    return { ...state(sessionId), hasText: true };
+  }
+
+  /** Opens the chat or page. For WhatsApp the files go to the clipboard, ready for Ctrl+V. */
+  async function openShare(id: number): Promise<ChatState & { hasText: boolean }> {
+    const { share, sessionId, platform, files } = storedShare(id);
+    if (!share.approved_at) throw new UserError("Önce paylaşımı onaylayın.");
+    const whatsapp = share.platform === "whatsapp";
+    const link = whatsapp ? whatsappLink(platform.url, fullText(share), share.phone) : { url: pageFor(platform, share.kind).url, hasText: false };
+    try {
+      await opener({ url: link.url, files: whatsapp ? files.map((f) => f.path) : [] });
+    } catch (error) {
+      // The command line of the error is noise; the link may hold a phone number.
+      log("error", "share.open_failed", { platform: share.platform, code: (error as { code?: unknown }).code });
+      throw new UserError(`${platform.label} açılamadı.${whatsapp ? " WhatsApp'ın bu bilgisayarda kurulu olduğundan emin olun." : ""}`);
+    }
+    markShareOpened(deps.db, id);
+    addEvent(deps.db, sessionId, "share.opened", { platform: platform.label });
+    return { ...state(sessionId), hasText: link.hasText };
+  }
+
+  function shareFile(id: number): string {
+    const file = storedShare(id).files[0];
+    if (!file) throw new UserError("Bu paylaşımda dosya yok.");
+    return file.path;
+  }
+
+  function shareCover(id: number): string {
+    const cover = storedShare(id).share.cover_path;
+    if (!cover || !existsSync(cover)) throw new UserError("Bu paylaşımda kapak yok.");
+    return cover;
   }
 
   /** "Taşı" or "Geri al" on an answer's list. Each item stands alone; failed ones can be tried again. */
@@ -495,7 +658,7 @@ export function createChatService(deps: ChatDeps) {
 
         if (kind === null) {
           const visible = plainFileLinks(keepState(session, reply.text, provider.id));
-          const saved = saveFiles(session, proposeMoves(session, answer.id, makeFolders(session, visible)));
+          const saved = saveFiles(session, proposeShares(session, answer.id, proposeMoves(session, answer.id, makeFolders(session, visible))));
           finishMessage(db, answer.id, "done", saved.content || FILES_SAVED_TEXT, { ...details, files: saved.files });
           setProviderStatus(db, provider.id, "ready");
           addEvent(db, session.id, "chat.answered", { provider: provider.id, ms: result.ms, usage: reply.usage, files: saved.files.length });
@@ -612,7 +775,7 @@ export function createChatService(deps: ChatDeps) {
     return true;
   }
 
-  return { state, newChat, chooseCustomer, send, retry, runMoves, stop, activity, selection, setSelection };
+  return { state, newChat, chooseCustomer, send, retry, runMoves, startShare, openShare, shareFile, shareCover, publishStatus: publisher.status, stop, activity, selection, setSelection };
 }
 
 export type ChatService = ReturnType<typeof createChatService>;

@@ -201,6 +201,57 @@ export function messageSession(db: Db, messageId: number): number | undefined {
   return (db.prepare("SELECT session_id FROM messages WHERE id = ?").get(messageId) as { session_id: number } | undefined)?.session_id;
 }
 
+export interface ShareRow {
+  id: number;
+  message_id: number;
+  platform: string;
+  kind: string | null;
+  person: string | null;
+  phone: string | null;
+  title: string;
+  text: string;
+  tags: string;
+  cover_frame: number | null;
+  cover_path: string | null;
+  /** [{name, path, bytes}] */
+  files_json: string;
+  approved_at: string | null;
+  /** The last time a card with this same content was opened, on this or an earlier answer. */
+  opened_at: string | null;
+}
+
+const SHARE_COLUMNS = `s.id, s.message_id, s.platform, s.kind, s.person, s.phone, s.title, s.text, s.tags,
+  s.cover_frame, s.cover_path, s.files_json, s.approved_at,
+  (SELECT MAX(o.opened_at) FROM shares o WHERE o.platform = s.platform AND o.kind IS s.kind
+     AND o.person IS s.person AND o.phone IS s.phone AND o.title = s.title AND o.text = s.text AND o.tags = s.tags AND o.files_json = s.files_json) AS opened_at`;
+
+export function addShare(db: Db, messageId: number, share: Omit<ShareRow, "id" | "message_id" | "opened_at" | "approved_at" | "cover_path">): void {
+  db.prepare(
+    `INSERT INTO shares (message_id, platform, kind, person, phone, title, text, tags, cover_frame, files_json, created_at)
+     VALUES (@messageId, @platform, @kind, @person, @phone, @title, @text, @tags, @cover_frame, @files_json, @at)`,
+  ).run({ ...share, messageId, at: new Date().toISOString() });
+}
+
+export function getShare(db: Db, id: number): ShareRow | undefined {
+  return db.prepare(`SELECT ${SHARE_COLUMNS} FROM shares s WHERE s.id = ?`).get(id) as ShareRow | undefined;
+}
+
+export function sessionShares(db: Db, sessionId: number): ShareRow[] {
+  return db.prepare(
+    `SELECT ${SHARE_COLUMNS} FROM shares s JOIN messages m ON m.id = s.message_id WHERE m.session_id = ? ORDER BY s.id`,
+  ).all(sessionId) as ShareRow[];
+}
+
+/** Stores exactly what the user approved; only this version may be opened or filled in. */
+export function approveShare(db: Db, id: number, share: Pick<ShareRow, "title" | "text" | "tags" | "cover_path">): void {
+  db.prepare("UPDATE shares SET title = @title, text = @text, tags = @tags, cover_path = @cover_path, approved_at = @at WHERE id = @id")
+    .run({ ...share, id, at: new Date().toISOString() });
+}
+
+export function markShareOpened(db: Db, id: number): void {
+  db.prepare("UPDATE shares SET opened_at = ? WHERE id = ?").run(new Date().toISOString(), id);
+}
+
 /** Chats tied to a folder that moved follow it. Paths as stored in sessions.customer. */
 export function followCustomer(db: Db, from: string, to: string): void {
   db.prepare(

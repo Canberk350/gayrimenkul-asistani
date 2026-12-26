@@ -10,6 +10,6 @@ export async function GET(request: Request) {
   return respond("api.office.failed", () => {
     const office = loadOffice();
     const exists = officeExists(office);
-    return { root: office.root, exists, customers: exists ? listCustomers(office) : [], listings: exists ? listActiveListings(office) : [] };
+    return { root: office.root, exists, customersDir: office.customersDir, customers: exists ? listCustomers(office) : [], listings: exists ? listActiveListings(office) : [] };
   });
 }

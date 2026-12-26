@@ -1,0 +1,142 @@
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { createChatService } from "../src/lib/chat";
+import { openDb, type Db } from "../src/lib/db";
+import type { OfficeConfig } from "../src/lib/office";
+import type { Provider } from "../src/lib/providers/types";
+import type { Publisher } from "../src/lib/publish";
+import { fullText, loadPlatforms, normalizePhone, parseShareBlocks, phoneFromUser, whatsappLink } from "../src/lib/shares";
+
+let dir: string;
+let db: Db;
+let office: OfficeConfig;
+const saved = process.env.EMLAK_DATA_DIR;
+
+beforeEach(() => {
+  dir = mkdtempSync(path.join(tmpdir(), "emlak paylaş "));
+  process.env.EMLAK_DATA_DIR = path.join(dir, "veri");
+  office = {
+    root: path.join(dir, "ofis"), customersDir: "MÜŞTERİLER", listingsDir: "İLANLAR", activeListingsDir: "AKTİF İLANLAR",
+    outputDir: "yapay-zeka", outputExtensions: ["md"], treeMaxEntries: 100, inlineTextMaxChars: 1000, uploadMaxBytes: 1000, denyRead: [],
+  };
+  mkdirSync(path.join(office.root, "MÜŞTERİLER/ÖRNEK"), { recursive: true });
+  writeFileSync(path.join(office.root, "MÜŞTERİLER/ÖRNEK/tanıtım videosu.mp4"), "video");
+  writeFileSync(path.join(dir, "gizli.txt"), "gizli");
+  db = openDb(path.join(dir, "test.db"));
+});
+afterEach(() => {
+  db.close();
+  if (saved === undefined) delete process.env.EMLAK_DATA_DIR;
+  else process.env.EMLAK_DATA_DIR = saved;
+  rmSync(dir, { recursive: true, force: true });
+});
+
+const block = (extra = "") => `Hazırladım.
+
+\`\`\`paylaş
+platform: whatsapp
+kişi: Canberk Yılmaz
+${extra}dosya: MÜŞTERİLER/ÖRNEK/tanıtım videosu.mp4
+metin:
+Merhaba Canberk Bey,
+Fiyat: 5.250.000 TL & krediye uygun
+\`\`\``;
+
+function chatAnswering(answer: string, opener: (t: { url?: string; files?: string[] }) => Promise<void>, publisher?: Publisher) {
+  const provider: Provider = {
+    id: "agy", label: "Gemini", readsFiles: true, isAvailable: () => true, modelId: (c) => c.model,
+    run: async () => ({ exitCode: 0, stdout: answer, stderr: "", ms: 1, timedOut: false, cancelled: false }),
+    parseOutput: (r) => ({ text: r.stdout, deniedActions: [] }), classifyError: () => null,
+  };
+  const tier = { model: "m", effort: "low" };
+  return createChatService({
+    db, role: "ROL", office, opener, publisher, isOnline: async () => true, providerFor: () => provider, loadCatalog: async () => [],
+    config: {
+      order: ["agy"], switching: { unknownResetRetryMinutes: 1 },
+      routing: { strongMinChars: 400, strongWithAttachments: true, strongWithCustomer: false, strongKeywords: [] },
+      history: { maxMessages: 12, maxChars: 12000, eventSummaryMax: 15, stateMaxChars: 3000 },
+      providers: { agy: { label: "Gemini", command: "agy", timeoutMs: 1000, args: [], readsFiles: true, tiers: { light: tier, strong: tier } } },
+    },
+  });
+}
+
+describe("sharing", () => {
+  it("reads the block; the text keeps its lines and colons", () => {
+    const { shares, rest } = parseShareBlocks(block());
+    expect(rest).toBe("Hazırladım.");
+    expect(shares).toEqual([{
+      platform: "whatsapp", kind: null, person: "Canberk Yılmaz", phone: null,
+      title: "", tags: "", cover: null,
+      files: ["MÜŞTERİLER/ÖRNEK/tanıtım videosu.mp4"], text: "Merhaba Canberk Bey,\nFiyat: 5.250.000 TL & krediye uygun",
+    }]);
+  });
+
+  it("uses a phone number only if the user typed it", () => {
+    expect(normalizePhone("0532 111 22 33")).toBe("905321112233");
+    expect(normalizePhone("+90 (532) 111-22-33")).toBe("905321112233");
+    expect(normalizePhone("123")).toBeNull();
+    expect(phoneFromUser("+905321112233", "0532 111 22 33'e gönder")).toBe("905321112233");
+    expect(phoneFromUser("+905321112233", "Canberk'e gönder")).toBeNull();
+  });
+
+  it("builds a safe WhatsApp link and leaves out a text that is too long", () => {
+    const { url, hasText } = whatsappLink("whatsapp://send", "a & b\nş", "905321112233");
+    expect(url).toBe("whatsapp://send?phone=905321112233&text=a%20%26%20b%0A%C5%9F");
+    expect(hasText).toBe(true);
+    expect(whatsappLink("whatsapp://send", "ş".repeat(1000), null)).toEqual({ url: "whatsapp://send?text=", hasText: false });
+  });
+
+  it("shows a card, opens it only on request and warns when it was opened before", async () => {
+    const opened: { url?: string; files?: string[] }[] = [];
+    const chat = chatAnswering(block("telefon: 0555 000 00 00\n"), async (t) => void opened.push(t));
+    const state = await chat.send("Canberk Yılmaz'a WhatsApp'tan ilanı ve videosunu gönder");
+    expect(opened).toEqual([]);
+    expect(state.messages.at(-1)!.content).toBe("Hazırladım.");
+    expect(state.shares).toMatchObject([{ label: "WhatsApp", person: "Canberk Yılmaz", phone: null, opened_at: null, files: [{ name: "tanıtım videosu.mp4", bytes: 5 }] }]);
+
+    const { id, text } = state.shares[0];
+    await expect(chat.openShare(id)).rejects.toThrow(/onaylayın/);
+    const after = await chat.startShare(id, { text });
+    expect(after.hasText).toBe(true);
+    expect(opened[0].url).toMatch(/^whatsapp:\/\/send\?text=Merhaba/);
+    expect(opened[0].files![0].endsWith("tanıtım videosu.mp4")).toBe(true);
+    expect((await chat.send("bir daha")).shares.at(-1)!.opened_at).not.toBeNull();
+  });
+
+  it("fills Instagram only with what the user approved", async () => {
+    const jobs: unknown[] = [];
+    const publisher: Publisher = {
+      status: () => null, canFill: (p) => p === "instagram", close: () => undefined,
+      start: (job) => (jobs.push(job), Promise.resolve()),
+    };
+    const answer = "```paylaş\nplatform: instagram\ntür: reels\ndosya: MÜŞTERİLER/ÖRNEK/tanıtım videosu.mp4\nbaşlık: Eski ad\netiketler: #a #b\nkapak: 3\nmetin:\nEski metin\n```";
+    const opened: unknown[] = [];
+    const chat = chatAnswering(answer, async (t) => void opened.push(t), publisher);
+    const { shares: [card] } = await chat.send("paylaş");
+    expect(card).toMatchObject({ title: "Eski ad", tags: "#a #b", cover_frame: 3, text: "Eski metin", fills: true, approved_at: null });
+    expect(jobs).toEqual([]);
+    await expect(chat.startShare(card.id, { text: "x", cover: "data:image/jpeg;base64,AAAA" })).rejects.toThrow(/Kapak/);
+    expect(jobs).toEqual([]);
+    const after = await chat.startShare(card.id, { title: "Yeni ad", text: "Yeni metin", tags: "#c", cover: "data:image/jpeg;base64,/9j/" });
+    expect(jobs).toEqual([{ shareId: card.id, file: expect.stringMatching(/tanıtım videosu\.mp4$/), cover: chat.shareCover(card.id), caption: "Yeni ad\n\nYeni metin\n\n#c" }]);
+    expect(after.shares[0]).toMatchObject({ title: "Yeni ad", has_cover: true });
+    expect(opened).toEqual([]);
+    expect(fullText({ title: "", text: "a", tags: "" })).toBe("a");
+  });
+
+  it("refuses files outside the office and unknown platforms, and says so", async () => {
+    const chat = chatAnswering("```paylaş\nplatform: instagram\ntür: Hikaye\ndosya: ../gizli.txt\nmetin: x\n```\n\n```paylaş\nplatform: tiktok\nmetin: y\n```", async () => {});
+    const state = await chat.send("paylaş");
+    expect(state.shares).toMatchObject([{ platform: "instagram", kind: "hikaye", files: [] }]);
+    expect(state.shares[0].steps[0]).toContain("Business Suite");
+    expect(state.messages.at(-1)!.content).toContain("../gizli.txt");
+    expect(state.messages.at(-1)!.content).toContain("tiktok: bu platform desteklenmiyor");
+  });
+
+  it("only ever opens https pages or WhatsApp", () => {
+    const urls = Object.values(loadPlatforms()).flatMap((p) => [p.url, ...Object.values(p.kinds ?? {}).map((k) => k.url)]);
+    expect(urls.every((u) => /^https:\/\/|^whatsapp:\/\/send$/.test(u))).toBe(true);
+  });
+});

@@ -1,0 +1,70 @@
+{
+  "whatsapp": {
+    "label": "WhatsApp",
+    "url": "whatsapp://send",
+    "steps": [
+      "Açılan pencerede kişiyi seçin (numara yazıldıysa sohbet kendiliğinden açılır).",
+      "Mesaj kutusuna tıklayıp Ctrl + V'ye basın; video ve fotoğraflar eklenir.",
+      "Kontrol edip Gönder'e basın."
+    ]
+  },
+  "instagram": {
+    "label": "Instagram",
+    "url": "https://www.instagram.com/",
+    "steps": [
+      "Açılan sayfada solda + (Oluştur) düğmesine basın.",
+      "Dosyayı göster'e basıp videoyu ya da fotoğrafı sayfaya sürükleyin.",
+      "Açıklama kutusunda Ctrl + V'ye basın; metin kopyalandı.",
+      "Kontrol edip Paylaş'a basın."
+    ],
+    "kinds": {
+      "hikaye": {
+        "url": "https://business.facebook.com/latest/home",
+        "steps": [
+          "Açılan Meta Business Suite sayfasında hikaye oluşturmayı seçin; Instagram ve Facebook'u birlikte işaretleyebilirsiniz.",
+          "Dosyayı göster'e basıp videoyu ya da fotoğrafı sayfaya sürükleyin.",
+          "Kontrol edip paylaşın."
+        ]
+      }
+    }
+  },
+  "facebook": {
+    "label": "Facebook",
+    "url": "https://www.facebook.com/",
+    "steps": [
+      "Açılan sayfada gönderi kutusuna tıklayın.",
+      "Ctrl + V'ye basın; metin kopyalandı.",
+      "Dosyayı göster'e basıp videoyu ya da fotoğrafı sayfaya sürükleyin.",
+      "Kontrol edip Paylaş'a basın."
+    ],
+    "kinds": {
+      "hikaye": {
+        "url": "https://business.facebook.com/latest/home",
+        "steps": [
+          "Açılan Meta Business Suite sayfasında hikaye oluşturmayı seçin.",
+          "Dosyayı göster'e basıp videoyu ya da fotoğrafı sayfaya sürükleyin.",
+          "Kontrol edip paylaşın."
+        ]
+      }
+    }
+  },
+  "linkedin": {
+    "label": "LinkedIn",
+    "url": "https://www.linkedin.com/feed/",
+    "steps": [
+      "Açılan sayfada gönderi başlatın.",
+      "Ctrl + V'ye basın; metin kopyalandı.",
+      "Dosyayı göster'e basıp videoyu ya da fotoğrafı ekleyin.",
+      "Kontrol edip yayınlayın."
+    ]
+  },
+  "youtube": {
+    "label": "YouTube",
+    "url": "https://www.youtube.com/upload",
+    "steps": [
+      "Dosyayı göster'e basıp videoyu açılan sayfaya sürükleyin.",
+      "Metin kopyalandı: ilk satır başlık, kalanı açıklama.",
+      "Görünürlüğü seçip yayınlayın."
+    ]
+  }
+}
