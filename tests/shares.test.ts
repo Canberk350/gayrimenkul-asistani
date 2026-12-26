@@ -8,7 +8,7 @@ import type { OfficeConfig } from "../src/lib/office";
 import type { Provider } from "../src/lib/providers/types";
 import type { Publisher } from "../src/lib/publish";
 import { revealArgument } from "../src/lib/reveal";
-import { fullText, loadPlatforms, normalizePhone, parseShareBlocks, phoneFromUser, whatsappLink } from "../src/lib/shares";
+import { fullText, loadPlatforms, pageLink, tooLong, normalizePhone, parseShareBlocks, phoneFromUser, whatsappLink } from "../src/lib/shares";
 import type { Attacher, AttachJob } from "../src/lib/whatsapp";
 
 let dir: string;
@@ -122,7 +122,7 @@ describe("sharing", () => {
     await expect(chat.startShare(card.id, { text: "x", cover: "data:image/jpeg;base64,AAAA" })).rejects.toThrow(/Kapak/);
     expect(jobs).toEqual([]);
     const after = await chat.startShare(card.id, { title: "Yeni ad", text: "Yeni metin", tags: "#c", cover: "data:image/jpeg;base64,/9j/" });
-    expect(jobs).toEqual([{ shareId: card.id, file: expect.stringMatching(/tanıtım videosu\.mp4$/), cover: chat.shareCover(card.id), caption: "Yeni ad\n\nYeni metin\n\n#c" }]);
+    expect(jobs).toEqual([{ platform: "instagram", shareId: card.id, files: [expect.stringMatching(/tanıtım videosu\.mp4$/)], cover: chat.shareCover(card.id), caption: "Yeni ad\n\nYeni metin\n\n#c" }]);
     expect(after.shares[0]).toMatchObject({ title: "Yeni ad", has_cover: true });
     expect(opened).toEqual([]);
     expect(fullText({ title: "", text: "a", tags: "" })).toBe("a");
@@ -191,6 +191,18 @@ describe("sharing", () => {
 
   it("quotes only the path for Explorer, so a folder with spaces does not open Documents", () => {
     expect(revealArgument("C:/Ofis/AKTİF İLANLARIM/video, son.mp4")).toBe('/select,"C:\\Ofis\\AKTİF İLANLARIM\\video, son.mp4"');
+  });
+
+  it("puts the text in LinkedIn's own link and refuses what a site would not take", () => {
+    const { linkedin, youtube, instagram, facebook } = loadPlatforms();
+    expect(pageLink(linkedin, null, "Satılık & ışıklı")).toBe(`${linkedin.textUrl}${encodeURIComponent("Satılık & ışıklı")}`);
+    expect(pageLink(linkedin, null, "ş".repeat(1000))).toBe(linkedin.url);
+    expect(pageLink(facebook, "reels", "x")).toContain("reels/create");
+    const share = { title: "a".repeat(101), text: "b".repeat(2150), tags: "" };
+    expect(tooLong(youtube, share)).toContain("Başlık çok uzun");
+    expect(tooLong(instagram, share)).toContain("2200");
+    expect(tooLong(linkedin, share)).toBeNull();
+    expect(tooLong(facebook, share)).toBeNull();
   });
 
   it("only ever opens https pages or WhatsApp", () => {

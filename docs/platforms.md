@@ -10,6 +10,24 @@ Yapay zeka metni ve dosyayı hazırlar, uygulama sayfayı açar, son tuşa babam
 
 Gönderi ve reels için uygulama, onaydan sonra formu ayrı bir Chrome penceresinde doldurur ve Paylaş'tan önce durur (`src/lib/publish.ts`). Yapay zekanın tarayıcıya erişimi yoktur. Instagram otomatik kullanımı sevmez; az sayıda ve son tuşu insanın bastığı paylaşımda risk küçüktür ama sıfır değildir. Hesaba uyarı gelirse kullanmayı bırakın, karttaki adımlarla elle paylaşın. LinkedIn tarayıcı otomasyonunu yasakladığı için orada kullanılmaz.
 
+## Paylaşım seçenekleri, tek tek (26 Aralık 2026)
+
+| Seçenek | Bilgisayardan olur mu | Uygulama ne yapıyor |
+| --- | --- | --- |
+| Instagram gönderi, kaydırmalı | Evet, instagram.com | Formu dolduruyor (en çok 10 dosya; bloglar 20 diyor) |
+| Instagram Reels | Evet, instagram.com (müzik kitaplığı yok) | Formu dolduruyor |
+| Instagram hikaye | Kaynaklar instagram.com'da genelde yok, Meta Business Suite'te var diyor. `instagram.com/create/story` adresi giriş istiyor, yani var olabilir | Business Suite'i açıyor |
+| Facebook gönderi | Evet | Formu dolduruyor (gerçek sayfada denenmedi) |
+| Facebook hikaye, Reels | `/stories/create` ve `/reels/create` adresleri var (olmayan adres 404 veriyor). Hikayede video konusunda kaynaklar çelişiyor | Sayfayı açıyor |
+| LinkedIn gönderi | Evet, en çok 20 fotoğraf | Metinli bağlantıyı açıyor (giriş yapılmış hesapta denenmedi) |
+| YouTube video, Shorts | Evet. Dik ya da kare ve en çok 3 dakika olan video Shorts sayılıyor. Başlık 100, açıklama 5000 harf. Yarıda kapatılan yükleme gizli kaydediliyor | Sayfayı açıyor |
+
+**Masaüstü uygulamaları:** Microsoft Store'da Instagram, Facebook ve LinkedIn var; YouTube ve Meta Business Suite bulunmadı. Uygulamaların hangi paylaşım türlerine izin verdiği denenmedi.
+
+**Kurallar:** Meta'nın ve YouTube'un koşulları izinsiz otomatik erişimi yasaklıyor, LinkedIn siteyi otomatikleştiren araçları açıkça yasaklıyor ve hesabı kısıtlayabiliyor. Instagram ve Facebook'ta form doldurma bu yüzden risk taşır. YouTube ve LinkedIn'de tıklama yapılmaz; YouTube için doğru yol resmi API.
+
+Kaynaklar: [YouTube yükleme](https://support.google.com/youtube/answer/57407?hl=en), [Shorts](https://support.google.com/youtube/answer/15424877?hl=en), [YouTube koşulları](https://www.youtube.com/t/terms), [Meta koşulları](https://www.facebook.com/legal/terms), [LinkedIn yasak yazılımlar](https://www.linkedin.com/help/linkedin/answer/a1341387), [LinkedIn fotoğraf](https://www.linkedin.com/help/linkedin/answer/a527229), Instagram için yalnızca bloglar: [octospark](https://octospark.ai/blog/how-to-post-on-instagram-from-a-computer/), [panstag](https://www.panstag.com/2026/08/how-to-post-instagram-from-desktop.html). Instagram yardım sayfaları okunamadı.
+
 ## sahibinden.com ve MyRemax: yardımcı mod
 
 Uygulama bu sitelerde hiçbir şeye basmaz ve yazmaz. Bilgileri tek tek kopyalatır, sayfayı açar, dosyaları gösterir.

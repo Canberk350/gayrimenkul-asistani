@@ -33,6 +33,10 @@ export interface PlatformConfig extends PlatformPage {
   dailyLimit?: number;
   /** A listing site: values are copied one by one into its own form, by hand. */
   form?: boolean;
+  /** Longest title and text the site takes. With a title of its own, the text is counted without it. */
+  limits?: { title?: number; text: number };
+  /** A link that opens the site's own post box with the text in it. */
+  textUrl?: string;
   /** Kinds that start on another page, e.g. stories. */
   kinds?: Record<string, PlatformPage>;
 }
@@ -161,6 +165,22 @@ export function resolveShareFiles(
 
 // Windows refuses longer links; the text is then pasted by hand.
 const MAX_LINK = 2000;
+
+/** The site's page, with the text already in it where the site takes one in its link. */
+export function pageLink(platform: PlatformConfig, kind: string | null, text: string): string {
+  const { url } = pageFor(platform, kind);
+  const full = platform.textUrl && text ? platform.textUrl + encodeURIComponent(text) : url;
+  return full.length <= MAX_LINK ? full : url;
+}
+
+/** Why the site would not take these texts, or null. */
+export function tooLong(platform: PlatformConfig, share: { title: string; text: string; tags: string }): string | null {
+  const { limits, label } = platform;
+  if (!limits) return null;
+  if (limits.title && share.title.length > limits.title) return `Başlık çok uzun: ${label} en çok ${limits.title} harf kabul ediyor, bu ${share.title.length}.`;
+  const text = fullText(limits.title ? { ...share, title: "" } : share);
+  return text.length > limits.text ? `Metin çok uzun: ${label} en çok ${limits.text} harf kabul ediyor, bu ${text.length}.` : null;
+}
 
 export function whatsappLink(base: string, text: string, phone: string | null): { url: string; hasText: boolean } {
   const to = phone ? `phone=${phone}&` : "";

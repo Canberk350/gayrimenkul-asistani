@@ -13,25 +13,29 @@ const CHROME = ["C:/Program Files/Google/Chrome/Application/chrome.exe", "C:/Pro
 interface Fake { url: string; state: () => Record<string, unknown>; close: () => void }
 let dir: string;
 let fake: Fake;
+let facebook: Fake;
 const saved = process.env.EMLAK_DATA_DIR;
 const launch = () => chromium.launchPersistentContext(mkdtempSync(path.join(dir, "profil ")), { channel: "chrome", headless: true });
 const caption = "Bornova'da ışıklı 3+1\n\nFiyat: 5.250.000 TL\n\n#Bornova #SatılıkDaire";
 
 function publisherFor(query: string, over = {}): Publisher {
   const config = { ...loadPublishConfig(), stepWaitMs: 4000, ...over };
-  return createPublisher({ ...config, instagram: { ...config.instagram, url: fake.url + query } }, launch);
+  return createPublisher({ ...config, instagram: { ...config.instagram, url: fake.url + query }, facebook: { ...config.facebook, url: facebook.url + query } }, launch);
 }
-const job = () => ({ shareId: 1, file: path.join(dir, "tanıtım videosu.mp4"), cover: path.join(dir, "kapak.jpg"), caption });
+const job = () => ({ platform: "instagram", shareId: 1, files: [path.join(dir, "tanıtım videosu.mp4")], cover: path.join(dir, "kapak.jpg"), caption });
 
 beforeAll(async () => {
   dir = mkdtempSync(path.join(tmpdir(), "emlak yayın "));
   process.env.EMLAK_DATA_DIR = dir;
   writeFileSync(path.join(dir, "tanıtım videosu.mp4"), Buffer.alloc(1000));
   writeFileSync(path.join(dir, "kapak.jpg"), Buffer.alloc(100));
+  for (const n of ["1 salon.jpg", "2 mutfak.jpg", "3 bahçe.jpg"]) writeFileSync(path.join(dir, n), Buffer.alloc(100));
   fake = await startFakeInstagram();
+  facebook = await startFakeInstagram(0, "sahte-facebook");
 });
 afterAll(() => {
   fake.close();
+  facebook.close();
   if (saved === undefined) delete process.env.EMLAK_DATA_DIR;
   else process.env.EMLAK_DATA_DIR = saved;
   rmSync(dir, { recursive: true, force: true, maxRetries: 5 });
@@ -86,5 +90,58 @@ describe.skipIf(!CHROME)("filling Instagram", () => {
     await running;
     expect(publisher.status()?.state).toBe("stopped");
     await publisher.close();
+  });
+});
+
+const photos = () => ["1 salon.jpg", "2 mutfak.jpg", "3 bahçe.jpg"].map((n) => path.join(dir, n));
+
+it("fills only the kinds and numbers of files a site takes", () => {
+  const { canFill } = createPublisher(loadPublishConfig());
+  for (const [platform, kind, files] of [["instagram", "gönderi", 10], ["instagram", null, 1], ["instagram", "reels", 1], ["facebook", "gönderi", 0], ["facebook", null, 10]] as const) expect(canFill(platform, kind, files), `${platform} ${kind} ${files}`).toBe(true);
+  for (const [platform, kind, files] of [["instagram", "gönderi", 0], ["instagram", "gönderi", 11], ["instagram", "reels", 2], ["instagram", "hikaye", 1], ["facebook", "reels", 1], ["facebook", "hikaye", 1], ["linkedin", null, 1], ["youtube", null, 1], ["constructor", null, 1]] as const) expect(canFill(platform, kind, files), `${platform} ${kind} ${files}`).toBe(false);
+});
+
+it.skipIf(!CHROME)("puts several photos into one Instagram post, in order", async () => {
+  const publisher = publisherFor("");
+  await publisher.start({ ...job(), files: photos(), cover: null });
+  expect(publisher.status()).toMatchObject({ state: "ready" });
+  expect(fake.state()).toMatchObject({ files: ["1 salon.jpg", "2 mutfak.jpg", "3 bahçe.jpg"], shared: 0 });
+  await publisher.close();
+});
+
+describe.skipIf(!CHROME)("filling Facebook", () => {
+  const post = () => ({ ...job(), platform: "facebook", files: photos(), cover: null });
+
+  it.each(["", "?ileri=1"])("writes the post and stops at the last button %s", async (query) => {
+    const publisher = publisherFor(query);
+    await publisher.start(post());
+    expect(publisher.status()).toMatchObject({ state: "ready" });
+    expect(facebook.state()).toMatchObject({ files: ["1 salon.jpg", "2 mutfak.jpg", "3 bahçe.jpg"], shared: 0 });
+    expect(String(facebook.state().caption).replace(/\s+/g, " ").trim()).toBe(caption.replace(/\s+/g, " "));
+    await publisher.close();
+  });
+
+  it("writes a post that is only a text with a link", async () => {
+    const publisher = publisherFor("");
+    await publisher.start({ ...post(), files: [], caption: "İlan: https://www.sahibinden.com/ilan/1" });
+    expect(publisher.status()?.state).toBe("ready");
+    expect(facebook.state()).toMatchObject({ caption: "İlan: https://www.sahibinden.com/ilan/1", shared: 0 });
+    await publisher.close();
+  });
+
+  it.each([["?bozuk=1", "Fotoğraf/video"], ["?takili=1", "yüklenmesi bitmedi"], ["?giris=1", "bulunamadı"]])("stops, never shares: %s", async (query, text) => {
+    const publisher = publisherFor(query, { stepWaitMs: 1500, uploadWaitMs: 1500, loginWaitMs: 1000 });
+    await publisher.start(post());
+    expect(publisher.status()).toMatchObject({ state: "stopped", text: expect.stringContaining(text) });
+    expect(facebook.state().shared).toBe(0);
+    await publisher.close();
+  });
+
+  it("refuses this site's own publish button in English too", async () => {
+    const browser = await chromium.launch({ channel: "chrome", headless: true });
+    const page = await browser.newPage();
+    await page.setContent('<div role="button" aria-label="Post">x</div>');
+    await expect(safeClick(page.getByRole("button"), 1000, loadPublishConfig().facebook.names.last)).rejects.toThrow(/basmaz/);
+    await browser.close();
   });
 });

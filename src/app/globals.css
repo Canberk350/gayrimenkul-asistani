@@ -466,3 +466,7 @@ button:disabled { opacity: 0.45; cursor: not-allowed; }
 .report-pick { display: grid; grid-template-columns: minmax(0, 2fr) minmax(150px, 1fr) minmax(150px, 1fr); gap: 12px; }
 .report-pick label { display: grid; gap: 6px; font-weight: 600; }
 @media (max-width: 700px) { .report-pick { grid-template-columns: 1fr; } }
+.share-frames button { position: relative; }
+.share-frames.more { max-height: 230px; overflow-y: auto; }
+.share-frames.more img { height: 90px; object-fit: cover; }
+.share-frames .order { position: absolute; top: 4px; right: 4px; min-width: 26px; padding: 2px 6px; border-radius: 13px; background: var(--green); color: #fff; font-weight: 700; }

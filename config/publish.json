@@ -5,16 +5,73 @@
   "uploadWaitMs": 180000,
   "instagram": {
     "url": "https://www.instagram.com/",
-    "kinds": ["reels", "gönderi"],
+    "kinds": [
+      "reels",
+      "gönderi"
+    ],
+    "maxFiles": 10,
     "names": {
-      "create": ["Oluştur", "Yeni gönderi", "Create", "New post"],
-      "post": ["Gönderi", "Post"],
-      "ok": ["Tamam", "OK"],
-      "crop": ["Kırpma seç", "Select crop"],
-      "original": ["Orijinal", "Original"],
-      "next": ["İleri", "Next"],
-      "caption": ["Açıklama yaz...", "Açıklama yaz…", "Write a caption...", "Write a caption…"],
-      "share": ["Paylaş", "Share"]
+      "create": [
+        "Oluştur",
+        "Yeni gönderi",
+        "Create",
+        "New post"
+      ],
+      "post": [
+        "Gönderi",
+        "Post"
+      ],
+      "ok": [
+        "Tamam",
+        "OK"
+      ],
+      "crop": [
+        "Kırpma seç",
+        "Select crop"
+      ],
+      "original": [
+        "Orijinal",
+        "Original"
+      ],
+      "next": [
+        "İleri",
+        "Next"
+      ],
+      "caption": [
+        "Açıklama yaz...",
+        "Açıklama yaz…",
+        "Write a caption...",
+        "Write a caption…"
+      ],
+      "share": [
+        "Paylaş",
+        "Share"
+      ]
+    }
+  },
+  "facebook": {
+    "url": "https://www.facebook.com/",
+    "_comment": "Düğme adları gerçek Facebook sayfasında henüz denenmedi. Bulunamazsa uygulama durur ve kart elle paylaşım adımlarını gösterir.",
+    "kinds": [
+      "gönderi"
+    ],
+    "maxFiles": 10,
+    "names": {
+      "composer": [
+        "Ne düşünüyorsun",
+        "Aklından ne geçiyor",
+        "What's on your mind"
+      ],
+      "photo": [
+        "Fotoğraf/video",
+        "Photo/video"
+      ],
+      "last": [
+        "Paylaş",
+        "İleri",
+        "Post",
+        "Next"
+      ]
     }
   }
 }

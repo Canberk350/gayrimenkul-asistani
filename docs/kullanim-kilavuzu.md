@@ -26,8 +26,10 @@ Asistan bilmediği bilgiyi (fiyat, metrekare, kat…) uydurmaz, size sorar. Bilm
 1. Yukarıdaki **Paylaşım hazırla** düğmesine basın. İlanı, videoyu ya da fotoğrafı (ilan kartı) ve nerede paylaşacağınızı seçin.
 2. Asistan yazınca cevabın altında kart çıkar. Sırayla başlığı, metni, etiketleri ve kapağı gösterir. İstediğinizi değiştirin, **Tamam, devam**'a basın.
 3. **Onayla ve başlat**'a basın. Siz basmadan hiçbir sayfa açılmaz.
-4. Instagram'da ayrı bir Chrome penceresi açılır ve form kendiliğinden dolar. **İlk seferde** o pencerede Instagram'a bir kez giriş yapın; asistan şifrenizi görmez.
-5. "Hazır" yazınca pencereyi kontrol edin ve **Paylaş**'a siz basın. Bir şey bulunamazsa asistan durur ve ne yapacağınızı yazar.
+4. Instagram (gönderi, Reels) ve Facebook gönderisinde ayrı bir Chrome penceresi açılır ve form kendiliğinden dolar. **İlk seferde** o pencerede hesabınıza bir kez giriş yapın; asistan şifrenizi görmez.
+5. "Hazır" yazınca pencereyi kontrol edin ve **Paylaş**'a (varsa önce **İleri**'ye) siz basın. Bir şey bulunamazsa asistan durur ve ne yapacağınızı yazar.
+
+**Birden çok fotoğraf:** ilk fotoğrafı seçince altında diğerleri çıkar. Sırayla üstlerine basın (en çok 10); tek gönderide yana kaydırılır.
 
 **Paylaştıktan sonra** karttaki soruyu cevaplayın: **Evet, paylaştım** / **Hayır, paylaşmadım** / **Emin değilim**. Asistan aynı şeyi ikinci kez paylaştırmaz; bir yerde günde en çok 3 paylaşım açar.
 
@@ -39,7 +41,7 @@ Asistan bilmediği bilgiyi (fiyat, metrekare, kat…) uydurmaz, size sorar. Bilm
 
 Paylaşımda Gemini yoğunsa beklemeden ChatGPT, o da olmazsa Grok hazırlar. Grok hazırladıysa form kendiliğinden dolmaz; metni kopyalayıp karttaki adımları izleyin.
 
-Diğer yerlerde (Facebook, LinkedIn, YouTube, hikaye) sayfa açılır; metin kopyalanmış olur, altındaki adımları izlersiniz.
+Diğer yerlerde (LinkedIn, YouTube, Facebook Reels, hikaye) sayfa açılır; metin kopyalanmış olur, altındaki adımları izlersiniz.
 
 **Yazarak da isteyebilirsiniz:**
 1. Ne istediğinizi yazın: *"Bornova 3+1'in bilgilerini ve videosunu WhatsApp'tan Ayşe Hanım'a gönder"* ya da *"Bu ilanı Instagram, Facebook ve LinkedIn için hazırla."*

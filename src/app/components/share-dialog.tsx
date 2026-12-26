@@ -9,12 +9,17 @@ const TARGETS = [
   { id: "instagram", label: "Instagram Reels", picture: "Instagram gönderi" },
   { id: "instagram-hikaye", label: "Instagram hikaye", picture: "Instagram hikaye" },
   { id: "whatsapp", label: "WhatsApp Durum", picture: "WhatsApp Durum" },
-  { id: "facebook", label: "Facebook", picture: "Facebook" },
+  { id: "facebook", label: "Facebook gönderi", picture: "Facebook gönderi" },
+  { id: "facebook-reels", label: "Facebook Reels", picture: null },
+  { id: "facebook-hikaye", label: "Facebook hikaye", picture: "Facebook hikaye" },
   { id: "linkedin", label: "LinkedIn", picture: "LinkedIn" },
-  { id: "youtube", label: "YouTube", picture: null },
+  { id: "youtube", label: "YouTube video", picture: null },
+  { id: "youtube-shorts", label: "YouTube Shorts", picture: null },
   { id: "sahibinden", label: "sahibinden.com", picture: "sahibinden.com" },
   { id: "myremax", label: "MyRemax", picture: "MyRemax" },
 ];
+/** Photos in one post; config/publish.json has the same number. */
+const MAX_PICTURES = 10;
 const isPicture = (p: string) => /\.(jpe?g|png|webp)$/i.test(p);
 
 export interface ShareRequest {
@@ -37,6 +42,7 @@ export function ShareDialog({ office, folders, current, onClose, onStart }: Prop
   const [videos, setVideos] = useState<{ path: string; bytes: number }[] | null>(null);
   const [pictures, setPictures] = useState<{ path: string; bytes: number }[]>([]);
   const [video, setVideo] = useState("");
+  const [more, setMore] = useState<string[]>([]);
   const [targets, setTargets] = useState<string[]>(["instagram"]);
   const [note, setNote] = useState("");
   const [preparing, setPreparing] = useState(false);
@@ -58,6 +64,8 @@ export function ShareDialog({ office, folders, current, onClose, onStart }: Prop
     return () => { gone = true; };
   }, [customer]);
 
+  useEffect(() => setMore([]), [video]);
+
   const picture = isPicture(video);
   const shown = TARGETS.flatMap((t) => (picture ? (t.picture ? [{ id: t.id, label: t.picture }] : []) : [{ id: t.id, label: t.label }]));
   const chosen = shown.filter((t) => targets.includes(t.id));
@@ -78,14 +86,14 @@ export function ShareDialog({ office, folders, current, onClose, onStart }: Prop
     // If the frames cannot be made, everything else still works and the user picks the cover.
     const sheet = picture ? null : await grabFrames(`/api/share/video?path=${encodeURIComponent(video)}`, 360).then(contactSheet).catch(() => null);
     const names = chosen.map((t) => t.label).join(", ");
-    const what = picture ? "fotoğrafı" : "videoyu";
+    const what = more.length ? `${more.length + 1} fotoğrafı` : picture ? "fotoğrafı" : "videoyu";
     const status = chosen.some((t) => t.id === "whatsapp");
     const others = chosen.some((t) => t.id !== "whatsapp");
     onStart({
       customer: customer || null, sheet,
       message: [
         `${customer ? `"${folderName(customer, office, Infinity)}" için bu ${what}` : `Bu ${what}`} paylaşmak istiyorum: ${names}.`,
-        `Dosya: ${video}`,
+        more.length ? `Dosyalar, bu sırayla ve her kartta hepsi:\n${[video, ...more].map((p, i) => `${i + 1}. ${p}`).join("\n")}` : `Dosya: ${video}`,
         `Olduğu gibi paylaşacağım. Her platform için ayrı paylaşım kartı hazırla${others ? ": başlık, metin ve etiketler" : ""}.`,
         chosen.some((t) => t.id === "sahibinden" || t.id === "myremax") ? "sahibinden.com ve MyRemax kartında uzun, bilgilendirici ilan metni olsun; etiket yazma." : "",
         status ? "WhatsApp Durum kartında (tür: durum) yalnızca dosya olsun, metin yazma." : "",
@@ -114,6 +122,23 @@ export function ShareDialog({ office, folders, current, onClose, onStart }: Prop
           </select>
         </label>
         {picture && <img className="share-preview" src={`/api/share/video?path=${encodeURIComponent(video)}`} alt="Seçilen fotoğraf" />}
+        {picture && pictures.length > 1 && (
+          <div>
+            <p className="muted small">Başka fotoğraf eklemek için üstüne basın; tek gönderide yana kaydırılır ({more.length + 1}/{MAX_PICTURES}).</p>
+            <div className="share-frames more">
+              {pictures.filter((p) => p.path !== video).map((p) => {
+                const at = more.indexOf(p.path);
+                return (
+                  <button key={p.path} type="button" className={at >= 0 ? "chosen" : ""} aria-pressed={at >= 0} disabled={at < 0 && more.length + 1 >= MAX_PICTURES}
+                    onClick={() => setMore(at >= 0 ? more.filter((x) => x !== p.path) : [...more, p.path])}>
+                    <img loading="lazy" src={`/api/share/video?path=${encodeURIComponent(p.path)}`} alt={p.path.split("/").at(-1)} />
+                    {at >= 0 && <span className="order">{at + 2}</span>}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        )}
         {video && !picture && <video key={video} className="share-preview" controls preload="metadata" src={`/api/share/video?path=${encodeURIComponent(video)}`} />}
         <fieldset>
           <legend>Nerede paylaşılacak?</legend>

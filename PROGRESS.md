@@ -1,5 +1,15 @@
 # İlerleme
 
+## Bütün paylaşım türleri (26 Aralık 2026, yalnızca `ai-media-automation`)
+
+- **Instagram:** gönderide 10'a kadar fotoğraf (kaydırmalı) form doldurma ile gidiyor. Kapaksız gönderide İleri'ye sayfa değişmeden iki kez basma hatası düzeltildi.
+- **Facebook gönderi:** metin, fotoğraflar ya da video ayrı Chrome penceresinde dolduruluyor; İleri/Paylaş'ta duruyor. Düğme adları gerçek sayfada denenmedi (`config/publish.json`); bulunamazsa duruyor, elle adımlar çıkıyor.
+- **Facebook Reels, hikaye; YouTube video, Shorts:** seçilebiliyor, doğru sayfa açılıyor, elle paylaşılıyor.
+- **LinkedIn:** gönderi kutusu metinle açılması için `shareActive` bağlantısı kullanılıyor; tıklama yok.
+- Harf sınırları (`limits`): Instagram 2200, LinkedIn 3000, YouTube 100/5000. Aşan metin açılmadan söyleniyor.
+- Paylaşım penceresinde birden çok fotoğraf sırayla seçiliyor.
+- **Gerçek sayfada denenecek (giriş gerekiyor):** Instagram gönderi, kaydırmalı, reels, `instagram.com/create/story`; Facebook gönderi, hikaye, Reels; LinkedIn metin bağlantısı; YouTube Studio.
+
 ## Faz 8: Raporlar ve arama (26 Aralık 2026)
 
 - **Arama** (`src/lib/search.ts`, şema 8, FTS5): soldaki kutu ilanlarda, mesajlarda ve yapılan işlerde arıyor. I/ı/İ/i ve ş/s, ğ/g gibi harfler aynı sayılıyor. Dizin veritabanı tetikleyicileriyle güncel kalıyor.

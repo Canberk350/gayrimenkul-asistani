@@ -42,7 +42,7 @@ import {
 import { copyIntoListing } from "./listing-files";
 import { VideoError, createVideoMaker, loadVideoConfig, musicFiles, parseVideoBlock, readSpec, type VideoMaker, type VideoStatus } from "./video";
 import { buildReport, reportMarkdown, reportRequest } from "./reports";
-import { DAILY_LIMIT, copyFields } from "./shares";
+import { DAILY_LIMIT, copyFields, pageLink, tooLong } from "./shares";
 import { PublicationError, claim, contentHash, getPublication, settle, type Publication } from "./publications";
 import { createAttacher, type Attacher } from "./whatsapp";
 import { createPublisher, loadPublishConfig, type PublishStatus, type Publisher } from "./publish";
@@ -787,6 +787,8 @@ export function createChatService(deps: ChatDeps) {
     const approved = { title: field("title"), text: field("text"), tags: field("tags") };
     const text = fullText(approved);
     if (text.length > MAX_SHARE_CHARS) throw new UserError("Metin çok uzun. Biraz kısaltın.");
+    const long = tooLong(platform, approved);
+    if (long) throw new UserError(long);
     if (!text && files.length === 0) throw new UserError("Paylaşılacak bir şey yok.");
     if (publisher.status()?.state === "running") throw new UserError("Başka bir paylaşım dolduruluyor. Bitmesini bekleyin.");
 
@@ -806,7 +808,7 @@ export function createChatService(deps: ChatDeps) {
 
     if (!fillsFor(share, files.length)) return openShare(id);
     attacher?.clear();
-    const started = publisher.start({ shareId: id, file: files[0].path, cover, caption: text });
+    const started = publisher.start({ platform: share.platform, shareId: id, files: files.map((f) => f.path), cover, caption: text });
     if (!started && reserved !== null && share.opened_at === null) settle(deps.db, reserved, "abandoned");
     if (!started) throw new UserError("Başka bir paylaşım dolduruluyor. Bitmesini bekleyin.");
     void started.then(() => {
@@ -825,7 +827,7 @@ export function createChatService(deps: ChatDeps) {
     const reserved = await reserve(share, sessionId, platform.label, fullText(share), files);
     const whatsapp = share.platform === "whatsapp";
     const status = isStatus(share);
-    const link = status ? { url: pageFor(platform, share.kind).url, hasText: true } : whatsapp ? whatsappLink(platform.url, fullText(share), share.phone) : { url: pageFor(platform, share.kind).url, hasText: false };
+    const link = status ? { url: pageFor(platform, share.kind).url, hasText: true } : whatsapp ? whatsappLink(platform.url, fullText(share), share.phone) : { url: pageLink(platform, share.kind, fullText(share)), hasText: false };
     try {
       const paths = files.map((f) => f.path);
       const buttons = status ? pageFor(platform, share.kind).buttons : undefined;

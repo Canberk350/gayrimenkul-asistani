@@ -43,7 +43,7 @@ export function ShareCardView({ share, publish, disabled, onStart, onOpen, onCop
 
   const whatsapp = share.platform === "whatsapp";
   const video = share.files.length === 1 && /\.(mp4|m4v|mov|webm)$/i.test(share.files[0].name);
-  const hasCover = video && share.kind !== "hikaye" && (share.platform === "instagram" || share.platform === "youtube");
+  const hasCover = video && share.kind !== "hikaye" && share.kind !== "shorts" && (share.platform === "instagram" || share.platform === "youtube");
   const status = whatsapp && share.kind === "durum";
   const steps: Step[] = status && !share.text ? ["check"] : whatsapp ? ["text", "check"] : ["title", "text", "tags", ...(hasCover ? ["cover" as const] : []), "check"];
   const step = steps[Math.min(index, steps.length - 1)];
@@ -145,7 +145,7 @@ export function ShareCardView({ share, publish, disabled, onStart, onOpen, onCop
               : <button className="primary" disabled={step === "cover" && frames === null} onClick={() => setIndex(index + 1)}>Tamam, devam</button>}
           </div>
           {step === "check" && (
-            <p className="muted small">{share.fields.length > 0 && !share.fills ? `${share.label} açılır. Bilgileri tek tek kopyalarsınız.` : share.fills ? "Chrome açılır ve form doldurulur. Paylaş'a siz basarsınız." : status ? "WhatsApp açılır ve dosya Durum'a eklenir. Göndermeye siz basarsınız." : whatsapp && share.files.length > 0 ? "WhatsApp açılır; metin ve dosya eklenir. Gönder'e siz basarsınız." : `${share.label} açılır. Son tuşa siz basarsınız.`}</p>
+            <p className="muted small">{share.fields.length > 0 && !share.fills ? `${share.label} açılır. Bilgileri tek tek kopyalarsınız.` : share.fills ? "Chrome açılır ve form doldurulur. Son tuşa siz basarsınız." : status ? "WhatsApp açılır ve dosya Durum'a eklenir. Göndermeye siz basarsınız." : whatsapp && share.files.length > 0 ? "WhatsApp açılır; metin ve dosya eklenir. Gönder'e siz basarsınız." : `${share.label} açılır. Son tuşa siz basarsınız.`}</p>
           )}
         </>
       ) : (
