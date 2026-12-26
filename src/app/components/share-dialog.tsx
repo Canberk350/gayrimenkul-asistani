@@ -12,6 +12,8 @@ const TARGETS = [
   { id: "facebook", label: "Facebook", picture: "Facebook" },
   { id: "linkedin", label: "LinkedIn", picture: "LinkedIn" },
   { id: "youtube", label: "YouTube", picture: null },
+  { id: "sahibinden", label: "sahibinden.com", picture: "sahibinden.com" },
+  { id: "myremax", label: "MyRemax", picture: "MyRemax" },
 ];
 const isPicture = (p: string) => /\.(jpe?g|png|webp)$/i.test(p);
 
@@ -85,6 +87,7 @@ export function ShareDialog({ office, folders, current, onClose, onStart }: Prop
         `${customer ? `"${folderName(customer, office, Infinity)}" için bu ${what}` : `Bu ${what}`} paylaşmak istiyorum: ${names}.`,
         `Dosya: ${video}`,
         `Olduğu gibi paylaşacağım. Her platform için ayrı paylaşım kartı hazırla${others ? ": başlık, metin ve etiketler" : ""}.`,
+        chosen.some((t) => t.id === "sahibinden" || t.id === "myremax") ? "sahibinden.com ve MyRemax kartında uzun, bilgilendirici ilan metni olsun; etiket yazma." : "",
         status ? "WhatsApp Durum kartında (tür: durum) yalnızca dosya olsun, metin yazma." : "",
         sheet ? "Ekte videonun 1'den 8'e numaralı kareleri var; kapağa en uygun olanın numarasını yaz." : "",
         note.trim() && `Notum: ${note.trim()}`,

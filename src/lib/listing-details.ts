@@ -11,6 +11,8 @@ export interface ListingDetails {
   net_m2: number | null;
   rooms: string | null;
   deal_type: "sale" | "rent" | null;
+  /** The listing's verified page, e.g. on sahibinden.com; put into posts. */
+  url: string | null;
 }
 
 export interface ListingRow extends ListingDetails {
@@ -20,7 +22,7 @@ export interface ListingRow extends ListingDetails {
   folder_path: string;
 }
 
-export const NO_DETAILS: ListingDetails = { location: null, price: null, gross_m2: null, net_m2: null, rooms: null, deal_type: null };
+export const NO_DETAILS: ListingDetails = { location: null, price: null, gross_m2: null, net_m2: null, rooms: null, deal_type: null, url: null };
 
 /** An error whose text the user sees next to the form. */
 export class DetailError extends Error {}
@@ -43,14 +45,16 @@ export function readDetails(input: Record<string, unknown>): ListingDetails {
     }
     return n;
   };
+  const url = text("url", 500);
+  if (url && !/^https:\/\/[^\s"<>]+\.[^\s"<>]+$/.test(url)) throw new DetailError("İlan bağlantısı https:// ile başlamalı. Tarayıcının adres çubuğundan kopyalayın.");
   return {
-    location: text("location", 80), rooms: text("rooms", 20),
+    url, location: text("location", 80), rooms: text("rooms", 20),
     price: number("price", "Fiyat", 1e12, true), gross_m2: number("gross_m2", "Brüt metrekare", 1e8), net_m2: number("net_m2", "Net metrekare", 1e8),
     deal_type: input.deal_type === "sale" || input.deal_type === "rent" ? input.deal_type : null,
   };
 }
 
-const COLUMNS = "id, title, location, price, gross_m2, net_m2, rooms, deal_type, status, folder_path";
+const COLUMNS = "id, title, location, price, gross_m2, net_m2, rooms, deal_type, url, status, folder_path";
 
 export function getListing(db: Db, folder: string): ListingRow | undefined {
   return db.prepare(`SELECT ${COLUMNS} FROM listings WHERE folder_path = ?`).get(folder) as ListingRow | undefined;
@@ -73,7 +77,7 @@ export function ensureListing(db: Db, folder: string, title: string): ListingRow
 export function saveDetails(db: Db, id: number, d: ListingDetails): void {
   db.prepare(
     `UPDATE listings SET location = @location, price = @price, gross_m2 = @gross_m2, net_m2 = @net_m2, rooms = @rooms,
-     deal_type = @deal_type, updated_at = @at WHERE id = @id`,
+     deal_type = @deal_type, url = @url, updated_at = @at WHERE id = @id`,
   ).run({ ...d, id, at: new Date().toISOString() });
 }
 
@@ -93,7 +97,7 @@ export const area = (n: number) => `${n.toLocaleString("tr-TR", { maximumFractio
 export function detailLines(d: ListingDetails): [label: string, value: string][] {
   const rows: [string, string | null][] = [
     ["Durumu", d.deal_type && (d.deal_type === "sale" ? "Satılık" : "Kiralık")], ["Konum", d.location], ["Fiyat", d.price === null ? null : money(d.price)],
-    ["Brüt metrekare", d.gross_m2 === null ? null : area(d.gross_m2)], ["Net metrekare", d.net_m2 === null ? null : area(d.net_m2)], ["Oda sayısı", d.rooms],
+    ["Brüt metrekare", d.gross_m2 === null ? null : area(d.gross_m2)], ["Net metrekare", d.net_m2 === null ? null : area(d.net_m2)], ["Oda sayısı", d.rooms], ["İlan bağlantısı", d.url],
   ];
   return rows.filter((r): r is [string, string] => r[1] !== null);
 }

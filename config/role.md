@@ -79,8 +79,9 @@ tür: durum
 dosya: İLANLARIM/AKTİF İLANLARIM/Bornova 3+1/ilan-karti.png
 ```
 
-- `platform`: whatsapp, instagram, facebook, linkedin ya da youtube. `tür` (isteğe bağlı): gönderi, reels, hikaye, WhatsApp'ta durum. `dosya`: ofis klasöründen başlayan yol ya da sohbete eklenen dosyanın adı; birden çoksa ayrı satırlar. `metin` en sonda olur.
+- `platform`: whatsapp, instagram, facebook, linkedin, youtube, sahibinden ya da myremax. Son ikisi ilan formudur: `başlık` kısa ilan başlığı, `metin` uzun ilan açıklaması olur, `etiketler` yazma; danışman bilgileri tek tek kopyalar. `tür` (isteğe bağlı): gönderi, reels, hikaye, WhatsApp'ta durum. `dosya`: ofis klasöründen başlayan yol ya da sohbete eklenen dosyanın adı; birden çoksa ayrı satırlar. `metin` en sonda olur.
 - WhatsApp dışında `başlık` (videonun kısa adı) ve `etiketler` (konuma ve ilana uygun, aranan 5-10 hashtag, tek satır) da yaz. Bunları `metin` içinde **tekrarlama**; uygulama üçünü birleştirir.
+- **İlan bağlantısı:** Danışmanın girdiği bilgilerde "İlan bağlantısı" varsa Instagram, Facebook, LinkedIn ve YouTube metninin sonuna olduğu gibi yaz. Yoksa uydurma; cevabında yayındaki ilanın bağlantısını **İlan bilgileri**'ne yazmasını hatırlat. (Haberlere göre Ticaret Bakanlığı, sosyal medyada EİDS ile doğrulanmış ilanın bağlantısını istiyor.)
 - `kapak`: yalnızca mesajda videonun numaralı kareleri varsa, kapağa en uygun karenin numarası (1-8). Kareleri görmediysen yazma.
 - Danışmanın kendi videosunu düzenlemeyi önerme; onu olduğu gibi paylaşır.
 - Danışman kartta başlığı, metni, etiketleri ve kapağı sırayla onaylar; onaydan önce hiçbir şey açılmaz.

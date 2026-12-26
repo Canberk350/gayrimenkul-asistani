@@ -23,6 +23,7 @@ interface Props {
   onOpen: () => void;
   onCopy: (text: string) => void;
   onShow: (what: "show" | "cover") => void;
+  onSettle: (answer: "published" | "abandoned" | "unknown") => void;
 }
 
 type Step = "title" | "text" | "tags" | "cover" | "check";
@@ -31,7 +32,7 @@ const HEADING: Record<Step, string> = {
 };
 
 /** The user approves one thing at a time; only the last button starts anything, and it never sends. */
-export function ShareCardView({ share, publish, disabled, onStart, onOpen, onCopy, onShow }: Props) {
+export function ShareCardView({ share, publish, disabled, onStart, onOpen, onCopy, onShow, onSettle }: Props) {
   const [title, setTitle] = useState(share.title);
   const [text, setText] = useState(share.text);
   const [tags, setTags] = useState(share.tags);
@@ -62,6 +63,21 @@ export function ShareCardView({ share, publish, disabled, onStart, onOpen, onCop
   const mine = publish?.shareId === share.id ? publish : null;
   const running = publish?.state === "running";
   const all = fullText({ title, text, tags });
+  const outcome = share.publication?.status;
+  const asks = (outcome === "awaiting_user" || outcome === "unknown") && mine?.state !== "running";
+  const question = asks && (
+    <div className="share-asks" role="group" aria-label="Paylaştınız mı?">
+      <strong>{outcome === "unknown" ? `Emin değilsiniz. ${share.label} hesabınıza bakıp seçin:` : `${share.label} üzerinde paylaştınız mı?`}</strong>
+      <div className="move-actions">
+        <button className="primary" disabled={disabled} onClick={() => onSettle("published")}>Evet, paylaştım</button>
+        <button className="ghost" disabled={disabled} onClick={() => onSettle("abandoned")}>Hayır, paylaşmadım</button>
+        {outcome !== "unknown" && <button className="ghost" disabled={disabled} onClick={() => onSettle("unknown")}>Emin değilim</button>}
+      </div>
+    </div>
+  );
+  const link = share.needs_link && !/https?:\/\//.test(text) && (
+    <p className="share-warning">Metinde ilanın bağlantısı yok. Haberlere göre Ticaret Bakanlığı, emlakçıların sosyal medyada yalnızca EİDS ile doğrulanmış ilanın bağlantısını paylaşmasını istiyor. Bağlantıyı <strong>İlan bilgileri</strong>'ne yazın ya da metne ekleyin.</p>
+  );
 
   async function start() {
     onStart({ title, text, tags, cover: hasCover && chosen ? await asDataUrl(chosen.blob) : null });
@@ -82,7 +98,12 @@ export function ShareCardView({ share, publish, disabled, onStart, onOpen, onCop
         </div>
       ))}
 
-      {editing ? (
+      {outcome === "published" ? (
+        <>
+          {fullText(share) && <div className="share-text">{fullText(share)}</div>}
+          <p className="share-status" role="status">Paylaşıldı ({new Date(`${share.publication!.day}T12:00:00`).toLocaleDateString("tr-TR", { day: "numeric", month: "long" })}). Aynısı ikinci kez paylaşılamaz.</p>
+        </>
+      ) : editing ? (
         <>
           <p className="share-step">{Math.min(index, steps.length - 1) + 1}/{steps.length} · {HEADING[step]}</p>
           {step === "title" && <input className="share-input" value={title} maxLength={100} onChange={(e) => setTitle(e.target.value)} aria-label={HEADING.title} />}
@@ -111,9 +132,11 @@ export function ShareCardView({ share, publish, disabled, onStart, onOpen, onCop
                 ? <video className="share-cover" controls preload="metadata" src={`/api/share/video?share=${share.id}`} />
                 : <img className="share-cover" src={`/api/share/video?share=${share.id}`} alt="Durumda paylaşılacak fotoğraf" />)}
               {chosen && <img className="share-cover" src={chosen.url} alt="Seçilen kapak" />}
-              {share.opened_at && <p className="share-warning">Bu paylaşımı {dateTime(share.opened_at)} tarihinde açtınız. İki kez paylaşmamaya dikkat edin.</p>}
+              {link}
+              {share.opened_at && !share.publication && <p className="share-warning">Bu paylaşımı {dateTime(share.opened_at)} tarihinde açtınız. İki kez paylaşmamaya dikkat edin.</p>}
             </>
           )}
+          {question}
           <div className="move-actions">
             {index > 0 && <button className="ghost" onClick={() => setIndex(index - 1)}>Geri</button>}
             {step === "check"
@@ -121,15 +144,24 @@ export function ShareCardView({ share, publish, disabled, onStart, onOpen, onCop
               : <button className="primary" disabled={step === "cover" && frames === null} onClick={() => setIndex(index + 1)}>Tamam, devam</button>}
           </div>
           {step === "check" && (
-            <p className="muted small">{share.fills ? "Chrome açılır ve form doldurulur. Paylaş'a siz basarsınız." : status ? "WhatsApp açılır ve dosya Durum'a eklenir. Göndermeye siz basarsınız." : whatsapp && share.files.length > 0 ? "WhatsApp açılır; metin ve dosya eklenir. Gönder'e siz basarsınız." : `${share.label} açılır. Son tuşa siz basarsınız.`}</p>
+            <p className="muted small">{share.fields.length > 0 ? `${share.label} açılır. Bilgileri tek tek kopyalarsınız.` : share.fills ? "Chrome açılır ve form doldurulur. Paylaş'a siz basarsınız." : status ? "WhatsApp açılır ve dosya Durum'a eklenir. Göndermeye siz basarsınız." : whatsapp && share.files.length > 0 ? "WhatsApp açılır; metin ve dosya eklenir. Gönder'e siz basarsınız." : `${share.label} açılır. Son tuşa siz basarsınız.`}</p>
           )}
         </>
       ) : (
         <>
           {fullText(share) && <div className="share-text">{fullText(share)}</div>}
           {mine && <p className={mine.state === "stopped" ? "share-warning" : "share-status"} role="status">{mine.text}{mine.state === "running" ? "…" : ""}</p>}
-          {!mine && share.opened_at && <p className="share-warning">Bu paylaşımı {dateTime(share.opened_at)} tarihinde açtınız. İki kez paylaşmamaya dikkat edin.</p>}
+          {!mine && share.opened_at && !share.publication && <p className="share-warning">Bu paylaşımı {dateTime(share.opened_at)} tarihinde açtınız. İki kez paylaşmamaya dikkat edin.</p>}
           {(mine ? mine.state === "stopped" : !share.fills) && <ol className="share-steps">{share.steps.map((s) => <li key={s}>{s}</li>)}</ol>}
+          {share.fields.length > 0 && (
+            <div className="share-fields">
+              {([["Başlık", share.title], ["Açıklama", share.text], ...share.fields] as [string, string][]).filter(([, v]) => v).map(([label, value]) => (
+                <div key={label}><span className="muted">{label}</span><span className="value">{value}</span><button className="chip" aria-label={`${label}: kopyala`} onClick={() => onCopy(value)}><IconCopy /> Kopyala</button></div>
+              ))}
+            </div>
+          )}
+          {outcome === "abandoned" && <p className="muted">Paylaşılmadı olarak işaretlendi.</p>}
+          {question}
           <div className="move-actions">
             {share.fills && mine?.state === "stopped" && <button className="primary" disabled={disabled} onClick={onOpen}>{share.label} aç, kendim yapayım</button>}
             {!share.fills && <button className={share.opened_at ? "ghost" : "primary"} disabled={disabled} onClick={onOpen}>{share.opened_at ? "Yeniden aç" : `${share.label} aç`}</button>}

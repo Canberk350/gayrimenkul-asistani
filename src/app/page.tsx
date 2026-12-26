@@ -400,6 +400,7 @@ export default function ChatPage() {
       const { ok, body } = await post("/api/share", { ...approved, id: share.id, action: approved ? "start" : "open" });
       if (!ok) {
         notify(body.error ?? "Açılamadı.", "action");
+        await load(state?.sessionId); // the card may now have a question to answer
         return;
       }
       show(body);
@@ -410,6 +411,16 @@ export default function ChatPage() {
       notify("Uygulamaya ulaşılamadı.", "action");
     } finally {
       setMoving(false);
+    }
+  }
+
+  async function settleShare(share: ShareCard, answer: string) {
+    try {
+      const { ok, body } = await post("/api/share", { id: share.id, action: "settle", answer });
+      if (ok) show(body);
+      else notify(body.error ?? "Kaydedilemedi.");
+    } catch {
+      notify("Uygulamaya ulaşılamadı.", "action");
     }
   }
 
@@ -624,7 +635,7 @@ export default function ChatPage() {
                     {state?.shares.filter((s) => s.message_id === m.id).map((s) => (
                       <ShareCardView
                         key={s.id} share={s} publish={state.publish} disabled={moving}
-                        onStart={(approved) => openShare(s, approved)} onOpen={() => openShare(s)} onCopy={copy} onShow={(what) => showShareFile(s, what)}
+                        onStart={(approved) => openShare(s, approved)} onOpen={() => openShare(s)} onCopy={copy} onShow={(what) => showShareFile(s, what)} onSettle={(answer) => settleShare(s, answer)}
                       />
                     ))}
                     <SavedFiles files={parseList<WrittenFile>(m.files_json)} root={office?.root} onOpen={openFile} />

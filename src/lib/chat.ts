@@ -41,6 +41,8 @@ import {
 } from "./listing-details";
 import { copyIntoListing } from "./listing-files";
 import { VideoError, createVideoMaker, loadVideoConfig, musicFiles, parseVideoBlock, readSpec, type VideoMaker, type VideoStatus } from "./video";
+import { DAILY_LIMIT } from "./shares";
+import { PublicationError, claim, contentHash, getPublication, settle, type Publication } from "./publications";
 import { createAttacher, type Attacher } from "./whatsapp";
 import { createPublisher, loadPublishConfig, type PublishStatus, type Publisher } from "./publish";
 import { dataDir } from "./paths";
@@ -102,6 +104,9 @@ export interface ShareCard {
   fills: boolean;
   approved_at: string | null;
   opened_at: string | null;
+  publication: Pick<Publication, "status" | "day"> | null;
+  needs_link: boolean;
+  fields: [label: string, value: string][];
 }
 
 export interface ProviderInfo {
@@ -256,7 +261,7 @@ export function officeContext({ office, customer, attachments, readsFiles, image
   return parts.join("\n\n");
 }
 
-const SUMMARY_EVENTS = ["chat.customer", "files.written", "files.copied", "video.created", "folders.created", "files.move_proposed", "files.moved", "files.move_undone", "share.proposed", "share.approved", "share.opened", "provider.switched", "chat.queued"];
+const SUMMARY_EVENTS = ["chat.customer", "files.written", "files.copied", "video.created", "folders.created", "files.move_proposed", "files.moved", "files.move_undone", "share.proposed", "share.approved", "share.opened", "share.published", "share.abandoned", "provider.switched", "chat.queued"];
 
 const clock = (iso: string) =>
   new Date(iso).toLocaleString("tr-TR", { timeZone: "Europe/Istanbul", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
@@ -297,6 +302,10 @@ export function eventSummary(
         return [`${at}: Danışman ${String(d.platform)} paylaşımını onayladı.`];
       case "share.opened":
         return [`${at}: Danışman ${String(d.platform)} paylaşımını açtı (gönderip göndermediği bilinmiyor).`];
+      case "share.published":
+        return [`${at}: Danışman ${String(d.platform)} paylaşımını yaptığını söyledi.`];
+      case "share.abandoned":
+        return [`${at}: Danışman ${String(d.platform)} paylaşımından vazgeçti.`];
       case "files.move_proposed":
         return [`${at}: ${String(d.count)} öğelik taşıma listesi gösterildi; danışman "Taşı"ya basınca taşınır.`];
       case "files.moved":
@@ -663,18 +672,63 @@ export function createChatService(deps: ChatDeps) {
     return [rest || (planned.length ? "Taşınacakları aşağıda listeledim." : ""), note].filter(Boolean).join("\n\n");
   }
 
+  const listingOf = (sessionId: number) => {
+    const customer = getSession(deps.db, sessionId)?.customer;
+    return customer ? getListing(deps.db, customer) : undefined;
+  };
+
+  /** Everything but a WhatsApp message to a person counts as publishing. */
+  const isPublic = (share: { platform: string; kind: string | null }) => share.platform !== "whatsapp" || isStatus(share);
+
+  /** Writes the share into the ledger before anything opens; says no to repeats and past the daily limit. */
+  async function reserve(share: { id: number; platform: string; kind: string | null }, sessionId: number, label: string, text: string, files: ShareFile[]): Promise<number | null> {
+    if (!isPublic(share)) return null;
+    const hash = await contentHash(text, files.map((f) => f.path));
+    try {
+      return claim(deps.db, {
+        shareId: share.id, listingId: listingOf(sessionId)?.id ?? null, platform: share.platform, label, kind: share.kind?.trim().toLocaleLowerCase("tr-TR") || "gönderi", hash,
+        day: localDay(now()), limit: platforms[share.platform].dailyLimit ?? DAILY_LIMIT,
+      });
+    } catch (error) {
+      if (error instanceof PublicationError) throw new UserError(error.message);
+      throw error;
+    }
+  }
+
+  /** "Paylaştım", "Paylaşmadım" or "Emin değilim" under a card. */
+  function settleShare(id: number, answer: unknown): ChatState {
+    const share = getShare(deps.db, id);
+    const sessionId = share && messageSession(deps.db, share.message_id);
+    if (!share?.publication_id || sessionId === undefined) throw new UserError("Bu paylaşım bulunamadı.");
+    if (answer !== "published" && answer !== "abandoned" && answer !== "unknown") throw new UserError("Bu seçenek yok.");
+    if (settle(deps.db, share.publication_id, answer)) {
+      addEvent(deps.db, sessionId, `share.${answer}`, { platform: platforms[share.platform]?.label ?? share.platform });
+    }
+    return state(sessionId);
+  }
+
   /** The app fills in the form itself, unless the AI that wrote the texts is set not to (Grok). */
   function fillsFor(share: { platform: string; kind: string | null; message_id: number }, files: number): boolean {
     const by = sessionMessages(deps.db, messageSession(deps.db, share.message_id) ?? -1).find((m) => m.id === share.message_id)?.provider;
     return !(by && config.providers[by]?.fillsForms === false) && publisher.canFill(share.platform, share.kind, files);
   }
 
+  function publicationOf(id: number | null): ShareCard["publication"] {
+    const row = getPublication(deps.db, id);
+    return row ? { status: row.status, day: row.day } : null;
+  }
+
   function shareCards(sessionId: number): ShareCard[] {
-    return sessionShares(deps.db, sessionId).flatMap(({ files_json, cover_path, ...row }) => {
+    const listing = listingOf(sessionId);
+    return sessionShares(deps.db, sessionId).flatMap(({ files_json, cover_path, publication_id, ...row }) => {
       const platform = platforms[row.platform];
       if (!platform) return [];
       const files = (JSON.parse(files_json) as ShareFile[]).map(({ name, bytes }) => ({ name, bytes }));
-      return [{ ...row, label: platform.label, files, steps: pageFor(platform, row.kind).steps, has_cover: cover_path !== null, fills: fillsFor(row, files.length) }];
+      return [{ ...row, label: platform.label, files, steps: pageFor(platform, row.kind).steps, has_cover: cover_path !== null, fills: fillsFor(row, files.length),
+        publication: publicationOf(publication_id),
+        needs_link: isPublic(row) && !platform.form && !/https?:\/\//.test(row.text),
+        fields: platform.form && listing ? detailLines(listing) : [],
+      }];
     });
   }
 
@@ -745,12 +799,14 @@ export function createChatService(deps: ChatDeps) {
       cover = path.join(dir, `kapak-${id}.jpg`);
       writeFileSync(cover, bytes);
     }
+    const reserved = await reserve(share, sessionId, platform.label, text, files);
     approveShare(deps.db, id, { ...approved, cover_path: cover });
     addEvent(deps.db, sessionId, "share.approved", { platform: platform.label });
 
     if (!fillsFor(share, files.length)) return openShare(id);
     attacher?.clear();
     const started = publisher.start({ shareId: id, file: files[0].path, cover, caption: text });
+    if (!started && reserved !== null && share.opened_at === null) settle(deps.db, reserved, "abandoned");
     if (!started) throw new UserError("Başka bir paylaşım dolduruluyor. Bitmesini bekleyin.");
     void started.then(() => {
       const now = publisher.status();
@@ -765,6 +821,7 @@ export function createChatService(deps: ChatDeps) {
   async function openShare(id: number): Promise<ChatState & { hasText: boolean }> {
     const { share, sessionId, platform, files } = storedShare(id);
     if (!share.approved_at) throw new UserError("Önce paylaşımı onaylayın.");
+    const reserved = await reserve(share, sessionId, platform.label, fullText(share), files);
     const whatsapp = share.platform === "whatsapp";
     const status = isStatus(share);
     const link = status ? { url: pageFor(platform, share.kind).url, hasText: true } : whatsapp ? whatsappLink(platform.url, fullText(share), share.phone) : { url: pageFor(platform, share.kind).url, hasText: false };
@@ -776,6 +833,8 @@ export function createChatService(deps: ChatDeps) {
       } else await opener(status ? { url: link.url, text: pathsForDialog(paths) } : { url: link.url, files: whatsapp ? paths : [] });
     } catch (error) {
       // The command line of the error is noise; the link may hold a phone number.
+      // The first opening failed, so nothing was published. Later ones say nothing about the first.
+      if (reserved !== null && share.opened_at === null) settle(deps.db, reserved, "abandoned");
       log("error", "share.open_failed", { platform: share.platform, code: (error as { code?: unknown }).code });
       throw new UserError(`${platform.label} açılamadı.${whatsapp ? " WhatsApp'ın bu bilgisayarda kurulu olduğundan emin olun." : ""}`);
     }
@@ -1068,7 +1127,7 @@ export function createChatService(deps: ChatDeps) {
     return true;
   }
 
-  return { state, newChat, chooseCustomer, officeInfo, nameListing, keepUploads, send, retry, runMoves, startShare, openShare, shareFile, shareCover, publishStatus, videoInfo, startVideo, cancelVideo, stop, activity, selection, setSelection };
+  return { state, newChat, chooseCustomer, officeInfo, nameListing, keepUploads, send, retry, runMoves, startShare, openShare, settleShare, shareFile, shareCover, publishStatus, videoInfo, startVideo, cancelVideo, stop, activity, selection, setSelection };
 }
 
 export type ChatService = ReturnType<typeof createChatService>;

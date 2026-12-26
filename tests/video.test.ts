@@ -17,7 +17,7 @@ const small = {
   formats: Object.fromEntries(Object.entries(config.formats).map(([k, f]) => [k, { ...f, width: f.width / 4, height: f.height / 4, safeTop: 0, safeBottom: 20 }])),
   templates: Object.fromEntries(Object.entries(config.templates).map(([k, t]) => [k, { ...t, sceneSeconds: 0.6 }])),
 };
-const details: ListingDetails = { location: "İzmir, Çiğli", price: 5250000, gross_m2: 2460.45, net_m2: null, rooms: "3+1", deal_type: "sale" };
+const details: ListingDetails = { location: "İzmir, Çiğli", price: 5250000, gross_m2: 2460.45, net_m2: null, rooms: "3+1", deal_type: "sale", url: null };
 let dir: string;
 let office: OfficeConfig;
 const at = (name: string) => path.join(office.root, "İLANLARIM", name);

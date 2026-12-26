@@ -59,6 +59,12 @@ export interface ShareCard {
   fills: boolean;
   approved_at: string | null;
   opened_at: string | null;
+  /** What became of it; null for messages to a person and before it was opened. */
+  publication: { status: "awaiting_user" | "published" | "unknown" | "abandoned"; day: string } | null;
+  /** A post about a listing without its verified page in the text. */
+  needs_link: boolean;
+  /** Single values to copy into a form (sahibinden, MyRemax). */
+  fields: [label: string, value: string][];
 }
 
 /** The form being filled in Chrome or the WhatsApp message being prepared, or the last one. */
@@ -94,6 +100,7 @@ export interface ListingDetails {
   net_m2: number | null;
   rooms: string | null;
   deal_type: "sale" | "rent" | null;
+  url: string | null;
 }
 
 export interface OfficeInfo {

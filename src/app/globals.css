@@ -451,3 +451,9 @@ button:disabled { opacity: 0.45; cursor: not-allowed; }
 .video-status { max-width: 880px; margin: 10px auto 0; display: flex; align-items: center; gap: 12px; font-weight: 600; }
 .video-status progress { flex: 1; height: 14px; accent-color: var(--green); }
 .made-video { max-height: 420px; align-self: flex-start; }
+
+/* Share cards: what became of it, and values for listing forms */
+.share-asks { display: grid; gap: 10px; padding: 12px 14px; border-radius: 12px; border: 2px solid var(--amber); background: var(--bg); }
+.share-fields { display: grid; gap: 6px; }
+.share-fields > div { display: grid; grid-template-columns: 130px minmax(0, 1fr) auto; align-items: center; gap: 10px; background: var(--bg); border-radius: 10px; padding: 6px 8px 6px 12px; }
+.share-fields .value { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }

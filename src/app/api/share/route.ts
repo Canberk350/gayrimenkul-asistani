@@ -15,6 +15,7 @@ export async function POST(request: Request) {
     const chat = getChat();
     if (body.action === "start") return chat.startShare(id, body);
     if (body.action === "open") return chat.openShare(id);
+    if (body.action === "settle") return chat.settleShare(id, body.answer);
     revealInExplorer(body.action === "cover" ? chat.shareCover(id) : chat.shareFile(id));
     return { ok: true };
   });

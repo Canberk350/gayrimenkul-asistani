@@ -10,6 +10,19 @@ Yapay zeka metni ve dosyayı hazırlar, uygulama sayfayı açar, son tuşa babam
 
 Gönderi ve reels için uygulama, onaydan sonra formu ayrı bir Chrome penceresinde doldurur ve Paylaş'tan önce durur (`src/lib/publish.ts`). Yapay zekanın tarayıcıya erişimi yoktur. Instagram otomatik kullanımı sevmez; az sayıda ve son tuşu insanın bastığı paylaşımda risk küçüktür ama sıfır değildir. Hesaba uyarı gelirse kullanmayı bırakın, karttaki adımlarla elle paylaşın. LinkedIn tarayıcı otomasyonunu yasakladığı için orada kullanılmaz.
 
+## sahibinden.com ve MyRemax: yardımcı mod
+
+Uygulama bu sitelerde hiçbir şeye basmaz ve yazmaz. Bilgileri tek tek kopyalatır, sayfayı açar, dosyaları gösterir.
+
+- **sahibinden.com:** Kullanım koşulları sayfası okunamadı (403), otomasyon maddesi doğrulanmadı. Dolaylı işaretler var: ["otomatik erişim" gerekçesiyle kısıtlanan hesap](https://www.sikayetvar.com/sahibinden/otomatik-erisim-uyarisi-nedeniyle-hesabim-kisitlandi), [engellenen tarayıcı eklentisi](https://www.teknoblog.com/sahibinden-com-fiyat-gecmisini-gosteren-eklentiyi-engelliyor).
+- **MyRemax:** Panel ya da toplu ilan aktarma hakkında herkese açık bilgi bulunamadı. Panelin adresi bilinince `config/platforms.json` içine yazılmalı.
+
+## EİDS ve sosyal medya
+
+Haberlere göre Ticaret Bakanlığı 13 Haziran 2026'da emlak işletmelerinin sosyal medyada (Instagram, Facebook, WhatsApp dahil) yalnızca EİDS ile doğrulanmış ilanın **bağlantısını** paylaşabileceğini açıkladı. 22 Ağustos 2026 tarihli olduğu yazılan ikinci bir açıklamanın bağlantının yanında fiyata izin verdiği söyleniyor. Bir blog, doğrulanmış ilanda fotoğraf ve metnin de serbest olduğunu yazıyor. Kaynaklar birbiriyle çelişiyor ve Bakanlığın kendi metni okunmadı. **Paylaşıma başlamadan RE/MAX ofisine ya da odaya sorulmalı.**
+
+Kaynaklar: [alomaliye](https://www.alomaliye.com/?p=192321), [ogunhaber](https://www.ogunhaber.com/yasam/eids-uyarisi-emlakcilar-sosyal-medyada-ilan-detaylarini-paylasamayacak-3000068h.html), [emlakhaberi](https://www.emlakhaberi.com/ticaret-bakanligindan-eids-ve-sosyal-medya-ilanlari-aciklamasi), [emreodek](https://emreodek.com/sosyal-medyada-emlak-ilani-vermek-eids-2026/), [nextgeoagency](https://nextgeoagency.com/blog/instagram-emlak-reklami-yasak-mi), [asigazetesi](https://www.asigazetesi.com/emlak-ilanlarinda-yeni-donem-232-isletmeye-283-milyon-tl-ceza)
+
 ## Tam otomatik (API ile) yol
 
 | Platform | Mümkün mü | Gerekenler | Engel |
@@ -27,7 +40,7 @@ Gönderi ve reels için uygulama, onaydan sonra formu ayrı bir Chrome penceresi
 3. LinkedIn API.
 4. Instagram ve Facebook: önce hesapların profesyonel hesap ve Sayfa olduğu kontrol edilir.
 
-`PROMPT.md` bölüm 8 API yolunda da geçerlidir: son "Yayınla" babamda, aynı içerik iki kez paylaşılmaz, günlük sınır vardır, sonucu belirsiz paylaşım kendiliğinden tekrarlanmaz. `publications` tablosunun platform listesinde şu an Facebook ve WhatsApp yok; API işine başlarken eklenmeli.
+`PROMPT.md` bölüm 8 API yolunda da geçerlidir: son "Yayınla" babamda, aynı içerik iki kez paylaşılmaz, günlük sınır vardır, sonucu belirsiz paylaşım kendiliğinden tekrarlanmaz.
 
 ## Kaynaklar
 

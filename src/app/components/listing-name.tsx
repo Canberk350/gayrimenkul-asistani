@@ -23,16 +23,16 @@ export function ListingName({ label, details: d, onClose, onSave }: Props) {
   const [name, setName] = useState(label.title ?? "");
   const [owner, setOwner] = useState(label.owner ?? "");
   const [details, setDetails] = useState<ListingForm["details"]>({
-    deal_type: d.deal_type ?? "", location: d.location ?? "", price: show(d.price), rooms: d.rooms ?? "", gross_m2: show(d.gross_m2), net_m2: show(d.net_m2),
+    deal_type: d.deal_type ?? "", location: d.location ?? "", price: show(d.price), rooms: d.rooms ?? "", gross_m2: show(d.gross_m2), net_m2: show(d.net_m2), url: d.url ?? "",
   });
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [onClose]);
-  const field = (key: keyof ListingDetails, text: string, placeholder: string) => (
-    <label>{text}
-      <input className="share-input" value={details[key]} maxLength={80} placeholder={placeholder} onChange={(e) => setDetails({ ...details, [key]: e.target.value })} />
+  const field = (key: keyof ListingDetails, text: string, placeholder: string, wide = false) => (
+    <label className={wide ? "wide" : ""}>{text}
+      <input className="share-input" value={details[key]} maxLength={500} placeholder={placeholder} onChange={(e) => setDetails({ ...details, [key]: e.target.value })} />
     </label>
   );
 
@@ -58,6 +58,7 @@ export function ListingName({ label, details: d, onClose, onSave }: Props) {
         {field("gross_m2", "Brüt metrekare", "Örnek: 140")}
         {field("net_m2", "Net metrekare", "Örnek: 120")}
         {field("rooms", "Oda sayısı", "Örnek: 3+1")}
+        {field("url", "Yayındaki ilanın bağlantısı", "Örnek: https://www.sahibinden.com/ilan/…", true)}
         <p className="muted small wide">Boş bırakabilirsiniz. Videolardaki ve raporlardaki rakamlar buradan gelir; klasördeki dosyalar değişmez.</p>
         <div className="dialog-actions wide">
           <button type="button" className="ghost" onClick={onClose}>Vazgeç</button>

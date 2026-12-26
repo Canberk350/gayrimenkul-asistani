@@ -15,7 +15,7 @@
 | 3 | Babamın bilgisayarına kurulum | Uygulamayı kullanmaya başlar | [ ] |
 | 4 | İlanlar ve dosyalar | Düzenli klasörler | [x] |
 | 5 | Video düzenleme | Reels, hikaye, YouTube videosu | [~] İki şablon hazır, onay bekliyor |
-| 6 | İlk paylaşım platformu | Yarı otomatik paylaşım | [ ] |
+| 6 | İlk paylaşım platformu | Yarı otomatik paylaşım | [x] |
 | 7 | Diğer platformlar | Her platform için bir çözüm | [ ] |
 | 8 | Raporlar ve arama | İlan bazında rapor | [ ] |
 
@@ -181,10 +181,10 @@ Testlerde gerçek hesaba paylaşım yapma. PROGRESS.md'yi güncelle ve dur.
 ```
 
 **Bitti sayılır:**
-- [ ] Aynı içerik ikinci kez paylaşılamıyor
-- [ ] Günlük sınır aşılamıyor
-- [ ] Son yayın adımı her zaman babamda
-- [ ] İşlem yarıda kesilince çift paylaşım olmuyor
+- [x] Aynı içerik ikinci kez paylaşılamıyor
+- [x] Günlük sınır aşılamıyor
+- [x] Son yayın adımı her zaman babamda
+- [x] İşlem yarıda kesilince çift paylaşım olmuyor
 
 ---
 

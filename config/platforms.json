@@ -1,6 +1,7 @@
 {
   "whatsapp": {
     "label": "WhatsApp",
+    "dailyLimit": 3,
     "url": "whatsapp://send",
     "steps": [
       "Açılan pencerede kişiyi seçin (numara yazıldıysa sohbet kendiliğinden açılır).",
@@ -11,9 +12,20 @@
       "durum": {
         "url": "whatsapp://",
         "buttons": {
-          "status": ["Durum", "Status"],
-          "add": ["Durum ekle", "Add status"],
-          "media": ["Fotoğraflar ve Videolar", "Fotoğraflar ve videolar", "Photos & videos", "Photos and videos"]
+          "status": [
+            "Durum",
+            "Status"
+          ],
+          "add": [
+            "Durum ekle",
+            "Add status"
+          ],
+          "media": [
+            "Fotoğraflar ve Videolar",
+            "Fotoğraflar ve videolar",
+            "Photos & videos",
+            "Photos and videos"
+          ]
         },
         "steps": [
           "WhatsApp'ta soldaki Durum (yuvarlak) simgesine, sonra üstteki + düğmesine basın.",
@@ -26,6 +38,7 @@
   },
   "instagram": {
     "label": "Instagram",
+    "dailyLimit": 3,
     "url": "https://www.instagram.com/",
     "steps": [
       "Açılan sayfada solda + (Oluştur) düğmesine basın.",
@@ -46,6 +59,7 @@
   },
   "facebook": {
     "label": "Facebook",
+    "dailyLimit": 3,
     "url": "https://www.facebook.com/",
     "steps": [
       "Açılan sayfada gönderi kutusuna tıklayın.",
@@ -66,6 +80,7 @@
   },
   "linkedin": {
     "label": "LinkedIn",
+    "dailyLimit": 3,
     "url": "https://www.linkedin.com/feed/",
     "steps": [
       "Açılan sayfada gönderi başlatın.",
@@ -76,11 +91,36 @@
   },
   "youtube": {
     "label": "YouTube",
+    "dailyLimit": 3,
     "url": "https://www.youtube.com/upload",
     "steps": [
       "Dosyayı göster'e basıp videoyu açılan sayfaya sürükleyin.",
       "Metin kopyalandı: ilk satır başlık, kalanı açıklama.",
       "Görünürlüğü seçip yayınlayın."
+    ]
+  },
+  "sahibinden": {
+    "label": "sahibinden.com",
+    "dailyLimit": 3,
+    "form": true,
+    "url": "https://www.sahibinden.com/",
+    "steps": [
+      "Açılan sayfada kendi hesabınızla ilan verme formuna girin.",
+      "Aşağıdaki bilgileri tek tek Kopyala'ya basıp formdaki yerine yapıştırın.",
+      "Dosyayı göster'e basıp fotoğrafları forma sürükleyin.",
+      "Kontrol edip ilanı kendiniz yayınlayın. Sonra ilanın bağlantısını İlan bilgileri'ne yapıştırın."
+    ]
+  },
+  "myremax": {
+    "label": "MyRemax",
+    "dailyLimit": 3,
+    "form": true,
+    "url": "https://www.remax.com.tr/",
+    "steps": [
+      "MyRemax'ı her zamanki gibi açıp ilan formuna girin.",
+      "Aşağıdaki bilgileri tek tek Kopyala'ya basıp formdaki yerine yapıştırın.",
+      "Dosyayı göster'e basıp fotoğrafları forma sürükleyin.",
+      "Kontrol edip kendiniz yayınlayın."
     ]
   }
 }

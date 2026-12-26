@@ -29,6 +29,12 @@ Asistan bilmediği bilgiyi (fiyat, metrekare, kat…) uydurmaz, size sorar. Bilm
 4. Instagram'da ayrı bir Chrome penceresi açılır ve form kendiliğinden dolar. **İlk seferde** o pencerede Instagram'a bir kez giriş yapın; asistan şifrenizi görmez.
 5. "Hazır" yazınca pencereyi kontrol edin ve **Paylaş**'a siz basın. Bir şey bulunamazsa asistan durur ve ne yapacağınızı yazar.
 
+**Paylaştıktan sonra** karttaki soruyu cevaplayın: **Evet, paylaştım** / **Hayır, paylaşmadım** / **Emin değilim**. Asistan aynı şeyi ikinci kez paylaştırmaz; bir yerde günde en çok 3 paylaşım açar.
+
+**İlanın bağlantısı:** İlan sahibinden'de yayına girince bağlantısını kopyalayıp **İlan bilgileri**'ne yapıştırın; paylaşım metnine eklenir. Bağlantı yoksa kart sizi uyarır.
+
+**sahibinden.com ve MyRemax:** asistan bu sitelerde hiçbir şeye basmaz. Sayfayı açar; kartta her bilginin yanındaki **Kopyala**'ya basıp formdaki yerine yapıştırırsınız.
+
 **WhatsApp Durum:** kartta dosyayı görüp onaylayın. WhatsApp açılır ve dosya Durum'a kendiliğinden eklenir; o sırada birkaç saniye fareye dokunmayın. Kontrol edip yeşil gönder okuna siz basın. Bir kişiye mesaj atmak için: *"Bu ilanı WhatsApp'tan Ayşe Hanım'a gönder."*
 
 Paylaşımda Gemini yoğunsa beklemeden ChatGPT, o da olmazsa Grok hazırlar. Grok hazırladıysa form kendiliğinden dolmaz; metni kopyalayıp karttaki adımları izleyin.

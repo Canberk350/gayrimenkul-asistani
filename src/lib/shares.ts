@@ -16,8 +16,14 @@ interface PlatformPage {
   /** WhatsApp Status: what the buttons on the way to the file window are called. */
   buttons?: { status: string[]; add: string[]; media: string[] };
 }
+
+/** How many shares a day a platform gets unless its config says otherwise (PROMPT.md part 8, rule 4). */
+export const DAILY_LIMIT = 3;
 export interface PlatformConfig extends PlatformPage {
   label: string;
+  dailyLimit?: number;
+  /** A listing site: values are copied one by one into its own form, by hand. */
+  form?: boolean;
   /** Kinds that start on another page, e.g. stories. */
   kinds?: Record<string, PlatformPage>;
 }

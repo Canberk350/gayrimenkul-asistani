@@ -1,5 +1,15 @@
 # İlerleme
 
+## Faz 6: Paylaşım kaydı ve güvenlik (26 Aralık 2026)
+
+- **Kayıt** (`src/lib/publications.ts`, şema 7): bir paylaşım açılmadan önce `publications` tablosuna yazılıyor. İlan + platform + tür + içerik (metin ve dosyaların sha256'sı) için tek satır olabiliyor.
+- **Sonucu danışman söylüyor:** kartta "Evet, paylaştım / Hayır, paylaşmadım / Emin değilim". Cevap gelmeden ya da "emin değilim"de aynısı başka karttan açılamıyor, uygulama kendiliğinden tekrar denemiyor. "Paylaştım" denen içerik bir daha açılamıyor.
+- **Günlük sınır:** platform başına 3 (`config/platforms.json` → `dailyLimit`). "Paylaşmadım" denenler sayılmıyor. Kişiye giden WhatsApp mesajı sayılmıyor, Durum sayılıyor.
+- Uygulama yarıda kapanırsa kayıt "cevap bekliyor" olarak kalıyor. İlk açılış hata verirse "paylaşılmadı" oluyor.
+- **Yardımcı mod:** sahibinden.com ve MyRemax kartında bilgiler tek tek kopyalanıyor; tarayıcı otomasyonu yok (sebebi `docs/platforms.md`). MyRemax'ın kendi panel adresi bilinmiyor, şimdilik remax.com.tr açılıyor.
+- **İlan bağlantısı:** İlan bilgileri'ne eklendi, paylaşım metnine yazılıyor. Metinde bağlantı yoksa kart uyarıyor ama engellemiyor (EİDS, `docs/platforms.md`).
+- Bilinen sınır: metinde tek kelime değişirse başka içerik sayılır; ona yalnızca günlük sınır bakar.
+
 ## Faz 5: Video (26 Aralık 2026)
 
 - **Video yap** (ilan seçiliyken üstteki düğme) ya da sohbette "video yap": fotoğraflar ve videolardan sahneler, sırayla. İki şablon: *Fotoğraflardan slayt*, *Hızlı tanıtım*. Biçimler: Reels/Shorts, hikaye, YouTube; ayarlar `config/video.json`.
