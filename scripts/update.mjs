@@ -2,9 +2,9 @@
 //   1. refuse if the app folder has local changes (nothing is overwritten)
 //   2. back up the database (data lives outside the app folder and is never touched otherwise)
 //   3. stop the app, keep the current build as .next-prev
-//   4. fast-forward to origin/main, install packages if they changed, build, start and check health
+//   4. fast-forward to the update branch, install packages if they changed, build, start and check health
 //   5. on any failure: back to the old commit, old build and (if the schema moved) the backup
-// Usage: node scripts/update.mjs [--branch main]
+// Usage: node scripts/update.mjs [--branch <name>]
 // better-sqlite3 ships prebuilt binaries; skipping scripts keeps npm from running node-gyp (needs Visual Studio).
 const NPM_CI = ["ci", "--no-audit", "--no-fund", "--ignore-scripts"];
 import { spawnSync } from "node:child_process";
@@ -12,7 +12,9 @@ import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, renameS
 import path from "node:path";
 import { ROOT, appPort, dataRoot, health, startServer, stopServer, waitHealthy } from "./lib/app-control.mjs";
 
-const branch = process.argv.includes("--branch") ? process.argv[process.argv.indexOf("--branch") + 1] : "main";
+// Development goes on in this branch. Once it is merged and deleted on GitHub, updates come from main again.
+const UPDATE_BRANCH = "ai-media-automation";
+let branch = process.argv.includes("--branch") ? process.argv[process.argv.indexOf("--branch") + 1] : UPDATE_BRANCH;
 const port = appPort();
 const say = (text) => console.log(`\n> ${text}`);
 
@@ -85,6 +87,8 @@ async function main() {
     return fail(`Uygulama klasöründe kaydedilmemiş değişiklikler var, hiçbir şeye dokunulmadı:\n${dirty.out}\n` +
       "Bu bir geliştirme klasörüyse güncelleme gerekmez: değişiklikleri görmek için 'npm run build' yapıp uygulamayı yeniden başlatın.");
   }
+  const remote = git("ls-remote", "--heads", "origin", branch);
+  if (remote.ok && !remote.out) branch = "main";
   if (!git("fetch", "origin", branch).ok) return fail("GitHub'a ulaşılamadı. İnterneti kontrol edip tekrar deneyin.");
 
   const oldCommit = git("rev-parse", "HEAD").out;
