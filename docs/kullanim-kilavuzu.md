@@ -22,6 +22,7 @@ Asistan bilmediği bilgiyi (fiyat, metrekare, kat…) uydurmaz, size sorar. Bilm
 - **Masaüstü ve İndirilenler:** Gemini ve ChatGPT buradaki dosyaları da görür. *"İndirilenlerdeki tapu.pdf'yi Ayşe Örnek'in evraklarına taşı"*, *"masaüstündeki eski-liste.txt'yi sil"*, *"masaüstündeki notlar.txt'ye şunu ekle"* diyebilirsiniz. Yerini, adını ve metin dosyalarının (txt, csv gibi) içini değiştirebilir; Word, Excel ve PDF'in içini değiştiremez.
 - Asistan önce listeyi gösterir. Siz **Taşı**, **Sil** ya da **Değiştir**'e basmadan hiçbir dosyaya dokunulmaz. Silinenler Geri Dönüşüm Kutusu'na gider, **Geri al** ile döner.
 - Ofis klasöründe (emlak-ofisim) hiçbir dosya silinmez ve içi değiştirilmez; yalnızca yeri değişebilir.
+- **G.M.D klasörü:** içindekiler hep yerinde kalır. Oradan bir dosya isterseniz taşınmaz, **kopyalanır**. Oraya dosya ekletebilirsiniz. Asistan oradan hiçbir şey silmez ve değiştirmez; temizliği siz yaparsınız.
 - Grok yalnızca masaüstünü okur ve ofis klasörüne yeni dosya hazırlar; taşıyamaz, silemez, değiştiremez.
 
 ## Paylaşmak

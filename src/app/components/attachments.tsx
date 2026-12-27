@@ -30,8 +30,8 @@ export function AttachmentChips({ files, onRemove }: { files: AttachmentInfo[]; 
   );
 }
 
-const DONE: Record<FileMove["operation"], string> = { move: "Taşındı", recycle: "Geri Dönüşüm Kutusu'nda", change: "Değiştirildi" };
-const WHAT: Record<FileMove["operation"], string> = { move: "Taşınacak", recycle: "Silinecek", change: "İçi değişecek" };
+const DONE: Record<FileMove["operation"], string> = { move: "Taşındı", copy: "Kopyalandı", recycle: "Geri Dönüşüm Kutusu'nda", change: "Değiştirildi" };
+const WHAT: Record<FileMove["operation"], string> = { move: "Taşınacak", copy: "Kopyalanacak", recycle: "Silinecek", change: "İçi değişecek" };
 
 function statusText(m: FileMove, mixed: boolean): string {
   if (m.status === "done") return DONE[m.operation];
@@ -48,11 +48,11 @@ export function MoveList({ moves, disabled, onRun }: { moves: FileMove[]; disabl
   const fresh = moves.every((m) => m.status === "proposed");
   const kinds = new Set(moves.map((m) => m.operation));
   const only = kinds.size === 1 ? moves[0].operation : null;
-  const button = only === "move" ? "Taşı" : only === "recycle" ? "Sil" : only === "change" ? "Değiştir" : "Hepsini yap";
+  const button = only === "move" ? "Taşı" : only === "copy" ? "Kopyala" : only === "recycle" ? "Sil" : only === "change" ? "Değiştir" : "Hepsini yap";
   const title = only ? `${WHAT[only]} ${moves.length} ${only === "change" ? "dosya" : "öğe"}` : `Yapılacak ${moves.length} dosya işlemi`;
   return (
     <div className="saved">
-      <p className="saved-title"><IconFolder /> {fresh ? `${title}. Kontrol edip ${button}'${{ Taşı: "ya", Sil: "e", Değiştir: "e", "Hepsini yap": "a" }[button]} basın.` : `Dosya listesi: ${done} / ${moves.length} yapıldı`}</p>
+      <p className="saved-title"><IconFolder /> {fresh ? `${title}. Kontrol edip ${button}'${{ Taşı: "ya", Kopyala: "ya", Sil: "e", Değiştir: "e", "Hepsini yap": "a" }[button]} basın.` : `Dosya listesi: ${done} / ${moves.length} yapıldı`}</p>
       <ul className="moves">
         {moves.map((m) => {
           const status = statusText(m, kinds.size > 1);
@@ -73,6 +73,7 @@ export function MoveList({ moves, disabled, onRun }: { moves: FileMove[]; disabl
           );
         })}
       </ul>
+      {kinds.has("copy") && <p className="muted small">Kopyalananların aslı yerinde kalır.</p>}
       {kinds.has("recycle") && waiting > 0 && <p className="muted small">Silinenler Geri Dönüşüm Kutusu&apos;na gider; <strong>Geri al</strong> ile dönebilir.</p>}
       <div className="move-actions">
         {waiting > 0 && <button className="primary" disabled={disabled} onClick={() => onRun("apply")}>{fresh ? button : "Kalanları yap"}</button>}

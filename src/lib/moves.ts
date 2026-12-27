@@ -1,4 +1,5 @@
-import { mkdirSync, readdirSync, realpathSync, renameSync, statSync, writeFileSync, type Dirent } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, realpathSync, renameSync, statSync, writeFileSync, type Dirent } from "node:fs";
+import { cp, rm } from "node:fs/promises";
 import path from "node:path";
 import { readUtf8, sizeText } from "./areas";
 import { badNamePart, fold, type OfficeConfig } from "./office";
@@ -13,6 +14,8 @@ import { projectRoot } from "./paths";
 export interface MovePair {
   from: string;
   to: string;
+  /** The original stays: it is in a folder whose contents always stay (office.keepFolders). */
+  copy?: boolean;
 }
 
 /** An error whose text is shown next to the item. */
@@ -183,6 +186,48 @@ function relative(office: OfficeConfig, full: string): string {
   throw new MoveError("yol geçersiz");
 }
 
+/** The keepFolders entry a folder's name stands for: "G.M.D", "gmd" and "GMD 2026" are the same. */
+function keepName(office: OfficeConfig, name: string): string | undefined {
+  return office.keepFolders?.find((k) => {
+    const letters = [...fold(k)].filter((c) => /[\p{L}\p{N}]/u.test(c));
+    return new RegExp(`^${letters.join("[^\\p{L}\\p{N}]*")}(?!\\p{L})`, "u").test(fold(name));
+  });
+}
+
+/** The keep folder that a path is in, or is itself. */
+function keptIn(office: OfficeConfig, full: string, isFile: boolean): string | undefined {
+  const parts = relative(office, full).split("/");
+  return (isFile ? parts.slice(0, -1) : parts).map((p) => keepName(office, p)).find(Boolean);
+}
+
+/** A keep folder somewhere inside this one. */
+function keptWithin(office: OfficeConfig, dir: string): string | undefined {
+  if (!office.keepFolders?.length) return undefined;
+  const open = [dir];
+  while (open.length) {
+    const current = open.pop()!;
+    try {
+      for (const e of readdirSync(current, { withFileTypes: true })) {
+        if (!e.isDirectory()) continue;
+        const name = keepName(office, e.name);
+        if (name) return name;
+        open.push(path.join(current, e.name));
+      }
+    } catch {
+      // Not readable: nothing to find there.
+    }
+  }
+  return undefined;
+}
+
+/** Nothing in a keep folder is deleted, changed or taken away, by whichever way it is asked. */
+function mustNotBeKept(office: OfficeConfig, full: string, isFile: boolean): void {
+  const kept = keptIn(office, full, isFile);
+  if (kept) throw new MoveError(`${kept} klasöründekilere dokunulmaz; gerekirse kendiniz silin`);
+  const inner = isFile ? undefined : keptWithin(office, full);
+  if (inner) throw new MoveError(`içinde ${inner} klasörü var, ona dokunulmaz`);
+}
+
 /** The list shown to the user, with the full new path of each item; nothing is touched yet. */
 export function planMoves(office: OfficeConfig, moves: MovePair[]): { planned: MovePair[]; refused: string[] } {
   const planned: MovePair[] = [];
@@ -190,8 +235,14 @@ export function planMoves(office: OfficeConfig, moves: MovePair[]): { planned: M
   for (const move of moves) {
     try {
       const { source, target } = resolve(office, move);
-      const pair = { from: relative(office, source), to: relative(office, target) };
-      if (planned.some((p) => fold(p.to) === fold(pair.to) || p.from === pair.from)) throw new MoveError("listede iki kez var");
+      const pair: MovePair = { from: relative(office, source), to: relative(office, target) };
+      const isFile = statSync(source).isFile();
+      const kept = keptIn(office, source, isFile);
+      if (kept) {
+        if (keptIn(office, target, true)) throw new MoveError(`${kept} klasöründekilerin yeri ve adı değişmez`);
+        pair.copy = true;
+      } else mustNotBeKept(office, source, isFile);
+      if (planned.some((p) => fold(p.to) === fold(pair.to) || (p.from === pair.from && !pair.copy))) throw new MoveError("listede iki kez var");
       planned.push(pair);
     } catch (error) {
       refused.push(`${move.from}: ${reason(error)}`);
@@ -200,9 +251,31 @@ export function planMoves(office: OfficeConfig, moves: MovePair[]): { planned: M
   return { planned, refused };
 }
 
-/** Does one approved move. Throws MoveError, and then nothing has moved. */
-export function moveOne(office: OfficeConfig, move: MovePair): void {
+/** Copies one approved item and leaves the original alone. A copy that fails half way is taken away again. */
+export async function copyOne(office: OfficeConfig, move: MovePair): Promise<void> {
   const { source, target, missing } = resolve(office, move);
+  if (relative(office, target) !== move.to) throw new MoveError("orada aynı adda bir klasör var");
+  if (existsSync(target)) throw new MoveError("orada aynı adda bir dosya var");
+  try {
+    for (const dir of missing) mkdirSync(dir);
+    await cp(source, target, { recursive: true, force: false, errorOnExist: true, preserveTimestamps: true });
+  } catch (error) {
+    await rm(target, { recursive: true, force: true }).catch(() => {}); // Did not exist before: only our half copy.
+    throw new MoveError(reason(error));
+  }
+}
+
+/** The copy the app made, for undoing it; never something in a keep folder. */
+export function copiedItem(office: OfficeConfig, raw: string): string {
+  const { full, isFile } = findAnywhere(office, raw);
+  mustNotBeKept(office, full, isFile);
+  return full;
+}
+
+/** Does one approved move. Throws MoveError, and then nothing has moved. "undo" may take back what was just put into a keep folder. */
+export function moveOne(office: OfficeConfig, move: MovePair, undo = false): void {
+  const { source, target, missing } = resolve(office, move);
+  if (!undo) mustNotBeKept(office, source, statSync(source).isFile());
   // Approved for exactly this path; if something appeared there meanwhile, do not improvise.
   if (relative(office, target) !== move.to) throw new MoveError("orada aynı adda bir klasör var");
   try {
@@ -239,6 +312,7 @@ export function planDeletes(office: OfficeConfig, paths: string[]): { planned: {
   for (const raw of paths) {
     try {
       const { full, isFile, inOffice } = findAnywhere(office, raw);
+      mustNotBeKept(office, full, isFile);
       if (inOffice) throw new MoveError(ONLY_AREAS);
       const from = relative(office, full);
       if (planned.some((p) => p.from === from || from.startsWith(`${p.from}/`))) throw new MoveError("listede iki kez var");
@@ -252,7 +326,8 @@ export function planDeletes(office: OfficeConfig, paths: string[]): { planned: {
 
 /** The real path of an approved delete, checked again against the disk. */
 export function deletable(office: OfficeConfig, raw: string): string {
-  const { full, inOffice } = findAnywhere(office, raw);
+  const { full, isFile, inOffice } = findAnywhere(office, raw);
+  mustNotBeKept(office, full, isFile);
   if (inOffice) throw new MoveError(ONLY_AREAS);
   return full;
 }
@@ -269,6 +344,7 @@ export function restorePlace(office: OfficeConfig, raw: string): string {
 
 function textFile(office: OfficeConfig, raw: string): { full: string; text: string } {
   const { full, isFile, inOffice } = findAnywhere(office, raw);
+  mustNotBeKept(office, full, isFile);
   if (inOffice) throw new MoveError(ONLY_AREAS);
   if (!isFile || !office.outputExtensions.includes(path.extname(full).slice(1).toLowerCase())) throw new MoveError("yalnızca metin dosyalarının içi değiştirilebilir");
   if (statSync(full).size > office.inlineTextMaxChars * 4) throw new MoveError("dosya çok büyük");

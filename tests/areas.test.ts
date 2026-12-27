@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { aboutAreas, areaListing, namedFiles, type Area } from "../src/lib/areas";
 import { createChatService } from "../src/lib/chat";
 import { openDb, type Db } from "../src/lib/db";
-import { parseEditBlocks, planChanges, planDeletes, planMoves } from "../src/lib/moves";
+import { moveOne, parseEditBlocks, planChanges, planDeletes, planMoves } from "../src/lib/moves";
 import type { OfficeConfig } from "../src/lib/office";
 import type { Provider, RunContext } from "../src/lib/providers/types";
 import { recycle, restore } from "../src/lib/recycle";
@@ -148,6 +148,52 @@ describe("Desktop and Downloads", () => {
     expect(contexts[0]).toMatchObject({ areas: [desk], denyRead: [down] });
     expect(prompts[0]).toContain("notlar.txt");
     expect(prompts[0]).not.toContain("tapu.pdf");
+  });
+
+  describe("G.M.D: what is in it stays", () => {
+    const at = (p: string) => path.join(desk, p);
+    beforeEach(() => {
+      office.keepFolders = ["G.M.D"];
+      for (const d of ["g.m.d/alt", "kutu/GMD 2026", "gmdurum"]) mkdirSync(at(d), { recursive: true });
+      mkdirSync(path.join(office.root, "FATURALAR/G.M.D"), { recursive: true });
+      for (const f of ["g.m.d/a.txt", "g.m.d/alt/b.txt", "kutu/GMD 2026/c.txt", "gmdurum/d.txt", "gmd not.txt"]) writeFileSync(at(f), f);
+      writeFileSync(path.join(office.root, "FATURALAR/G.M.D/e.txt"), "e");
+    });
+
+    it("copies out of it, moves into it, and refuses to delete, change or rename there", () => {
+      const { planned, refused } = planMoves(office, [
+        { from: "Masaüstü/g.m.d/a.txt", to: "MÜŞTERİLER/AYŞE" }, { from: "Masaüstü/G.M.D", to: "İndirilenler/yedek" },
+        { from: "FATURALAR/G.M.D/e.txt", to: "Masaüstü" }, { from: "Masaüstü/notlar.txt", to: "Masaüstü/g.m.d" },
+        { from: "Masaüstü/gmdurum/d.txt", to: "İndirilenler" }, { from: "Masaüstü/gmd not.txt", to: "İndirilenler" },
+        { from: "Masaüstü/g.m.d/a.txt", to: "Masaüstü/g.m.d/yeni.txt" }, { from: "Masaüstü/kutu", to: "İndirilenler/kutu" },
+      ]);
+      expect(planned.map((p) => [p.from, p.to, Boolean(p.copy)])).toEqual([
+        ["Masaüstü/g.m.d/a.txt", "MÜŞTERİLER/AYŞE/a.txt", true], ["Masaüstü/g.m.d", "İndirilenler/yedek", true],
+        ["FATURALAR/G.M.D/e.txt", "Masaüstü/e.txt", true], ["Masaüstü/notlar.txt", "Masaüstü/g.m.d/notlar.txt", false],
+        ["Masaüstü/gmdurum/d.txt", "İndirilenler/d.txt", false], ["Masaüstü/gmd not.txt", "İndirilenler/gmd not.txt", false],
+      ]);
+      expect(refused).toHaveLength(2);
+      const paths = ["Masaüstü/g.m.d", "Masaüstü/g.m.d/a.txt", "Masaüstü/kutu", "Masaüstü/kutu/GMD 2026/c.txt"];
+      expect(planDeletes(office, paths).planned).toEqual([]);
+      expect(planChanges(office, [{ path: "Masaüstü/g.m.d/a.txt", content: "x" }]).planned).toEqual([]);
+      // A list from before this rule, still waiting for approval.
+      expect(() => moveOne(office, { from: "Masaüstü/g.m.d/a.txt", to: "İndirilenler/a.txt" })).toThrow(/G\.M\.D/);
+    });
+
+    it("copies after approval; undo takes away the copy, or takes back what was put in", async () => {
+      const chat = chatWith("agy", [], [], "Hazır.\n\n```taşı\nMasaüstü/g.m.d -> FATURALAR/kopya\nİndirilenler/tapu.pdf -> Masaüstü/g.m.d\n```");
+      const state = await chat.send("g.m.d'yi taşı", chat.state().sessionId);
+      const id = state.messages.at(-1)!.id;
+      expect(state.moves.map((m) => m.operation)).toEqual(["copy", "move"]);
+      expect((await chat.runMoves(id, "apply")).moveErrors).toEqual([]);
+      const copy = path.join(office.root, "FATURALAR/kopya");
+      for (const root of [at("g.m.d"), copy]) expect(readFileSync(path.join(root, "alt/b.txt"), "utf8")).toBe("g.m.d/alt/b.txt");
+      expect(existsSync(at("g.m.d/tapu.pdf"))).toBe(true);
+      expect((await chat.runMoves(id, "undo")).moveErrors).toEqual([]);
+      expect(existsSync(copy)).toBe(false);
+      expect(existsSync(at("g.m.d/a.txt"))).toBe(true);
+      expect(existsSync(path.join(down, "tapu.pdf"))).toBe(true);
+    });
   });
 
   it.skipIf(process.platform !== "win32")("really goes into the Recycle Bin and comes back", async () => {

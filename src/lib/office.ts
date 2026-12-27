@@ -17,6 +17,8 @@ export interface OfficeConfig {
   activeListingsDir: string;
   /** Made inside a new listing's folder. */
   newListingFolders?: string[];
+  /** Folders whose contents always stay: things may be added, but taking something out only copies it. */
+  keepFolders?: string[];
   outputDir: string;
   outputExtensions: string[];
   treeMaxEntries: number;

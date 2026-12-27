@@ -166,7 +166,7 @@ export function addEvent(db: Db, sessionId: number | null, type: string, detail:
 
 /** One line of a list of file work; the list belongs to the answer that proposed it. Paths as in moves.ts. */
 export interface FileMove {
-  operation: "move" | "recycle" | "change";
+  operation: "move" | "copy" | "recycle" | "change";
   note: string | null;
   /** The whole text of a changed file. */
   before_text: string | null;
@@ -174,7 +174,7 @@ export interface FileMove {
   id: number;
   message_id: number;
   from_path: string;
-  /** Only when moving. */
+  /** Only when moving or copying. */
   to_path: string | null;
   status: "proposed" | "done" | "undone" | "failed";
 }
@@ -182,12 +182,12 @@ export interface FileMove {
 const batchOf = (messageId: number) => `msg-${messageId}`;
 const MOVE_COLUMNS = "id, CAST(substr(batch_id, 5) AS INTEGER) AS message_id, operation, from_path, to_path, note, before_text, after_text, status";
 
-export function addMoves(db: Db, messageId: number, moves: { from: string; to: string }[]): void {
+export function addMoves(db: Db, messageId: number, moves: { from: string; to: string; copy?: boolean }[]): void {
   const insert = db.prepare(
-    "INSERT INTO file_operations (batch_id, operation, from_path, to_path, status, created_at) VALUES (?, 'move', ?, ?, 'proposed', ?)",
+    "INSERT INTO file_operations (batch_id, operation, from_path, to_path, status, created_at) VALUES (?, ?, ?, ?, 'proposed', ?)",
   );
   const at = new Date().toISOString();
-  db.transaction(() => moves.forEach((m) => insert.run(batchOf(messageId), m.from, m.to, at)))();
+  db.transaction(() => moves.forEach((m) => insert.run(batchOf(messageId), m.copy ? "copy" : "move", m.from, m.to, at)))();
 }
 
 export function addDeletes(db: Db, messageId: number, items: { from: string; note: string }[]): void {
@@ -207,14 +207,13 @@ export function addChanges(db: Db, messageId: number, items: { from: string; bef
 }
 
 export function messageMoves(db: Db, messageId: number): FileMove[] {
-  return db.prepare(`SELECT ${MOVE_COLUMNS} FROM file_operations WHERE batch_id = ? AND operation <> 'copy' ORDER BY id`)
+  return db.prepare(`SELECT ${MOVE_COLUMNS} FROM file_operations WHERE batch_id = ? ORDER BY id`)
     .all(batchOf(messageId)) as FileMove[];
 }
 
 export function sessionMoves(db: Db, sessionId: number): FileMove[] {
   return db.prepare(
-    `SELECT ${MOVE_COLUMNS} FROM file_operations WHERE operation <> 'copy'
-     AND batch_id IN (SELECT 'msg-' || id FROM messages WHERE session_id = ?) ORDER BY id`,
+    `SELECT ${MOVE_COLUMNS} FROM file_operations WHERE batch_id IN (SELECT 'msg-' || id FROM messages WHERE session_id = ?) ORDER BY id`,
   ).all(sessionId) as FileMove[];
 }
 
