@@ -47,7 +47,7 @@ function service() {
   };
   const tier = { model: "m", effort: "low" };
   // Never the real one: it would open Chrome on Instagram.
-  const publisher: Publisher = { canFill: () => false, status: () => null, start: () => false, close: () => undefined };
+  const publisher: Publisher = { canFill: () => false, canUseAi: () => false, isOpen: () => false, status: () => null, start: () => false, close: () => undefined };
   const chat = createChatService({
     db, role: "ROL", office, publisher, now: () => clock, isOnline: async () => true, providerFor: () => provider, loadCatalog: async () => [],
     opener: async ({ url }) => { if (broken) throw new Error("no app"); opened.push(url!); },

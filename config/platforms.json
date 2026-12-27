@@ -38,11 +38,12 @@
   },
   "instagram": {
     "label": "Instagram",
+    "tagLimit": 5,
     "dailyLimit": 3,
     "url": "https://www.instagram.com/",
     "steps": [
-      "Açılan sayfada solda + (Oluştur) düğmesine basın.",
-      "Dosyayı göster'e basıp videoyu ya da fotoğrafı sayfaya sürükleyin.",
+      "Açılan sayfada sol menüde Gönderi'ye basın (yoksa önce + Oluştur).",
+      "Dosyayı göster'e basıp videoyu ya da fotoğrafları sayfaya sürükleyin (birden çok fotoğraf kaydırmalı gönderi olur). İki kez İleri'ye basın.",
       "Açıklama kutusunda Ctrl + V'ye basın; metin kopyalandı.",
       "Kontrol edip Paylaş'a basın."
     ],
@@ -55,6 +56,9 @@
           "Kontrol edip paylaşın."
         ]
       }
+    },
+    "limits": {
+      "text": 2200
     }
   },
   "facebook": {
@@ -68,11 +72,19 @@
       "Kontrol edip Paylaş'a basın."
     ],
     "kinds": {
-      "hikaye": {
-        "url": "https://business.facebook.com/latest/home",
+      "reels": {
+        "url": "https://www.facebook.com/reels/create/",
         "steps": [
-          "Açılan Meta Business Suite sayfasında hikaye oluşturmayı seçin.",
-          "Dosyayı göster'e basıp videoyu ya da fotoğrafı sayfaya sürükleyin.",
+          "Dosyayı göster'e basıp videoyu açılan sayfaya sürükleyin.",
+          "İleri'ye basıp açıklama kutusunda Ctrl + V'ye basın; metin kopyalandı.",
+          "Kontrol edip paylaşın."
+        ]
+      },
+      "hikaye": {
+        "url": "https://www.facebook.com/stories/create/",
+        "steps": [
+          "Fotoğraflı hikaye'yi seçin; Dosyayı göster'e basıp dosyayı seçin.",
+          "Video kabul etmezse hikayeyi telefondan paylaşın.",
           "Kontrol edip paylaşın."
         ]
       }
@@ -83,11 +95,14 @@
     "dailyLimit": 3,
     "url": "https://www.linkedin.com/feed/",
     "steps": [
-      "Açılan sayfada gönderi başlatın.",
-      "Ctrl + V'ye basın; metin kopyalandı.",
+      "Açılan sayfada gönderi kutusu metinle birlikte gelir. Gelmezse gönderi başlatıp Ctrl + V'ye basın.",
       "Dosyayı göster'e basıp videoyu ya da fotoğrafı ekleyin.",
       "Kontrol edip yayınlayın."
-    ]
+    ],
+    "limits": {
+      "text": 3000
+    },
+    "textUrl": "https://www.linkedin.com/feed/?shareActive=true&text="
   },
   "youtube": {
     "label": "YouTube",
@@ -95,9 +110,26 @@
     "url": "https://www.youtube.com/upload",
     "steps": [
       "Dosyayı göster'e basıp videoyu açılan sayfaya sürükleyin.",
-      "Metin kopyalandı: ilk satır başlık, kalanı açıklama.",
-      "Görünürlüğü seçip yayınlayın."
-    ]
+      "Aşağıdaki başlığı ve metni tek tek kopyalayıp yapıştırın.",
+      "Kitle bölümünde \"Hayır, çocuklara özel değil\" seçin.",
+      "Görünürlüğü seçip yayınlayın. Pencereyi yarıda kapatırsanız video gizli olarak kaydedilir."
+    ],
+    "limits": {
+      "title": 100,
+      "text": 5000
+    },
+    "kinds": {
+      "shorts": {
+        "url": "https://www.youtube.com/upload",
+        "steps": [
+          "Video dik ya da kare ve en çok 3 dakika olmalı; YouTube onu kendisi Shorts yapar.",
+          "Dosyayı göster'e basıp videoyu açılan sayfaya sürükleyin.",
+          "Aşağıdaki başlığı ve metni tek tek kopyalayıp yapıştırın.",
+          "Kitle bölümünde \"Hayır, çocuklara özel değil\" seçin.",
+          "Görünürlüğü seçip yayınlayın. Pencereyi yarıda kapatırsanız video gizli olarak kaydedilir."
+        ]
+      }
+    }
   },
   "sahibinden": {
     "label": "sahibinden.com",

@@ -1,10 +1,10 @@
 import { createServer, type Server } from "node:http";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 // @ts-expect-error plain .mjs helper used by the desktop shortcut
-import { health, stopServer, takeLock } from "../scripts/lib/app-control.mjs";
+import { health, isStale, stopServer, takeLock } from "../scripts/lib/app-control.mjs";
 
 let server: Server | null = null;
 let dir: string;
@@ -52,5 +52,14 @@ describe("desktop shortcut helpers", () => {
     const again = takeLock("launch");
     expect(again).toBeTypeOf("function");
     again();
+  });
+
+  it("knows a server that still runs the code from before the last build", () => {
+    expect(isStale({}, dir)).toBe(false); // nothing built
+    mkdirSync(path.join(dir, ".next"));
+    writeFileSync(path.join(dir, ".next", "BUILD_ID"), "x");
+    expect(isStale({ startedAt: Date.now() + 5000 }, dir)).toBe(false);
+    expect(isStale({ startedAt: Date.now() - 5000 }, dir)).toBe(true);
+    expect(isStale({}, dir)).toBe(true); // a version that does not say yet
   });
 });

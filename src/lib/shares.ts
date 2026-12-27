@@ -33,6 +33,12 @@ export interface PlatformConfig extends PlatformPage {
   dailyLimit?: number;
   /** A listing site: values are copied one by one into its own form, by hand. */
   form?: boolean;
+  /** Most hashtags the site takes in one post. */
+  tagLimit?: number;
+  /** Longest title and text the site takes. With a title of its own, the text is counted without it. */
+  limits?: { title?: number; text: number };
+  /** A link that opens the site's own post box with the text in it. */
+  textUrl?: string;
   /** Kinds that start on another page, e.g. stories. */
   kinds?: Record<string, PlatformPage>;
 }
@@ -77,8 +83,6 @@ export interface ShareDraft {
   title: string;
   text: string;
   tags: string;
-  /** Number of the frame suggested as cover, from the numbered frames sent with the request. */
-  cover: number | null;
   files: string[];
 }
 
@@ -91,10 +95,10 @@ const lower = (s: string) => s.trim().toLocaleLowerCase("tr-TR");
 export function parseShareBlocks(text: string): { shares: ShareDraft[]; rest: string } {
   const shares: ShareDraft[] = [];
   const rest = text.replace(BLOCK, (_, body: string) => {
-    const draft: ShareDraft = { platform: "", kind: null, person: null, phone: null, title: "", text: "", tags: "", cover: null, files: [] };
+    const draft: ShareDraft = { platform: "", kind: null, person: null, phone: null, title: "", text: "", tags: "", files: [] };
     const lines = body.split(/\r?\n/);
     for (let i = 0; i < lines.length; i++) {
-      const match = /^\s*(platform|tür|tur|kişi|kisi|telefon|dosya|başlık|baslik|etiketler|kapak|metin)\s*:\s*(.*)$/i.exec(lines[i]);
+      const match = /^\s*(platform|tür|tur|kişi|kisi|telefon|dosya|başlık|baslik|etiketler|metin)\s*:\s*(.*)$/i.exec(lines[i]);
       if (!match) continue;
       const value = match[2].trim();
       const key = lower(match[1]);
@@ -109,7 +113,6 @@ export function parseShareBlocks(text: string): { shares: ShareDraft[]; rest: st
       else if (key === "dosya") draft.files.push(value);
       else if (key === "başlık" || key === "baslik") draft.title = value;
       else if (key === "etiketler") draft.tags = value;
-      else if (key === "kapak") draft.cover = /^[1-8]$/.test(value) ? Number(value) : null;
       else draft.person = value;
     }
     if (shares.length < MAX_SHARES) shares.push(draft);
@@ -127,6 +130,30 @@ export function normalizePhone(raw: string): string | null {
   let digits = raw.replace(/\D/g, "").replace(/^00/, "");
   if (/^0?5\d{9}$/.test(digits)) digits = `90${digits.slice(-10)}`;
   return /^\d{10,15}$/.test(digits) ? digits : null;
+}
+
+const PHONE = /(?<![\d.,])(?:(?:\+|00)?90[\s-]?|0)?\(?5\d{2}\)?[\s.-]?\d{3}[\s.-]?\d{2}[\s.-]?\d{2}(?![\d])|(?<![\d.,])(?:\+90[\s-]?|0)\(?[2-4]\d{2}\)?[\s.-]?\d{3}[\s.-]?\d{2}[\s.-]?\d{2}(?![\d])/g;
+
+/**
+ * Takes out phone numbers the user did not type. The papers of a listing hold the owner's number,
+ * and an AI once put such a number into a public post.
+ */
+export function dropStrangePhones(text: string, userText: string): { text: string; dropped: string[] } {
+  const typed = userText.replace(/\D/g, "");
+  const dropped: string[] = [];
+  const lines = text.split("\n").flatMap((line) => {
+    const before = dropped.length;
+    const rest = line.replace(PHONE, (number) => {
+      if (typed.includes(number.replace(/\D/g, "").slice(-10))) return number;
+      dropped.push(number.trim());
+      return "";
+    });
+    if (dropped.length === before) return [line];
+    // Nothing but the number, a sign and a word like "Tel:" was there.
+    return /\p{L}{2}/u.test(rest.replace(/tel(efon)?|gsm|cep|whatsapp|iletişim/giu, "")) ? [rest.replace(/[ \t]{2,}/g, " ").replace(/[\s:(/-]+$/, "")] : [];
+  });
+  if (dropped.length === 0) return { text, dropped };
+  return { text: lines.join("\n").trim().replace(/:$/, "."), dropped };
 }
 
 /** Only a number the user typed is used, so text inside a document can never pick the recipient. */
@@ -161,6 +188,22 @@ export function resolveShareFiles(
 
 // Windows refuses longer links; the text is then pasted by hand.
 const MAX_LINK = 2000;
+
+/** The site's page, with the text already in it where the site takes one in its link. */
+export function pageLink(platform: PlatformConfig, kind: string | null, text: string): string {
+  const { url } = pageFor(platform, kind);
+  const full = platform.textUrl && text ? platform.textUrl + encodeURIComponent(text) : url;
+  return full.length <= MAX_LINK ? full : url;
+}
+
+/** Why the site would not take these texts, or null. */
+export function tooLong(platform: PlatformConfig, share: { title: string; text: string; tags: string }): string | null {
+  const { limits, label } = platform;
+  if (!limits) return null;
+  if (limits.title && share.title.length > limits.title) return `Başlık çok uzun: ${label} en çok ${limits.title} harf kabul ediyor, bu ${share.title.length}.`;
+  const text = fullText(limits.title ? { ...share, title: "" } : share);
+  return text.length > limits.text ? `Metin çok uzun: ${label} en çok ${limits.text} harf kabul ediyor, bu ${text.length}.` : null;
+}
 
 export function whatsappLink(base: string, text: string, phone: string | null): { url: string; hasText: boolean } {
   const to = phone ? `phone=${phone}&` : "";

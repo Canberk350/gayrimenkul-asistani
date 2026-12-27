@@ -8,8 +8,8 @@ import type { OfficeConfig } from "../src/lib/office";
 import type { Provider } from "../src/lib/providers/types";
 import type { Publisher } from "../src/lib/publish";
 import { revealArgument } from "../src/lib/reveal";
-import { fullText, loadPlatforms, normalizePhone, parseShareBlocks, phoneFromUser, whatsappLink } from "../src/lib/shares";
-import type { Attacher, AttachJob } from "../src/lib/whatsapp";
+import { dropStrangePhones, fullText, loadPlatforms, pageLink, tooLong, normalizePhone, parseShareBlocks, phoneFromUser, whatsappLink } from "../src/lib/shares";
+import { searchNames, type Attacher, type AttachJob } from "../src/lib/whatsapp";
 
 let dir: string;
 let db: Db;
@@ -70,7 +70,7 @@ describe("sharing", () => {
     expect(rest).toBe("Hazırladım.");
     expect(shares).toEqual([{
       platform: "whatsapp", kind: null, person: "Canberk Yılmaz", phone: null,
-      title: "", tags: "", cover: null,
+      title: "", tags: "",
       files: ["MÜŞTERİLER/ÖRNEK/tanıtım videosu.mp4"], text: "Merhaba Canberk Bey,\nFiyat: 5.250.000 TL & krediye uygun",
     }]);
   });
@@ -110,22 +110,71 @@ describe("sharing", () => {
   it("fills Instagram only with what the user approved", async () => {
     const jobs: unknown[] = [];
     const publisher: Publisher = {
-      status: () => null, canFill: (p) => p === "instagram", close: () => undefined,
+      status: () => null, canFill: (p) => p === "instagram", canUseAi: () => false, isOpen: () => false, close: () => undefined,
       start: (job) => (jobs.push(job), Promise.resolve()),
     };
-    const answer = "```paylaş\nplatform: instagram\ntür: reels\ndosya: MÜŞTERİLER/ÖRNEK/tanıtım videosu.mp4\nbaşlık: Eski ad\netiketler: #a #b\nkapak: 3\nmetin:\nEski metin\n```";
+    const answer = "```paylaş\nplatform: instagram\ntür: reels\ndosya: MÜŞTERİLER/ÖRNEK/tanıtım videosu.mp4\nbaşlık: Eski ad\netiketler: #A #b\nmetin:\nEski metin\n```";
     const opened: unknown[] = [];
     const chat = chatAnswering(answer, async (t) => void opened.push(t), publisher);
     const { shares: [card] } = await chat.send("paylaş");
-    expect(card).toMatchObject({ title: "Eski ad", tags: "#a #b", cover_frame: 3, text: "Eski metin", fills: true, approved_at: null });
+    expect(card).toMatchObject({ title: "Eski ad", tags: "#a #b #remaxflex #remaxflextürkiye", text: "Eski metin", fills: true, approved_at: null });
     expect(jobs).toEqual([]);
     await expect(chat.startShare(card.id, { text: "x", cover: "data:image/jpeg;base64,AAAA" })).rejects.toThrow(/Kapak/);
     expect(jobs).toEqual([]);
     const after = await chat.startShare(card.id, { title: "Yeni ad", text: "Yeni metin", tags: "#c", cover: "data:image/jpeg;base64,/9j/" });
-    expect(jobs).toEqual([{ shareId: card.id, file: expect.stringMatching(/tanıtım videosu\.mp4$/), cover: chat.shareCover(card.id), caption: "Yeni ad\n\nYeni metin\n\n#c" }]);
+    expect(jobs).toEqual([{ platform: "instagram", shareId: card.id, files: [expect.stringMatching(/tanıtım videosu\.mp4$/)], cover: chat.shareCover(card.id), caption: "Yeni ad\n\nYeni metin\n\n#c", title: "Yeni ad", body: "Yeni metin\n\n#c", kind: "reels", phone: null, ai: false }]);
     expect(after.shares[0]).toMatchObject({ title: "Yeni ad", has_cover: true });
     expect(opened).toEqual([]);
     expect(fullText({ title: "", text: "a", tags: "" })).toBe("a");
+  });
+
+  it("changes a card's video for another one of the same listing, and only that", async () => {
+    const idle: Publisher = { status: () => null, canFill: () => false, canUseAi: () => false, isOpen: () => false, close: () => undefined, start: () => Promise.resolve() };
+    const dir = path.join(office.root, "MÜŞTERİLER", "ÖRNEK");
+    writeFileSync(path.join(dir, "ikinci.mp4"), "22");
+    writeFileSync(path.join(office.root, "MÜŞTERİLER", "baska.mp4"), "3");
+    const chat = chatAnswering("```paylaş\nplatform: instagram\ntür: reels\ndosya: MÜŞTERİLER/ÖRNEK/tanıtım videosu.mp4\nmetin: x\n```", async () => {}, idle);
+    const { shares: [card] } = await chat.send("paylaş");
+    expect(chat.shareVideos(card.id).videos).toEqual(["MÜŞTERİLER/ÖRNEK/tanıtım videosu.mp4", "MÜŞTERİLER/ÖRNEK/ikinci.mp4"]);
+    expect(() => chat.changeShareVideo(card.id, "MÜŞTERİLER/baska.mp4")).toThrow(/bulunamadı/);
+    expect(() => chat.changeShareVideo(card.id, "../gizli.mp4")).toThrow(/bulunamadı/);
+    expect(chat.changeShareVideo(card.id, "MÜŞTERİLER/ÖRNEK/ikinci.mp4").shares[0].files).toEqual([{ name: "ikinci.mp4", bytes: 2 }]);
+    await chat.startShare(card.id, { text: "x" });
+    expect(() => chat.changeShareVideo(card.id, "MÜŞTERİLER/ÖRNEK/tanıtım videosu.mp4")).toThrow(/işaretleyin/);
+  });
+
+  it("takes phone numbers out that the user did not type", () => {
+    const seen = "Satılık zeytinlik, 6.131,51 m².\n\nMesaj gönderebilir ya da arayabilirsiniz:\n0535 111 22 33";
+    expect(dropStrangePhones(seen, "paylaş")).toEqual({ text: "Satılık zeytinlik, 6.131,51 m².\n\nMesaj gönderebilir ya da arayabilirsiniz.", dropped: ["0535 111 22 33"] });
+    expect(dropStrangePhones(seen, "numaram 0535 1112233 yaz").text).toBe(seen);
+    expect(dropStrangePhones("📞 Tel: +90 (232) 111 22 33\nBekleriz", "").text).toBe("Bekleriz");
+    expect(dropStrangePhones("Bilgi için 5351112233 arayın.", "").text).toBe("Bilgi için arayın.");
+    const numbers = "Fiyat 2.681.922 TL – 3.277.905 TL, ada 165 / 430, https://a.com/ilan/1053511122334";
+    expect(dropStrangePhones(numbers, "")).toEqual({ text: numbers, dropped: [] });
+  });
+
+  it("keeps the adviser's own number in a post and takes a strange one out", async () => {
+    const block = "```paylaş\nplatform: facebook\nmetin: Arayın: 0535 111 22 33\n```";
+    const chat = chatAnswering(block, async () => {});
+    const before = await chat.send("facebookta paylaş");
+    expect(before.shares[0].text).toBe("Arayın");
+    expect(before.messages.at(-1)!.content).toContain("0535 111 22 33");
+    expect(() => chat.setAgentPhone("12")).toThrow(/okunamadı/);
+    chat.setAgentPhone(" 0535 111  22 33 ");
+    expect(chat.officeInfo().phone).toBe("0535 111 22 33");
+    expect((await chat.send("facebookta paylaş")).shares.at(-1)!.text).toBe("Arayın: 0535 111 22 33");
+  });
+
+  it("looks for a named person in WhatsApp, also when there is only a text", async () => {
+    const jobs: unknown[] = [];
+    const attacher: Attacher = { status: () => null, clear: () => undefined, start: async (job) => void jobs.push(job) };
+    const chat = chatAnswering("```paylaş\nplatform: whatsapp\nkişi: Mehmet Yılmaz\nmetin: Mutlu yıllar!\n```", async () => { throw new Error("not opened by link"); }, undefined, attacher);
+    const { shares: [card] } = await chat.send("Mehmet Yılmaz'a yılbaşı tebriği at");
+    await chat.startShare(card.id, { text: "Mutlu yıllar!" });
+    expect(jobs).toEqual([expect.objectContaining({ person: "Mehmet Yılmaz", hasPhone: false, files: [], text: "Mutlu yıllar!" })]);
+    expect(searchNames("  Ayşe  Hanım ")).toEqual(["Ayşe Hanım", "Ayşe"]);
+    expect(searchNames("Mehmet Yılmaz")).toEqual(["Mehmet Yılmaz"]);
+    expect(searchNames("?")).toEqual([]);
   });
 
   it("shares in WhatsApp Status with the file's place on the clipboard; a message to a person stays a message", async () => {
@@ -157,11 +206,11 @@ describe("sharing", () => {
     expect(state.messages.at(-1)!.content).toContain("tiktok: bu platform desteklenmiyor");
   });
 
-  it("adds the file to a WhatsApp message by itself, but only after approval and only with a text to find the chat by", async () => {
+  it("adds the file to a WhatsApp message by itself, but only after approval", async () => {
     const jobs: AttachJob[] = [];
     const opened: unknown[] = [];
     const attacher: Attacher = {
-      status: () => (jobs.length ? { shareId: jobs.at(-1)!.shareId, state: "running", text: "…" } : null),
+      status: () => (jobs.length ? { shareId: jobs.at(-1)!.shareId, state: "running", text: "…", steps: [] } : null),
       clear: () => undefined, start: async (job) => void jobs.push(job),
     };
     const chat = chatAnswering(block(), async (t) => void opened.push(t), undefined, attacher);
@@ -169,14 +218,14 @@ describe("sharing", () => {
     expect(jobs).toEqual([]);
     const after = await chat.startShare(card.id, { text: card.text });
     expect(jobs).toEqual([{
-      shareId: card.id, url: expect.stringMatching(/^whatsapp:\/\/send\?text=/), text: card.text, hasPhone: false,
+      shareId: card.id, url: expect.stringMatching(/^whatsapp:\/\/send\?text=/), text: card.text, hasPhone: false, person: "Canberk Yılmaz",
       files: [expect.stringMatching(/tanıtım videosu\.mp4$/)],
     }]);
     expect(after.publish).toMatchObject({ shareId: card.id, state: "running" });
     expect(opened).toEqual([]);
     await chat.startShare(card.id, { text: "" });
-    expect(jobs).toHaveLength(1);
-    expect(opened).toHaveLength(1);
+    expect(jobs[1]).toMatchObject({ text: "", person: "Canberk Yılmaz" }); // found by name, so no text is needed
+    expect(opened).toEqual([]);
   });
 
   it("puts a file into WhatsApp Status through buttons that never send", async () => {
@@ -191,6 +240,18 @@ describe("sharing", () => {
 
   it("quotes only the path for Explorer, so a folder with spaces does not open Documents", () => {
     expect(revealArgument("C:/Ofis/AKTİF İLANLARIM/video, son.mp4")).toBe('/select,"C:\\Ofis\\AKTİF İLANLARIM\\video, son.mp4"');
+  });
+
+  it("puts the text in LinkedIn's own link and refuses what a site would not take", () => {
+    const { linkedin, youtube, instagram, facebook } = loadPlatforms();
+    expect(pageLink(linkedin, null, "Satılık & ışıklı")).toBe(`${linkedin.textUrl}${encodeURIComponent("Satılık & ışıklı")}`);
+    expect(pageLink(linkedin, null, "ş".repeat(1000))).toBe(linkedin.url);
+    expect(pageLink(facebook, "reels", "x")).toContain("reels/create");
+    const share = { title: "a".repeat(101), text: "b".repeat(2150), tags: "" };
+    expect(tooLong(youtube, share)).toContain("Başlık çok uzun");
+    expect(tooLong(instagram, share)).toContain("2200");
+    expect(tooLong(linkedin, share)).toBeNull();
+    expect(tooLong(facebook, share)).toBeNull();
   });
 
   it("only ever opens https pages or WhatsApp", () => {

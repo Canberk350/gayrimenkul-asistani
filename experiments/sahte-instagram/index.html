@@ -25,25 +25,28 @@ const btn = (t, id, cls = "") => `<div role="button" tabindex="0" id="${id}" cla
 const later = (f) => setTimeout(f, 350); // the real page is not instant either
 
 function home() {
-  $("#nav").innerHTML = `<h2>Instagram</h2><a role="link" tabindex="0">Ana Sayfa</a><a role="link" tabindex="0" id="create"><svg aria-label="Yeni gönderi" role="img" width="20" height="20"><rect width="20" height="20" rx="5" fill="#ccc"/></svg><span>Oluştur</span></a><div class="menu" id="menu"></div>`;
+  $("#nav").innerHTML = `<h2>Instagram</h2><a role="link" tabindex="0">Ana Sayfa</a>${q.has("eski") ? `<a role="link" tabindex="0" id="create"><svg aria-label="Yeni gönderi" role="img" width="20" height="20"><rect width="20" height="20" rx="5" fill="#ccc"/></svg><span>Oluştur</span></a><div class="menu" id="menu"></div>`
+    : `<div role="group" aria-label="Yeni oluştur"><a role="link" tabindex="0" id="post"><svg aria-label="Gönderi" role="img" width="20" height="20"><rect width="20" height="20" rx="5" fill="#ccc"/></svg></a></div>`}`;
   $("#main").innerHTML = "<p>Akış burada olurdu.</p>";
+  if (!q.has("eski")) return void ($("#post").onclick = () => later(pick));
   $("#create").onclick = () => later(() => { $("#menu").innerHTML = `<a role="link" tabindex="0" id="post"><span>Gönderi</span></a><a role="link" tabindex="0"><span>Canlı yayın</span></a>`; $("#post").onclick = pick; });
 }
-const dialog = (title, right, body) => { $("#main").innerHTML = `<div role="dialog" aria-label="${title}"><header><span>${title}</span>${right}</header><div class="body">${body}</div></div>`; send({ step: title }); };
+const dialog = (title, right, body, label = title) => { $("#main").innerHTML = `<div role="dialog" aria-label="${label}"><header><span>${title}</span>${right}</header><div class="body">${body}</div></div>`; send({ step: title }); };
 const preview = () => video.type.startsWith("video") ? `<video muted src="${URL.createObjectURL(video)}"></video>` : `<img src="${URL.createObjectURL(video)}">`;
 
 function pick() {
-  $("#menu").innerHTML = "";
+  if ($("#menu")) $("#menu").innerHTML = "";
   dialog("Yeni gönderi oluştur", "", `<p>Fotoğrafları ve videoları buraya sürükle</p>${btn("Bilgisayardan seç", "choose", "blue")}<input id="file" type="file" hidden multiple accept="image/jpeg,image/png,video/mp4,video/quicktime">`);
   $("#choose").onclick = () => $("#file").click();
-  $("#file").onchange = (e) => { video = e.target.files[0]; send({ video: { name: video.name, size: video.size } }); later(video.type.startsWith("video") ? info : cropStep); };
+  $("#file").onchange = (e) => { video = e.target.files[0]; send({ video: { name: video.name, size: video.size }, files: [...e.target.files].map((f) => f.name) }); later(() => { cropStep(); if (video.type.startsWith("video")) setTimeout(info, q.has("gec") ? 900 : 0); }); };
 }
 function info() {
-  dialog("Bilgi", "", `<p>Video gönderileri artık reels videosu olarak paylaşılıyor</p>${btn("Tamam", "ok", "blue")}`);
-  $("#ok").onclick = () => later(cropStep);
+  // As on the real page: it covers the crop page, whose "İleri" is already there.
+  $("#main").insertAdjacentHTML("beforeend", `<div id="info" style="position:fixed;inset:0;display:grid;place-items:center;background:#0009"><div role="dialog" style="min-height:0;padding:30px"><h2>Video gönderileri artık Reels videoları oldu</h2>${btn("Tamam", "ok", "blue")}</div></div>`);
+  $("#ok").onclick = () => later(() => $("#info").remove());
 }
 function cropStep() {
-  dialog("Kırp", btn(next, "next"), `${preview()}<div role="button" tabindex="0" id="cropb"><svg aria-label="Kırpma seç" role="img" width="24" height="24"><rect width="24" height="24" fill="#999"/></svg></div><div id="crops"></div>`);
+  dialog("Kırp", btn(next, "next"), `${preview()}<div role="button" tabindex="0" id="cropb"><svg aria-label="Kırpmayı seç" role="img" width="24" height="24"><rect width="24" height="24" fill="#999"/></svg></div><div id="crops"></div>`);
   $("#cropb").onclick = () => { $("#crops").innerHTML = ["Orijinal", "1:1", "9:16"].map((c, i) => btn(`<span>${c}</span>`, "c" + i)).join(""); ["Orijinal", "1:1", "9:16"].forEach((c, i) => ($("#c" + i).onclick = () => { crop = c; send({ crop }); })); };
   $("#next").onclick = () => later(edit);
 }
@@ -54,7 +57,7 @@ function edit() {
   $("#next").onclick = () => later(write);
 }
 function write() {
-  dialog("Yeni reels videosu", btn("Paylaş", "share"), `${cover ? `<img src="${URL.createObjectURL(cover)}">` : preview()}<div contenteditable="true" role="textbox" id="cap" aria-label="Açıklama yaz..."></div>`);
+  dialog("Yeni Reels videosu", btn("Paylaş", "share"), `${cover ? `<img src="${URL.createObjectURL(cover)}">` : preview()}<div contenteditable="true" role="textbox" id="cap" aria-label="Bir açıklama ekle..."></div><div role="button">Şurada paylaş:</div>`, "Yeni gönderi oluştur");
   $("#cap").oninput = () => send({ caption: $("#cap").innerText });
   $("#share").onclick = () => { send({ share: true }); $("#main").innerHTML = "<h2>Reels videon paylaşıldı (sahte).</h2>"; };
 }

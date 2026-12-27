@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="tr">
+<meta charset="utf-8">
+<title>Sahte LinkedIn (deneme)</title>
+<style>body { font: 15px system-ui; } [hidden] { display: none; } [contenteditable] { border: 1px solid #999; min-height: 40px; white-space: pre-wrap; }</style>
+<main id="main"></main><p style="color:#999">Bu gerçek LinkedIn değil, yerel bir deneme sayfasıdır. Gerçek sayfayla henüz karşılaştırılmadı.</p>
+<script>
+const q = new URLSearchParams(location.search), $ = (s) => document.querySelector(s);
+const send = (o) => fetch("/olay", { method: "POST", body: JSON.stringify(o) });
+const later = (f) => setTimeout(f, 300);
+// ?giris=1 signed out
+if (q.has("giris")) $("#main").innerHTML = `<input type="password">`;
+else {
+  $("#main").innerHTML = `<button id="start">Gönderi başlat</button><button>Yayınla</button><div id="box"></div>`;
+  const composer = (files) => {
+    $("#box").innerHTML = `<div role="dialog"><div role="textbox" id="text" contenteditable="true"></div>${files}<button id="media" aria-label="Medya ekle">+</button><button id="last" disabled>Yayınla</button></div>`;
+    $("#last").disabled = !files;
+    $("#text").oninput = () => { $("#last").disabled = false; send({ caption: $("#text").innerText }); };
+    $("#last").onclick = () => send({ share: true });
+    $("#media").onclick = () => later(() => {
+      $("#box").innerHTML = `<div role="dialog"><h2>Düzenleyici</h2><input type="file" id="file" hidden multiple><button id="next" disabled>İleri</button></div>`;
+      $("#file").onchange = (e) => { const names = [...e.target.files].map((f) => f.name); send({ files: names }); later(() => { $("#next").disabled = false; $("#next").onclick = () => later(() => composer(names.length + " dosya")); }); };
+    });
+  };
+  $("#start").onclick = () => later(() => composer(""));
+}
+</script>
+</html>

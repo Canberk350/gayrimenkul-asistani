@@ -10,6 +10,8 @@ $ProgressPreference = "SilentlyContinue"
 [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
 $RepoUrl = "https://github.com/Canberk350/gayrimenkul-asistani.git"
 $MinNode = 22
+# Development goes on in this branch; once it is merged and deleted on GitHub, main is used (as in scripts/update.mjs).
+$Branch = "ai-media-automation"
 $Arch = if ($env:PROCESSOR_ARCHITECTURE -eq "ARM64") { "arm64" } else { "x64" }
 $UserAgent = @{ "User-Agent" = "EmlakAsistani-kurulum" }
 
@@ -115,16 +117,6 @@ function Install-GitDirect {
   [void](Invoke-Elevated $exe "/VERYSILENT /NORESTART /NOCANCEL /SP- /SUPPRESSMSGBOXES")
 }
 
-function Install-AgyDirect {
-  # Official installer from Google's Antigravity site; installs to %LOCALAPPDATA%\agy\bin.
-  $url = "https://antigravity.google/cli/install.ps1"
-  Info "Antigravity CLI resmi kurulumla kuruluyor: $url"
-  if ($DryRun) { return }
-  $script = Save-Download $url "antigravity-install.ps1"
-  & powershell.exe -NoProfile -ExecutionPolicy Bypass -File $script | Out-Host
-  Update-PathFromSystem
-}
-
 Write-Host "Emlak Asistanı ilk kurulum" -ForegroundColor White
 Write-Host "Her şey otomatik. 10-20 dakika sürebilir; bu pencereyi kapatmayın."
 if ($DryRun) { Write-Host "(DENEME: hiçbir şey kurulmayacak)" -ForegroundColor Yellow }
@@ -162,29 +154,8 @@ else {
   }
 }
 
-Step "Yapay zeka programları"
-if (Have "agy") { Ok "Gemini (agy) kurulu" }
-else {
-  if ($wingetOk) { [void](Install-WithWinget "Google.AntigravityCLI") }
-  if (-not $DryRun -and -not (Have "agy")) { Install-AgyDirect }
-  if ($DryRun) { Install-AgyDirect }
-  if (-not $DryRun) { if (Have "agy") { Ok "Gemini (agy) kuruldu" } else { Warn "Gemini (agy) kurulamadı. Diğer yapay zekalarla çalışır." } }
-}
-$npmPackages = @()
-if (Have "codex") { Ok "ChatGPT (codex) kurulu" } else { $npmPackages += "@openai/codex" }
-if (Have "grok") { Ok "Grok (grok) kurulu" } else { $npmPackages += "@xai-official/grok" }
-if ($npmPackages.Count -gt 0) {
-  Info "npm ile kuruluyor: $($npmPackages -join ', ')"
-  if (-not $DryRun) {
-    & npm install -g --no-audit --no-fund @npmPackages | Out-Host
-    Update-PathFromSystem
-    if (Have "codex") { Ok "ChatGPT (codex) hazır" } else { Warn "ChatGPT (codex) kurulamadı." }
-    if (Have "grok") { Ok "Grok (grok) hazır" } else { Warn "Grok (grok) kurulamadı." }
-  }
-}
-if (-not $DryRun -and -not ((Have "agy") -or (Have "codex") -or (Have "grok"))) { Stop-Setup "Hiçbir yapay zeka programı kurulamadı." }
-
 Step "Uygulama"
+if ((Have "git") -and -not (& git ls-remote --heads $RepoUrl $Branch)) { $Branch = "main" }
 if (Test-Path (Join-Path $AppDir ".git")) {
   # A re-run after a failed install must pick up the fix: fast-forward only, never over local changes.
   Info "Zaten indirilmiş: $AppDir. En yeni sürüm alınıyor."
@@ -192,7 +163,8 @@ if (Test-Path (Join-Path $AppDir ".git")) {
     $dirty = & git -C $AppDir status --porcelain
     if ($dirty) { Warn "$AppDir klasöründe değişiklik var, yeni sürüm alınmadı." }
     else {
-      & git -C $AppDir pull --ff-only | Out-Host
+      & git -C $AppDir fetch origin $Branch | Out-Host
+      if ($LASTEXITCODE -eq 0) { & git -C $AppDir merge --ff-only "origin/$Branch" | Out-Host }
       if ($LASTEXITCODE -eq 0) { Ok "Güncel" } else { Warn "Yeni sürüm alınamadı; eldeki sürümle devam ediliyor." }
     }
   }
@@ -201,9 +173,9 @@ elseif ((Test-Path $AppDir) -and (Get-ChildItem $AppDir -Force | Select-Object -
   Stop-Setup "$AppDir klasörü var ama içinde başka dosyalar var. Klasörün adını değiştirip tekrar deneyin."
 }
 else {
-  Info "İndiriliyor: $RepoUrl -> $AppDir"
+  Info "İndiriliyor: $RepoUrl ($Branch) -> $AppDir"
   if (-not $DryRun) {
-    & git clone $RepoUrl $AppDir | Out-Host
+    & git clone --branch $Branch $RepoUrl $AppDir | Out-Host
     if ($LASTEXITCODE -ne 0) { Stop-Setup "Uygulama indirilemedi (git clone)." }
     Ok "İndirildi"
   }
@@ -223,8 +195,12 @@ if ($visibleDesktop.TrimEnd("\") -ne $homeDesktop.TrimEnd("\")) {
 if (Test-Path $office) { Ok $office }
 else { Warn "emlak-ofisim klasörü masaüstünde yok. Klasörü masaüstüne koyun: $office (uygulama kendiliğinden görür)." }
 
-Step "Derleme ve kısayol"
-if ($DryRun) { Info "(deneme) $AppDir\scripts\install.ps1 çalıştırılacak" }
+Step "Yapay zekalar, Chrome, derleme ve kısayol"
+if ($DryRun) {
+  Info "(deneme) $AppDir\scripts\install.ps1 çalıştırılacak: yapay zekalar, Chrome, derleme, kısayol"
+  $tools = Join-Path $PSScriptRoot "tools.ps1"
+  if (Test-Path $tools) { & powershell.exe -NoProfile -ExecutionPolicy Bypass -File $tools -DryRun | Out-Host }
+}
 else {
   & powershell.exe -NoProfile -ExecutionPolicy Bypass -File (Join-Path $AppDir "scripts\install.ps1") | Out-Host
   if ($LASTEXITCODE -ne 0) { Stop-Setup "Derleme adımı başarısız (yukarıdaki kırmızı yazılara bakın)." }
@@ -240,7 +216,7 @@ if ($Warnings.Count -gt 0) {
 Write-Host ""
 Write-Host "Şimdi:" -ForegroundColor White
 Write-Host "  1. Uygulama birazdan tarayıcıda açılacak (sonra masaüstündeki 'Emlak Asistanı' simgesiyle açın)."
-Write-Host "  2. Sol alttan Ayarlar'a girin ve her yapay zeka için 'Giriş yap'a basın."
+Write-Host "  2. Sol alttan Ayarlar'a girin; yapay zekalar ve sosyal medya hesapları için 'Giriş yap'a basın."
 Write-Host "Kurulum kaydı: $Log"
 if (-not $DryRun) { Start-Process wscript.exe -ArgumentList ('"' + (Join-Path $AppDir "scripts\launch.vbs") + '"') }
 Stop-Transcript | Out-Null

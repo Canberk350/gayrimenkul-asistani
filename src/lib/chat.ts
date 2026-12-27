@@ -1,12 +1,13 @@
 import { lookup } from "node:dns/promises";
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { NoExtension, connectDailyChrome } from "./daily-chrome";
+import { existsSync, mkdirSync, readFileSync, writeFileSync, statSync } from "node:fs";
 import path from "node:path";
 import type { AppConfig } from "./config";
 import { loadConfig, loadRole } from "./config";
 import { getDb, type Db } from "./db";
 import { agyResetTime } from "./accounts";
 import {
-  addChanges, addDeletes, addEvent, addMessage, addMoves, addShare, approveShare, createChat, currentChat, failStaleRunning, finishMessage, followCustomer, getProviderStatuses, getSession, getShare,
+  addChanges, addDeletes, addEvent, addMessage, addMoves, addShare, approveShare, setShareFiles, createChat, currentChat, failStaleRunning, finishMessage, followCustomer, getProviderStatuses, getSession, getShare,
   getSessionState, getSetting, listSessions, localDay, messageMoves, markShareOpened, messageSession, sessionEvents, sessionMessages, sessionMoves, sessionShares, setCustomer,
   setMoveStatus, setProviderStatus, setSessionState, setSetting, updateMessage,
   type FileMove, type Message, type Session, type SessionSummary,
@@ -25,7 +26,7 @@ import {
   createListing, findFinished, finishMove, listingFolder, matchListing, parseListingBlocks, reopenMove,
 } from "./listings";
 import { aboutAreas, areaListing, namedFiles, type Area } from "./areas";
-import { copiedItem, copyOne, deletable, moveOne, parseEditBlocks, parseMoveBlocks, planChanges, planDeletes, planMoves, reason, restorePlace, writeChange } from "./moves";
+import { copiedItem, copyOne, deletable, findEntry, moveOne, parseEditBlocks, parseMoveBlocks, planChanges, planDeletes, planMoves, reason, restorePlace, writeChange } from "./moves";
 import { recycle as recycleInWindows, restore as restoreFromBin, type Recycle } from "./recycle";
 import { providerFor } from "./providers";
 import type { Provider, RunContext } from "./providers/types";
@@ -34,21 +35,22 @@ import {
   readableTime, tierFor, type Selection,
 } from "./routing";
 import {
-  fullText, isStatus, loadPlatforms, openInWindows, pageFor, parseShareBlocks, pathsForDialog, phoneFromUser, resolveShareFiles, whatsappKind, whatsappLink,
+  dropStrangePhones, normalizePhone, fullText, isStatus, loadPlatforms, openInWindows, pageFor, parseShareBlocks, pathsForDialog, phoneFromUser, resolveShareFiles, whatsappKind, whatsappLink,
   type Opener, type ShareFile,
 } from "./shares";
-import { isMedia } from "./media";
+import { isMedia, isVideo, listVideos } from "./media";
 import {
   DetailError, NO_DETAILS, detailLines, ensureListing, getListing, readDetails, saveDetails, syncStatus, type ListingDetails,
 } from "./listing-details";
 import { copyIntoListing } from "./listing-files";
 import { VideoError, createVideoMaker, loadVideoConfig, musicFiles, parseVideoBlock, readSpec, type VideoMaker, type VideoStatus } from "./video";
 import { buildReport, reportMarkdown, reportRequest } from "./reports";
-import { DAILY_LIMIT, copyFields } from "./shares";
+import { DAILY_LIMIT, copyFields, pageLink, tooLong } from "./shares";
 import { PublicationError, claim, contentHash, getPublication, settle, type Publication } from "./publications";
-import { createAttacher, type Attacher } from "./whatsapp";
-import { createPublisher, loadPublishConfig, type PublishStatus, type Publisher } from "./publish";
+import { createAttacher, searchNames, type Attacher } from "./whatsapp";
+import { PublishStop, createPublisher, launchChrome, loadPublishConfig, type PublishStatus, type Publisher } from "./publish";
 import { dataDir } from "./paths";
+import { loadTags, lowerTagsIn, tagLine } from "./tags";
 import { extractState, stateForPrompt, type ConversationState } from "./state";
 import { findUpload, uploadsDir, type Attachment } from "./uploads";
 
@@ -99,12 +101,13 @@ export interface ShareCard {
   title: string;
   text: string;
   tags: string;
-  cover_frame: number | null;
   has_cover: boolean;
   files: { name: string; bytes: number }[];
   steps: string[];
   /** The app fills the form in Chrome by itself; otherwise it opens the page and the user pastes. */
   fills: boolean;
+  /** An AI can prepare it in the browser, if the user asks for that. */
+  ai: boolean;
   approved_at: string | null;
   opened_at: string | null;
   publication: Pick<Publication, "status" | "day"> | null;
@@ -143,8 +146,12 @@ export interface ChatDeps {
   videoMaker?: VideoMaker;
 }
 
+const BROWSER_ANSWER_MS = 25_000;
 const SELECTION_KEY = "selection";
 const NAMES_KEY = "listing_labels";
+/** The adviser's own number: the only one that may stand in a public text without being typed in the chat. */
+const DAILY_KEY = "chrome.daily";
+const PHONE_KEY = "agent.phone";
 const MAX_LISTING_NAME = 80;
 const TEXT_ATTACHMENT = /\.(txt|md|csv|json|html?)$/i;
 
@@ -355,7 +362,7 @@ export function createChatService(deps: ChatDeps) {
   const { config } = deps;
   const platforms = loadPlatforms();
   const opener = deps.opener ?? openInWindows;
-  const publisher = deps.publisher ?? createPublisher(loadPublishConfig());
+  const publisher = deps.publisher ?? createPublisher(loadPublishConfig(), () => (dailyChrome() ? connectDailyChrome() : launchChrome()), decideInBrowser);
   // With its own opener (tests) nothing is typed into the real WhatsApp.
   const attacher = deps.attacher ?? (deps.opener ? undefined : createAttacher());
   const videoConfig = loadVideoConfig();
@@ -364,6 +371,50 @@ export function createChatService(deps: ChatDeps) {
   /** The share being prepared outside the app: a form in Chrome or a WhatsApp message. */
   const publishStatus = () => (publisher.status()?.state === "running" ? publisher.status() : attacher?.status() ?? publisher.status());
   let running: { controller: AbortController; sessionId: number; activity: string | null } | null = null;
+
+  let browserAi: string | null = null;
+  /** One small question about a page, to the first AI that may fill forms and answers. */
+  async function decideInBrowser(prompt: string): Promise<string> {
+    const statuses = new Map(getProviderStatuses(deps.db).map((s) => [s.provider, s]));
+    const able = config.order.filter((id) => config.providers[id] && config.providers[id].fillsForms !== false && deps.providerFor(id).isAvailable()
+      && !isExhausted(statuses.get(id), now(), config.switching.unknownResetRetryMinutes));
+    able.sort((a, b) => Number(b === browserAi) - Number(a === browserAi)); // the one that answered last time
+    for (const id of able) {
+      const provider = deps.providerFor(id);
+      const result = await provider.run(prompt, config.providers[id].tiers.light, AbortSignal.timeout(BROWSER_ANSWER_MS));
+      const reply = provider.parseOutput(result);
+      const kind = provider.classifyError(result, reply);
+      if (kind === null) {
+        browserAi = id;
+        return reply.text;
+      }
+      log("warn", "browser_ai.failed", { provider: id, kind });
+    }
+    throw new PublishStop("Yapay zeka şu an cevap vermiyor. Aşağıdaki adımlarla kendiniz tamamlayın.");
+  }
+
+  /** Shares are prepared in the user's everyday Chrome, through the app's extension. On once the extension has answered. */
+  function dailyChrome(): boolean {
+    return getSetting<boolean>(deps.db, DAILY_KEY) === true;
+  }
+  async function setDailyChrome(on: boolean): Promise<void> {
+    if (publisher.status()?.state === "running") throw new UserError("Bir paylaşım dolduruluyor. Bitmesini bekleyin.");
+    if (on) {
+      try {
+        await (await connectDailyChrome()).browser()?.close();
+      } catch (error) {
+        log("warn", "daily_chrome.no_answer", { error: String(error).slice(0, 300) });
+        throw new UserError(error instanceof NoExtension && error.message === "chrome" ? "Google Chrome bulunamadı. Chrome kurulu olmalı." : "Eklenti cevap vermedi. Adımları kontrol edip yeniden deneyin.");
+      }
+    }
+    setSetting(deps.db, DAILY_KEY, on);
+  }
+
+  /** The sign-in window and the form window share a profile. A prepared post is never closed on the user. */
+  function needShareWindowClosed(): void {
+    if (publisher.status()?.state === "running") throw new UserError("Bir paylaşım dolduruluyor. Bitmesini bekleyin.");
+    if (publisher.isOpen()) throw new UserError("Hazırlanan paylaşımın Chrome penceresi açık. Önce onu bitirip pencereyi kapatın.");
+  }
 
   /** AIs whose servers were full during sharing work, until when. */
   const busyUntil = new Map<string, number>();
@@ -467,7 +518,16 @@ export function createChatService(deps: ChatDeps) {
     const names = listingNames();
     const labels: Record<string, ListingLabel> = Object.fromEntries(listings.map((l) => [l, listingLabel(office, l, names[l])]));
     const details: Record<string, ListingDetails> = Object.fromEntries(listings.map((l) => [l, getListing(deps.db, l) ?? NO_DETAILS]));
-    return { root: office.root, exists, customersDir: office.customersDir, customers: exists ? listCustomers(office) : [], listings, labels, details };
+    return { root: office.root, exists, customersDir: office.customersDir, customers: exists ? listCustomers(office) : [], listings, labels, details, phone: agentPhone() };
+  }
+
+  const agentPhone = () => getSetting<string>(deps.db, PHONE_KEY) ?? "";
+
+  function setAgentPhone(raw: string): { phone: string } {
+    const phone = raw.replace(/\s+/g, " ").trim();
+    if (phone && (phone.length > 25 || !normalizePhone(phone))) throw new UserError("Telefon numarası okunamadı. Örnek: 0532 111 22 33");
+    setSetting(deps.db, PHONE_KEY, phone);
+    return { phone };
   }
 
   /** Remembers a name or owner for a listing; empty values go back to what the folder says. */
@@ -751,6 +811,10 @@ export function createChatService(deps: ChatDeps) {
     return !(by && config.providers[by]?.fillsForms === false) && publisher.canFill(share.platform, share.kind, files);
   }
 
+  /** What an AI in the browser would be asked to prepare; a message needs the number to find the chat by. */
+  const aiKind = (share: { platform: string; kind: string | null; phone: string | null }) =>
+    share.platform !== "whatsapp" ? share.kind ?? "gönderi" : isStatus(share) ? "durum" : share.phone ? "mesaj" : "";
+
   function publicationOf(id: number | null): ShareCard["publication"] {
     const row = getPublication(deps.db, id);
     return row ? { status: row.status, day: row.day } : null;
@@ -762,7 +826,7 @@ export function createChatService(deps: ChatDeps) {
       const platform = platforms[row.platform];
       if (!platform) return [];
       const files = (JSON.parse(files_json) as ShareFile[]).map(({ name, bytes }) => ({ name, bytes }));
-      return [{ ...row, label: platform.label, files, steps: pageFor(platform, row.kind).steps, has_cover: cover_path !== null, fills: fillsFor(row, files.length),
+      return [{ ...row, label: platform.label, files, steps: pageFor(platform, row.kind).steps, has_cover: cover_path !== null, fills: fillsFor(row, files.length), ai: publisher.canUseAi(row.platform, aiKind(row), files.length),
         publication: publicationOf(publication_id),
         needs_link: isPublic(row) && !platform.form && !/https?:\/\//.test(row.text),
         fields: row.platform === "whatsapp" ? [] : copyFields(row, platform.form ? listing : undefined),
@@ -795,9 +859,16 @@ export function createChatService(deps: ChatDeps) {
         problems.push("WhatsApp Durum için fotoğraf ya da video gerekiyor. Hangisi paylaşılsın?");
         continue;
       }
+      const checked = dropStrangePhones(share.text, `${userText}\n${agentPhone()}`);
+      if (checked.dropped.length) {
+        share.text = checked.text;
+        problems.push(`${platform.label}: metindeki telefon numarası (${checked.dropped.join(", ")}) çıkarıldı, çünkü siz yazmadınız; belgelerden gelmiş olabilir. Kendi numaranızsa bir kez **Ayarlar**'a yazın`);
+      }
+      const social = share.platform !== "whatsapp" && !platform.form;
+      const words = social ? { text: lowerTagsIn(share.text), tags: tagLine(share.tags, loadTags(), platform.tagLimit) } : { text: share.text, tags: share.tags };
       addShare(deps.db, messageId, {
         platform: share.platform, kind, person: share.person,
-        phone: phoneFromUser(share.phone, userText), title: share.title, text: share.text, tags: share.tags, cover_frame: share.cover, files_json: JSON.stringify(files),
+        phone: phoneFromUser(share.phone, userText), title: share.title, ...words, files_json: JSON.stringify(files),
       });
       addEvent(deps.db, session.id, "share.proposed", { platform: platform.label });
       ready++;
@@ -817,6 +888,31 @@ export function createChatService(deps: ChatDeps) {
     return { share, sessionId, platform, files };
   }
 
+  /** The other videos of the listing a card's video lies in, to change it for. */
+  function shareVideos(id: number): { videos: string[] } {
+    const { files } = storedShare(id);
+    if (!deps.office || files.length !== 1 || !isVideo(files[0].name)) return { videos: [] };
+    const own = path.relative(deps.office.root, files[0].path).replaceAll("\\", "/");
+    if (own.startsWith("..") || path.isAbsolute(own)) return { videos: [] }; // came with the chat
+    const base = [...listActiveListings(deps.office), ...listCustomers(deps.office)]
+      .map((c) => path.relative(deps.office!.root, customerDir(deps.office!, c) ?? deps.office!.root).replaceAll("\\", "/")).find((dir) => dir && own.startsWith(`${dir}/`));
+    if (!base) return { videos: [] };
+    const videos = listVideos(deps.office).map((v) => v.path).filter((p) => p.startsWith(`${base}/`));
+    return { videos: [own, ...videos.filter((p) => p !== own)] };
+  }
+
+  function changeShareVideo(id: number, wanted: unknown): ChatState {
+    const { share, sessionId } = storedShare(id);
+    if (publisher.status()?.state === "running") throw new UserError("Bir paylaşım dolduruluyor. Bitmesini bekleyin.");
+    const status = publicationOf(share.publication_id)?.status;
+    if (status && status !== "abandoned") throw new UserError("Bu kart açılmış. Önce paylaşıp paylaşmadığınızı işaretleyin.");
+    // Only from the list the card itself offers.
+    if (!shareVideos(id).videos.includes(String(wanted))) throw new UserError("Bu video bulunamadı.");
+    const { full } = findEntry(deps.office!, String(wanted));
+    setShareFiles(deps.db, id, JSON.stringify([{ name: path.basename(full), path: full, bytes: statSync(full).size }]));
+    return state(sessionId);
+  }
+
   /** "Onayla ve başlat": stores what the user approved, then fills the form or opens the page. */
   async function startShare(id: number, input: Record<string, unknown>): Promise<ChatState & { hasText: boolean }> {
     const { share, sessionId, platform, files } = storedShare(id);
@@ -824,6 +920,8 @@ export function createChatService(deps: ChatDeps) {
     const approved = { title: field("title"), text: field("text"), tags: field("tags") };
     const text = fullText(approved);
     if (text.length > MAX_SHARE_CHARS) throw new UserError("Metin çok uzun. Biraz kısaltın.");
+    const long = tooLong(platform, approved);
+    if (long) throw new UserError(long);
     if (!text && files.length === 0) throw new UserError("Paylaşılacak bir şey yok.");
     if (publisher.status()?.state === "running") throw new UserError("Başka bir paylaşım dolduruluyor. Bitmesini bekleyin.");
 
@@ -841,9 +939,10 @@ export function createChatService(deps: ChatDeps) {
     approveShare(deps.db, id, { ...approved, cover_path: cover });
     addEvent(deps.db, sessionId, "share.approved", { platform: platform.label });
 
-    if (!fillsFor(share, files.length)) return openShare(id);
+    const ai = input.ai === true && publisher.canUseAi(share.platform, aiKind(share), files.length);
+    if (!ai && !fillsFor(share, files.length)) return openShare(id);
     attacher?.clear();
-    const started = publisher.start({ shareId: id, file: files[0].path, cover, caption: text });
+    const started = publisher.start({ platform: share.platform, shareId: id, files: files.map((f) => f.path), cover, caption: text, title: approved.title, body: fullText({ ...approved, title: "" }), kind: aiKind(share), phone: share.phone, ai });
     if (!started && reserved !== null && share.opened_at === null) settle(deps.db, reserved, "abandoned");
     if (!started) throw new UserError("Başka bir paylaşım dolduruluyor. Bitmesini bekleyin.");
     void started.then(() => {
@@ -862,12 +961,13 @@ export function createChatService(deps: ChatDeps) {
     const reserved = await reserve(share, sessionId, platform.label, fullText(share), files);
     const whatsapp = share.platform === "whatsapp";
     const status = isStatus(share);
-    const link = status ? { url: pageFor(platform, share.kind).url, hasText: true } : whatsapp ? whatsappLink(platform.url, fullText(share), share.phone) : { url: pageFor(platform, share.kind).url, hasText: false };
+    const link = status ? { url: pageFor(platform, share.kind).url, hasText: true } : whatsapp ? whatsappLink(platform.url, fullText(share), share.phone) : { url: pageLink(platform, share.kind, fullText(share)), hasText: false };
     try {
       const paths = files.map((f) => f.path);
       const buttons = status ? pageFor(platform, share.kind).buttons : undefined;
-      if (whatsapp && attacher && files.length > 0 && (buttons || (!status && fullText(share) && link.hasText))) {
-        await attacher.start({ shareId: id, url: link.url, files: paths, text: fullText(share), hasPhone: Boolean(share.phone), status: buttons });
+      const byName = !status && share.person && !share.phone && searchNames(share.person).length ? share.person : null;
+      if (whatsapp && attacher && (byName ? files.length > 0 || fullText(share) : files.length > 0 && (buttons || (!status && fullText(share) && link.hasText)))) {
+        await attacher.start({ shareId: id, url: link.url, files: paths, text: fullText(share), hasPhone: Boolean(share.phone), person: byName, status: buttons });
       } else await opener(status ? { url: link.url, text: pathsForDialog(paths) } : { url: link.url, files: whatsapp ? paths : [] });
     } catch (error) {
       // The command line of the error is noise; the link may hold a phone number.
@@ -881,8 +981,8 @@ export function createChatService(deps: ChatDeps) {
     return { ...state(sessionId), hasText: link.hasText };
   }
 
-  function shareFile(id: number): string {
-    const file = storedShare(id).files[0];
+  function shareFile(id: number, index = 0): string {
+    const file = storedShare(id).files[index];
     if (!file) throw new UserError("Bu paylaşımda dosya yok.");
     return file.path;
   }
@@ -1071,6 +1171,7 @@ export function createChatService(deps: ChatDeps) {
           stateForPrompt(getSessionState<ConversationState>(db, session.id)),
           eventSummary(sessionEvents(db, session.id, SUMMARY_EVENTS, config.history.eventSummaryMax), labelOf, office?.root),
           handover ? HANDOVER : "",
+          sharing && agentPhone() ? `Danışmanın kendi telefonu: ${agentPhone()}. Sosyal medya ve ilan metinlerinin sonuna iletişim için bunu yaz (danışman istemediyse yazma).` : "",
           report ? `Uygulamanın kayıtlarından çıkan rapor:\n${report}\n\nUygulama bu raporu cevabının altına kendisi ekler. Sen en çok üç cümlelik sade bir özet yaz: tabloyu tekrarlama, rakam yazma, kayıtta olmayan bir şey ekleme. "Kayıt bulunamadı" yazıyorsa yalnızca bunu söyle. Dosya oluşturma.` : "",
         ].filter(Boolean).join("\n\n");
         const prompt = buildPrompt(role, history, text, config.history,
@@ -1211,13 +1312,16 @@ export function createChatService(deps: ChatDeps) {
     return { busy: running !== null, activity: running?.activity ?? null };
   }
 
+  /** Something would be lost if the app stopped now; an update waits for it (scripts/launch.mjs). */
+  const isBusy = () => running !== null || publishStatus()?.state === "running" || publisher.isOpen() || videoMaker.status()?.state === "running";
+
   function stop(): boolean {
     if (!running) return false;
     running.controller.abort();
     return true;
   }
 
-  return { state, newChat, chooseCustomer, officeInfo, nameListing, keepUploads, send, retry, runMoves, startShare, openShare, settleShare, shareFile, shareCover, publishStatus, videoInfo, startVideo, cancelVideo, stop, activity, selection, setSelection };
+  return { state, newChat, chooseCustomer, officeInfo, nameListing, setAgentPhone, keepUploads, send, retry, runMoves, startShare, openShare, settleShare, shareVideos, changeShareVideo, shareFile, shareCover, publishStatus, dailyChrome, setDailyChrome, needShareWindowClosed, videoInfo, startVideo, cancelVideo, stop, activity, isBusy, selection, setSelection };
 }
 
 export type ChatService = ReturnType<typeof createChatService>;

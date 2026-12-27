@@ -1,5 +1,25 @@
 # İlerleme
 
+Açık işler, denenmeyenler ve sonraki fikirler: `docs/yapilacaklar.md`.
+
+## Günlük Chrome ile gerçek sitelerde deneme (27 Aralık 2026)
+
+Canberk'in hesapları, eklentiyle bağlı günlük Chrome. Hiçbir şey paylaşılmadı; her deneme son düğmede durdu.
+
+| Site | Son düğmeye kadar gelen türler (süre) |
+| --- | --- |
+| Instagram | 2 fotoğraflı gönderi (13 sn), kapaklı Reels (13 sn) |
+| Facebook | Fotoğraf (10 sn), video (9 sn), metin (10 sn), hikaye (6 sn), Reels (75 sn, yükleme uzun) |
+| YouTube | Shorts (30 sn), kapaklı yatay video (14 sn) |
+| LinkedIn | Fotoğraf (13 sn), video (17 sn), metin (16 sn). Güvenlik uyarısı çıkmadı |
+| WhatsApp Web | Yalnız metin, fotoğraflı, iki fotoğraflı ve videolu mesaj (17-18 sn); fotoğraflı ve kısa videolu Durum (11-14 sn) |
+
+- **WhatsApp Web'de yanlış "Hazır" düzeltildi.** Fotoğraf sohbetteki çıkartma alanına gidiyordu; Durum'da ana sayfadaki "Belgeyi gönder" son düğme sanılıyordu. Artık dosya yolu sabit adımla açılıyor (`config/publish.json` → `attach`), üstü örtülü düğmeler sayılmıyor ve dosya ekranda görünmeden "Hazır" denmiyor. Yapay zeka yalnızca bu yol tutmazsa soruluyor.
+- **Durum videosu en çok 10 MB** (WhatsApp Web'in sınırı). Sitenin uyarısı kartta gösteriliyor.
+- **Facebook'un "Anında ilet bildirimleri isteği" penceresi** formu örtüyordu; izin verilmeden kapatılıyor (`notes`).
+- Instagram açıklama kutusu İngilizce sayfada, LinkedIn'de "Medya" düğmesi adıyla bulunuyor.
+- **Denenmedi:** uygulamanın kendi kartından, Meta Business Suite (Instagram hikaye), MyRemax.
+
 ## Masaüstü ve İndirilenler (27 Aralık 2026)
 
 - Gemini ve GPT iki klasörü görüyor; taşıma, ad değiştirme, silme ve metin değiştirme önerisi onaydan sonra uygulama tarafından yapılıyor (`src/lib/moves.ts`, `areas.ts`, `recycle.ts`, şema 9). Hepsi geri alınabiliyor.
@@ -7,6 +27,79 @@
 - Ofis klasöründe silme ve içerik değiştirme yok. Uygulamanın ve ofisin kendi klasörü "Masaüstü/..." yoluyla taşınamaz, silinemez.
 - **G.M.D** (`config/office.json` → `keepFolders`): oradan taşıma kopyalamaya döner, aslı kalır; içi silinmez, değişmez. Oraya dosya konabilir. Klasör adından tanınır, yeri fark etmez.
 - Klasör listesi yalnızca mesaj masaüstü, indirilenler ya da silmeyle ilgiliyse gönderiliyor (en yeni 150 satır).
+
+## Paylaşım günlük Chrome'da (27 Aralık 2026, yalnızca `ai-media-automation`)
+
+- **Neden:** babam her gün kullandığı Chrome'da zaten giriş yapmış; ayrı pencerede yeniden girmek gerekmesin (Canberk'in kararı). Chrome, günlük profilin dışarıdan yönetilmesine izin vermiyor; bu yüzden uygulamanın kendi eklentisi var: `chrome-eklentisi/`.
+- **Nasıl:** `src/lib/daily-chrome.ts` rastgele bir yerel kapıda, tek kullanımlık anahtarla bekler ve eklentinin sayfasını Chrome'da açar. Eklenti bir sekme açar, yalnızca o sekmenin komutlarını taşır. `publish.ts`'teki adımlar aynen çalışır. Form hazır olunca ya da durunca bağlantı kesilir, sekme kullanıcıda kalır.
+- **Sınırlar:** yalnızca sosyal medya siteleri; başka adres, çerez ve depolama komutları, başka sekme yok. Giriş ekranı çıkarsa bağlantı bırakılır, şifre yazılırken uygulama bağlı değildir.
+- **Ayarlar → Günlük Chrome:** kurulum adımları ve **Bağlan**. Eklenti cevap verirse açılır (`chrome.daily`); vermezse eski ayrı pencere kullanılmaya devam eder.
+- Chrome eklentinin program tarafından yüklenmesine izin vermiyor; bir kez elle yükleniyor (Geliştirici modu).
+- **Denendi:** geçici Chrome profilinde sahte YouTube ile (`tests/daily-chrome.test.ts`). YouTube Shorts gerçek hesapta eski ayrı pencerede Yayınla'ya kadar denendi (21 sn).
+- Gerçek sitelerdeki deneme: yukarıdaki bölüm.
+
+## Bütün siteler Instagram gibi: son düğmeye kadar dolar (26 Aralık 2026, yalnızca `ai-media-automation`)
+
+- **Canberk'in kararı:** YouTube ve LinkedIn de sabit adımlarla doluyor. İkisinin koşulları otomatik araçları yasaklıyor; hesap kısıtlanma riski biliniyor ve Ayarlar'da yazıyor. Bu iki sitede yapay zeka devralmaz.
+- **Facebook:** gönderi, Reels (`reelsUrl`) ve hikaye (`storyUrl`). Üçü de gerçek hesapta Paylaş'a kadar denendi (10, 10 ve 5 sn). Hikayede metin yok.
+- **YouTube video ve Shorts:** başlık, açıklama, kapak, "çocuklara özel değil", "Herkese açık"; Yayınla'da durur. Kapak eklenemezse kullanıcıya bırakılır. Dosya seçilince kanalda gizli taslak oluşur. Google otomatik pencerede girişe izin vermediği için giriş Ayarlar'dan.
+- **LinkedIn:** metin, fotoğraflar (en çok 9) ya da video.
+- Facebook'ta "Post" düğmesi yapay zekaya da yasak (`forbidden`).
+
+## Yazarak paylaşım denemeleri: gerçek Gemini, Instagram ve WhatsApp (26 Aralık 2026, yalnızca `ai-media-automation`)
+
+- **Eski sunucu:** uygulama açıkken yeniden derlenirse kısayol eskisini açmaya devam ediyordu. Artık sunucu derlemeden eskiyse (`startedAt`) ve meşgul değilse yeniden başlatılıyor.
+- **Soru yerine kart:** ilanda birden çok video varsa yapay zeka seçip kartı hazırlıyor; karttaki **Bu ilanın videoları** listesinden değiştiriliyor (`changeShareVideo`, yalnızca aynı ilanın videoları).
+- **"Yapmadı", "devam et"** deyince kart yeniden geliyor.
+- **Gemini'ye daha çok süre:** paylaşımda sessizlik sınırı 25 → 45 sn, toplam 60 → 120 sn. Dosyaları incelerken ChatGPT'ye geçiyordu.
+- **Telefon:** danışmanın yazmadığı ve Ayarlar'da olmayan numara metinden çıkarılıyor (`dropStrangePhones`). Danışmanın kendi numarası **Ayarlar → Telefonunuz**'da.
+- **Gizli not:** başlığı bozuk yazılan durum notu da ayıklanıyor (ChatGPT'de görüldü).
+- **Kaybolan mesaj:** "Yeni sohbet"e basıp hemen yazılan mesaj, sohbet açılana kadar bekletiliyor; önce sessizce siliniyordu.
+- **İnternet yoksa** paylaşım bunu söylüyor, yapay zekaya devretmiyor.
+- **Gerçekte denendi, Paylaş/Gönder'e basılmadı:** Instagram Reels (kaydırılan kapakla, 12 sn), iki fotoğraflı Instagram gönderisi (6 sn), numaraya video + yazı (6 sn), iki fotoğraflı Durum (11 sn).
+- **Denenmedi:** gerçek Instagram'da giriş yaptıktan sonra devam etme.
+
+## Kısayoldan güncelleme, WhatsApp'ta kişi bulma, kapak şeridi, etiketler (26 Aralık 2026, yalnızca `ai-media-automation`)
+
+- **Güncelleme** (`scripts/launch.mjs`, `scripts/lib/updates.mjs`): simgeye her tıklamada GitHub'daki bütün dallara bakılır. Kurulu sürümün devamı olan en yeni sürüm kurulur; `ai-media-automation`'da yenisi varsa önce o. Kurulumu yine `update.mjs` yapar (yedek, geri dönüş).
+  - Cevap, paylaşım ya da video sürerken ve paylaşım penceresi açıkken güncellemez (`/api/health` → `busy`). Yerel değişiklik ya da internet yoksa dokunmaz.
+  - Açılmayan sürüm 24 saat yeniden denenmez. Penceresi kapatılan güncelleme hemen ya da sonraki tıklamada tamamlanır.
+  - **Dikkat:** başka bir daldan güncellenen bilgisayar, o dal `ai-media-automation`'a birleştirilmeden bu daldan yeni sürüm alamaz.
+  - Deneme kopyasında gerçek derlemeyle görüldü: başka daldan güncelleme, bozuk sürümden dönüş, yarıda kesilme.
+- **WhatsApp'ta kişi** (`src/lib/whatsapp.ts`, `PERSON`): numara yoksa ad WhatsApp'ın arama kutusunda aranır. Tek eşleşmede satıra tıklanır (o noktada o kişinin satırı olduğu doğrulanarak), yazı ve dosya eklenir, Gönder'de durulur. Birden çok ya da hiç eşleşme yoksa kişiyi danışman seçer. Kutuda yarım yazı varsa dokunulmaz. Yalnızca yazıdan oluşan mesajda da çalışır.
+  - Gerçek WhatsApp'ta Canberk'in kendi numarasıyla denendi, hiçbir şey gönderilmedi. Rehberde adla kayıtlı bir kişide denenmedi.
+- **Kapak** (`cover-picker.tsx`): Instagram'daki gibi film şeridi ve kaydırılan çerçeve. Yapay zeka kapak önermiyor, video kareleri artık ona gönderilmiyor.
+- **Etiketler** (`src/lib/tags.ts`, `config/tags.json`): hepsi küçük harf; `#remaxflex #remaxflextürkiye` her zaman eklenir. Instagram Aralık 2025'ten beri en çok 5 etiket kabul ediyor (`tagLimit`): 3 ilan + 2 ofis. Ofisin Instagram hesabının adı doğrulanamadı; bilinince `mention` alanına yazılacak.
+
+## Kurulum, tek ekranlık kart, öne gelen Chrome (26 Aralık 2026, yalnızca `ai-media-automation`)
+
+- **`scripts/tools.ps1`:** eksik olan Gemini (agy), ChatGPT (codex), Grok ve Google Chrome'u kurar. `kur.cmd`, `Emlak-Asistani-Kurulum.cmd`, `guncelle.cmd` ve Ayarlar'daki **Bilgisayara kur** düğmesi bunu kullanır. Biri kurulamazsa diğerleri sürer.
+- **İlk kurulum artık `ai-media-automation` dalını indirir** (dal GitHub'dan silinince `main`). Kurulum dosyası bu daldan alınmalı; `main`'deki eski dosya eski sürümü kurar.
+- **Tarayıcı aracı:** ayrı eklenti ya da CLI'ların kendi tarayıcı aracı kurulmuyor. Onlarda Paylaş'a basmayı kod engelleyemez; bizimkinde (`browser-agent.ts` + `playwright-core`, paketlerle gelir) engelliyor ve Gemini ile ChatGPT'nin ikisi de kullanabiliyor.
+- **Kart tek ekran:** bütün dosyaların önizlemesi, metin, kapak, sırayla ne olacağı ve **Paylaşıma ilerle**. Sabit adım varsa o, yoksa doğrudan yapay zeka çalışır; yapılanlar kartta işaretlenir.
+- **Sabit adım takılırsa** yapay zeka yeni sekmede baştan dener (giriş yapılmadıysa ya da güvenlik kilidiyse denemez; kapak o yolda danışmana kalır). O da takılırsa sayfa açık kalır, danışman devam eder.
+- **Chrome öne gelir** (`src/lib/foreground.ts`): gerçek pencerede denendi, VS Code öndeyken Chrome öne geçti.
+- LinkedIn ve YouTube'da tıklama hâlâ yok (koşulları yasaklıyor); sayfa açılır, metin kopyalanır.
+
+## Sosyal medya hesapları ve tarayıcıda yapay zeka (26 Aralık 2026, yalnızca `ai-media-automation`)
+
+- **Ayarlar → Sosyal medya hesapları** (`config/social.json`, `src/lib/social.ts`): Instagram, Facebook, WhatsApp Web, LinkedIn, YouTube. Giriş, uygulamanın kendi Chrome profilinde, normal bir pencerede elle yapılıyor. Durum yalnızca çerez **adlarından** anlaşılıyor; değer ve şifre okunmuyor. Pencere açıkken dosya kilitli, kapanınca görünüyor. WhatsApp Web'in durumu buradan anlaşılmıyor.
+- **Tarayıcıda yapay zeka** (`src/lib/browser-agent.ts`): kartta "Onayla, yapay zeka tarayıcıda hazırlasın". Instagram, Facebook (Reels, hikaye dahil), WhatsApp Web (Durum, numarası yazılmış mesaj).
+  - Yapay zeka tarayıcıya dokunmuyor: düğmelerin numaralı listesini görüp birini seçiyor, uygulama basıyor. Metnin kendisi, akış ve sohbet listesi gönderilmiyor; düğme adları Gemini'ye ya da ChatGPT'ye gidiyor. Grok kullanılmıyor.
+  - Paylaş/Gönder/Hikayene ekle ile silme, çıkış, takip, beğeni, reklam düğmeleri kilitli. Site dışına çıkınca, giriş yapılmayınca ya da 14 adımda bitmeyince duruyor.
+  - LinkedIn ve YouTube bilerek yok (koşulları yasaklıyor). Meta ve WhatsApp koşulları da izinsiz otomasyonu yasaklıyor; risk sürüyor.
+- Gerçek Gemini ile sahte Facebook'ta: metni yazdı, fotoğrafta takıldı, Paylaş'a basmadı; adım başına 8-19 sn. Düzeltmeden sonra aynı cevaplar testte tekrar oynatıldı ve form tamamlandı; gerçek yapay zeka ile yeniden denenmedi.
+- Gerçek sitelerde denenmedi (giriş gerekiyor). API ile doğrudan yayınlama Meta geliştirici uygulaması bekliyor.
+
+## Bütün paylaşım türleri (26 Aralık 2026, yalnızca `ai-media-automation`)
+
+- **Instagram:** gönderide 10'a kadar fotoğraf (kaydırmalı) form doldurma ile gidiyor. Kapaksız gönderide İleri'ye sayfa değişmeden iki kez basma hatası düzeltildi.
+- **Facebook gönderi:** metin, fotoğraflar ya da video ayrı Chrome penceresinde dolduruluyor; İleri/Paylaş'ta duruyor. Düğme adları gerçek sayfada denenmedi (`config/publish.json`); bulunamazsa duruyor, elle adımlar çıkıyor.
+- **Facebook Reels, hikaye; YouTube video, Shorts:** seçilebiliyor, doğru sayfa açılıyor, elle paylaşılıyor.
+- **LinkedIn:** gönderi kutusu metinle açılması için `shareActive` bağlantısı kullanılıyor; tıklama yok.
+- Harf sınırları (`limits`): Instagram 2200, LinkedIn 3000, YouTube 100/5000. Aşan metin açılmadan söyleniyor.
+- Paylaşım penceresinde birden çok fotoğraf sırayla seçiliyor.
+- **Gerçek sayfada denenecek (giriş gerekiyor):** Instagram gönderi, kaydırmalı, reels, `instagram.com/create/story`; Facebook gönderi, hikaye, Reels; LinkedIn metin bağlantısı; YouTube Studio.
 
 ## Faz 8: Raporlar ve arama (26 Aralık 2026)
 
@@ -63,6 +156,19 @@
 - **`src/lib/whatsapp.ts`:** sohbet metni hazır açılır, Windows erişilebilirlik arayüzüyle (UIA) içinde bizim metnimiz olan mesaj kutusu beklenir, yalnızca oraya Ctrl+V yapılır. Başka tuşa ve Gönder'e basılmaz. Kutu bulunamazsa durur, elle yapılacak adımı yazar.
 - **Gerçek WhatsApp'ta denendi** (2.2649, Türkçe): kişiye mesaj 4,7 sn, metin açıklamaya geçti. Kişi seçmeli akış yalnızca sahte pencerede denendi.
 - **Durum** da otomatik: Durum → Durum ekle → Fotoğraflar ve Videolar → dosya penceresi. Fotoğraf 7,7 sn, video 5,9 sn; önizlemede duruyor, gönder okuna basılmıyor (adında gönder/paylaş geçen düğmeye basmayı kod reddeder). Düğme adları `config/platforms.json`'da; WhatsApp bir adı değiştirirse oraya eklenir.
+- **İkinci gerçek deneme, üç düzeltme:** (1) WhatsApp odağı bir kez alınca Ctrl+V'yi çoğu zaman yok sayıyordu; odak artık iki kez veriliyor (ölçüm: iki kez 6/6, tek 5/6 ve daha az). (2) Aynı sohbette ikinci denemede WhatsApp metni eskisinin arkasına ekliyor; yalnızca bizim metnimizin tekrarıysa teke indiriliyor, danışmanın kendi taslağı varsa durulur. (3) Dosya penceresi yeni bir klasörde dosyayı almadan yalnızca klasöre gidebiliyor; pencere açık kaldıkça dosya yeniden veriliyor. Sonuç: mesaj 4/4, yeni klasörden Durum 2/2.
+
+## Gerçek Instagram ekranları (26 Aralık 2026)
+
+Canberk'in izniyle, girişli olduğu Firefox'ta ayrı bir pencerede bakıldı (Türkçe arayüz). Deneme dosyalarıyla son ekrana kadar gidildi, Paylaş'a basılmadı, taslaklar silindi.
+
+- **Gönderi:** menüde doğrudan "Gönderi" (Oluştur yok) → Bilgisayardan seç → Kırp ("Kırpmayı seç" → Orijinal) → İleri → Düzenle → İleri → "Bir açıklama ekle..." → Paylaş.
+- **Reels:** aynı yol; dosyadan sonra Kırp ekranının üstüne "Video gönderileri artık Reels videoları oldu / Tamam" geliyor. Düzenle ekranında Kapak fotoğrafı → Bilgisayardan seç çalışıyor.
+- **Hikaye:** bilgisayar sitesinde yok. Yapay zekanın Instagram hikaye denemesi kaldırıldı; kart Business Suite'i açıyor.
+- Eski ayarla uygulama gerçek sayfada ilk adımda dururdu. `config/publish.json`, `publish.ts` ve sahte sayfa gerçeğine göre düzeltildi (eski menü `?eski=1` ile hâlâ deneniyor).
+- Son ekranda "Şurada paylaş: Facebook" anahtarı var (kapalı geliyor); tek paylaşımla iki yere gönderebilir, uygulama dokunmuyor.
+- **YouTube:** `youtube.com/upload` girişli hesapta yükleme penceresini açıyor. Dosya seçilmedi, çünkü kanala taslak yükler.
+- **Denenmedi:** uygulamanın kendisi gerçek Instagram'da (kendi Chrome profilinde giriş yok); açıklama kutusuna yazma ve gizli dosya alanları yalnızca sahte sayfada denendi. Facebook'ta oturum kapalıydı.
 - **"Dosyayı göster" Belgelerim'i açıyordu:** yolda boşluk olunca Node bütün parametreyi tırnağa alıyor, Explorer anlamıyordu (`src/lib/reveal.ts`).
 
 ## Paylaşımda bekleme yok, WhatsApp Durum, Grok'a arama (26 Aralık 2026)

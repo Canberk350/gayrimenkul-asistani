@@ -27,7 +27,8 @@ const agy = (counter: string, okAfter: number, maxRestarts: number, workAt = 0) 
 const choice = { model: "m", effort: "low" };
 
 describe("sharing work", () => {
-  const quick = { waitMs: 400, silentMs: 5000, totalMs: 8000 };
+  // Far apart, so that a busy computer cannot make the short wait look like the long one.
+  const quick = { waitMs: 400, silentMs: 15_000, totalMs: 20_000 };
   const run = async (counter: string, okAfter: number) => {
     const provider = agy(path.join(dir, counter), okAfter, 9);
     const at = Date.now();
@@ -37,10 +38,10 @@ describe("sharing work", () => {
   it("gives up after the short wait, without starting again", async () => {
     const busy = await run("q1", 9);
     expect(busy).toMatchObject({ kind: "rate_limit", overloaded: true });
-    expect(busy.ms).toBeLessThan(4000);
+    expect(busy.ms).toBeLessThan(12_000);
     expect(readFileSync(path.join(dir, "q1"), "utf8")).toBe("x");
     expect((await run("q2", 1)).kind).toBeNull();
-  });
+  }, 30_000);
 });
 
 describe("a stuck Gemini", () => {

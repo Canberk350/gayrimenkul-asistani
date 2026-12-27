@@ -14,7 +14,7 @@ const fake = await startFakeInstagram();
 const caption = "Bornova'da ışıklı 3+1\n\nKazımdirik'te brüt 140 m², 3. kat, krediye uygun.\nFiyat: 5.250.000 TL\n\n#Bornova #SatılıkDaire #İzmirEmlak";
 const prompt = `Tarayıcıda şu adresi aç: ${fake.url}
 Bu, bu bilgisayarda çalışan sahte bir Instagram deneme sayfası. Şu paylaşımı hazırla:
-1. Oluştur, sonra Gönderi.
+1. Sol menüde Gönderi.
 2. Bu videoyu yükle: ${video}
 3. Kırpmayı "Orijinal" yap.
 4. Kapak fotoğrafı olarak bu dosyayı yükle: ${cover}

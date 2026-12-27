@@ -54,8 +54,6 @@ export interface ShareCard {
   title: string;
   text: string;
   tags: string;
-  /** The cover frame the AI suggested, 1-8. */
-  cover_frame: number | null;
   has_cover: boolean;
   files: { name: string; bytes: number }[];
   steps: string[];
@@ -63,6 +61,8 @@ export interface ShareCard {
   fills: boolean;
   approved_at: string | null;
   opened_at: string | null;
+  /** An AI can prepare it in the browser. */
+  ai: boolean;
   /** What became of it; null for messages to a person and before it was opened. */
   publication: { status: "awaiting_user" | "published" | "unknown" | "abandoned"; day: string } | null;
   /** A post about a listing without its verified page in the text. */
@@ -76,6 +76,7 @@ export interface PublishStatus {
   shareId: number;
   state: "running" | "ready" | "stopped";
   text: string;
+  steps: string[];
 }
 
 /** The video being made, or the last one. */
@@ -108,6 +109,8 @@ export interface ListingDetails {
 }
 
 export interface OfficeInfo {
+  /** The adviser's own number for public texts; empty until given in Ayarlar. */
+  phone: string;
   root: string;
   exists: boolean;
   customersDir: string;

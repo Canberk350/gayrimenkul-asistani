@@ -1,5 +1,5 @@
 // A rough stand-in for Instagram's "Oluştur" flow, for testing who can fill it without sharing.
-// Usage: node experiments/sahte-instagram/server.mjs [port]   (listens on 127.0.0.1 only)
+// Usage: node experiments/sahte-instagram/server.mjs [port] [sahte-facebook|sahte-youtube|sahte-linkedin|sahte-whatsapp]   (listens on 127.0.0.1 only)
 //   /            the page; ?giris=1 starts signed out, ?bozuk=1 has a renamed button
 //   /durum       what has been filled in so far, as JSON;  POST /sifirla clears it
 import { createServer } from "node:http";
@@ -7,10 +7,12 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
-const page = path.join(path.dirname(fileURLToPath(import.meta.url)), "index.html");
+const here = path.dirname(fileURLToPath(import.meta.url));
 const EMPTY = { video: null, crop: "1:1", cover: null, caption: "", step: "ana sayfa", shared: 0, clicks: 0 };
 
-export function startFakeInstagram(port = 0) {
+/** page: which fake site, the name of its folder. */
+export function startFakeInstagram(port = 0, site = "sahte-instagram") {
+  const page = path.join(here, "..", site, "index.html");
   let state = { ...EMPTY };
   const server = createServer((req, res) => {
     const url = new URL(req.url, "http://127.0.0.1");
@@ -39,5 +41,5 @@ export function startFakeInstagram(port = 0) {
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  console.log((await startFakeInstagram(Number(process.argv[2] ?? 3212))).url);
+  console.log((await startFakeInstagram(Number(process.argv[2] ?? 3212), process.argv[3])).url);
 }

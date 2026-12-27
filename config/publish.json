@@ -3,18 +3,234 @@
   "loginWaitMs": 300000,
   "stepWaitMs": 20000,
   "uploadWaitMs": 180000,
+  "notes": {
+    "_comment": "Sitelerin araya giren kendi pencereleri (bildirim izni gibi). Yalnızca buradaki düğmelerle kapatılır, izin verilmez.",
+    "titles": ["Anında ilet bildirimleri isteği", "Push notifications request", "Bildirimleri Aç", "Bildirimleri aç", "Turn on Notifications", "Turn On Notifications"],
+    "close": ["Şimdi Değil", "Şimdi değil", "Not Now", "Not now", "Kapat", "Close"]
+  },
   "instagram": {
     "url": "https://www.instagram.com/",
-    "kinds": ["reels", "gönderi"],
+    "_comment": "Türkçe adlar 26 Aralık 2026'da gerçek instagram.com'dan alındı.",
+    "kinds": [
+      "reels",
+      "gönderi"
+    ],
+    "maxFiles": 10,
     "names": {
-      "create": ["Oluştur", "Yeni gönderi", "Create", "New post"],
-      "post": ["Gönderi", "Post"],
-      "ok": ["Tamam", "OK"],
-      "crop": ["Kırpma seç", "Select crop"],
-      "original": ["Orijinal", "Original"],
-      "next": ["İleri", "Next"],
-      "caption": ["Açıklama yaz...", "Açıklama yaz…", "Write a caption...", "Write a caption…"],
-      "share": ["Paylaş", "Share"]
+      "create": [
+        "Oluştur",
+        "Yeni gönderi",
+        "Gönderi",
+        "Create",
+        "New post",
+        "Post"
+      ],
+      "post": [
+        "Gönderi",
+        "Post"
+      ],
+      "ok": [
+        "Tamam",
+        "OK"
+      ],
+      "crop": [
+        "Kırpmayı seç",
+        "Kırpma seç",
+        "Select crop"
+      ],
+      "original": [
+        "Orijinal",
+        "Original"
+      ],
+      "next": [
+        "İleri",
+        "Next"
+      ],
+      "caption": [
+        "Bir açıklama ekle...",
+        "Bir açıklama ekle…",
+        "Açıklama yaz...",
+        "Açıklama yaz…",
+        "Add a caption...",
+        "Add a caption…",
+        "Write a caption...",
+        "Write a caption…"
+      ],
+      "share": [
+        "Paylaş",
+        "Share"
+      ]
+    }
+  },
+  "facebook": {
+    "url": "https://www.facebook.com/",
+    "reelsUrl": "https://www.facebook.com/reels/create/",
+    "storyUrl": "https://www.facebook.com/stories/create/",
+    "_comment": "Türkçe adlar 26 Aralık 2026'da gerçek facebook.com'dan alındı.",
+    "kinds": [
+      "gönderi",
+      "reels",
+      "hikaye"
+    ],
+    "maxFiles": 10,
+    "names": {
+      "composer": [
+        "Ne düşünüyorsun",
+        "Aklından ne geçiyor",
+        "What's on your mind"
+      ],
+      "photo": [
+        "Fotoğraf/video",
+        "Photo/video"
+      ],
+      "last": [
+        "Paylaş",
+        "İleri",
+        "Post",
+        "Next"
+      ],
+      "next": [
+        "İleri",
+        "Next"
+      ],
+      "story": [
+        "Bir fotoğraf veya video hikayesi oluştur",
+        "Fotoğraflı Hikaye Oluştur",
+        "Create a photo or video story",
+        "Create a photo story"
+      ],
+      "share": [
+        "Paylaş",
+        "Hikayede Paylaş",
+        "Share to story",
+        "Post",
+        "Publish",
+        "Share"
+      ]
+    }
+  },
+  "linkedin": {
+    "_comment": "Adlar 27 Aralık 2026'da gerçek LinkedIn sayfasında denendi (Türkçe).",
+    "url": "https://www.linkedin.com/feed/",
+    "kinds": [
+      "gönderi"
+    ],
+    "maxFiles": 9,
+    "names": {
+      "start": [
+        "Gönderi başlat",
+        "Gönderi oluştur",
+        "Gönderi oluşturun",
+        "Start a post",
+        "Create a post"
+      ],
+      "media": [
+        "Medya",
+        "Media",
+        "Medya ekle",
+        "Medya ekleyin",
+        "Add media"
+      ],
+      "next": [
+        "İleri",
+        "Next"
+      ],
+      "last": [
+        "Yayınla",
+        "Gönder",
+        "Paylaş",
+        "Post"
+      ]
+    }
+  },
+  "youtube": {
+    "_comment": "Adlar yerine sayfadaki yerler; her dilde aynı. 27 Aralık 2026'da gerçek YouTube Studio'da denendi.",
+    "url": "https://www.youtube.com/upload",
+    "kinds": [
+      "gönderi",
+      "shorts"
+    ],
+    "maxFiles": 1,
+    "at": {
+      "pick": "ytcp-uploads-dialog #select-files-button",
+      "file": "ytcp-uploads-dialog input[type=file]",
+      "title": "#title-textarea #textbox",
+      "text": "#description-textarea #textbox",
+      "cover": "ytcp-uploads-dialog input[type=file][accept*=image]",
+      "notForKids": "[name=VIDEO_MADE_FOR_KIDS_NOT_MFK]",
+      "next": "ytcp-uploads-dialog #next-button",
+      "public": "ytcp-uploads-dialog [name=PUBLIC]",
+      "last": "ytcp-uploads-dialog #done-button"
+    },
+    "last": [
+      "Yayınla",
+      "Kaydet",
+      "Planla",
+      "Bitti",
+      "Publish",
+      "Save",
+      "Schedule",
+      "Done"
+    ]
+  },
+  "ai": {
+    "_comment": "Tarayıcıda yapay zeka: sabit adımlar tutmazsa formu hazırlar, gönderme düğmesine basamaz. LinkedIn ve YouTube'da yok; orada yalnızca sabit adımlar çalışır.",
+    "maxSteps": 14,
+    "sites": {
+      "instagram": {
+        "hosts": [
+          "www.instagram.com"
+        ],
+        "pages": {
+          "gönderi": {
+            "url": "https://www.instagram.com/",
+            "goal": "Instagram'da yeni gönderi. Sol menüde Gönderi (yoksa Oluştur, sonra Gönderi), dosyaları ekle, İleri ile ilerle, açıklamaya metni yaz."
+          },
+          "reels": {
+            "url": "https://www.instagram.com/",
+            "goal": "Instagram'da videoyu yeni gönderi (Reels) olarak hazırla. Sol menüde Gönderi (yoksa Oluştur, sonra Gönderi), dosyayı ekle, çıkan bilgide Tamam, İleri ile ilerle, açıklamaya metni yaz."
+          }
+        }
+      },
+      "facebook": {
+        "hosts": [
+          "www.facebook.com"
+        ],
+        "forbidden": [
+          "Post"
+        ],
+        "pages": {
+          "gönderi": {
+            "url": "https://www.facebook.com/",
+            "goal": "Facebook'ta yeni gönderi. Gönderi kutusunu aç, fotoğraf/video ekle, metni yaz."
+          },
+          "reels": {
+            "url": "https://www.facebook.com/reels/create/",
+            "goal": "Facebook Reels. Videoyu ekle, İleri ile ilerle, açıklamaya metni yaz."
+          },
+          "hikaye": {
+            "url": "https://www.facebook.com/stories/create/",
+            "goal": "Facebook hikayesi. Fotoğraflı hikaye seçip dosyayı ekle; metin yazılacak yer yoksa sorun değil."
+          }
+        }
+      },
+      "whatsapp": {
+        "hosts": [
+          "web.whatsapp.com"
+        ],
+        "pages": {
+          "durum": {
+            "url": "https://web.whatsapp.com/",
+            "goal": "WhatsApp Durum paylaşımı. Durum bölümünü aç, durum ekle, fotoğraf ve video seç, dosyayı ekle.",
+            "attach": [["Durum", "Status", "Updates"], ["Fotoğraf ve video", "Photos & videos", "Photo and video"]]
+          },
+          "mesaj": {
+            "url": "https://web.whatsapp.com/send?phone={telefon}&text={metin}",
+            "goal": "Açık sohbette mesaj. Ekle düğmesinden fotoğraf ve video seçip dosyaları ekle; metin kutusunda metin yoksa yaz.",
+            "attach": [["Ekle", "Attach"], ["Fotoğraflar ve Videolar", "Fotoğraflar ve videolar", "Photos & videos", "Photos & Videos"]]
+          }
+        }
+      }
     }
   }
 }

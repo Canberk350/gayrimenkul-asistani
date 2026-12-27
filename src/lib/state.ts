@@ -18,6 +18,8 @@ export interface ConversationState {
 
 // ```durum  { ... }  ```   (also accepts ```json durum and a trailing <durum>...</durum>)
 const BLOCK = /```[ \t]*(?:json[ \t]+)?durum[ \t]*\r?\n([\s\S]*?)\r?\n?[ \t]*```/gi;
+// An AI may garble the word or forget the marks; the object itself, at the very end, is still ours.
+const LOOSE = /(?:^|\r?\n)(?:[ \t]*`{0,3}[ \t]*(?:json)?[ \t]*(?:d\S{2,6})?[ \t]*\r?\n)?[ \t]*(\{\s*"(?:konu|ilan|dosyalar|yarim_is|notlar)"[\s\S]*\})\s*`{0,3}\s*$/i;
 const TAG = /<durum>([\s\S]*?)<\/durum>/gi;
 
 const str = (v: unknown, max: number): string | undefined =>
@@ -70,7 +72,13 @@ export interface Extracted {
 export function extractState(text: string, maxChars: number): Extracted {
   const found = [...text.matchAll(BLOCK), ...text.matchAll(TAG)].sort((a, b) => a.index - b.index);
   const bodies = found.map((m) => m[1]);
-  const rest = text.replace(BLOCK, "").replace(TAG, "").replace(/\n{3,}/g, "\n\n").trim();
+  let left = text.replace(BLOCK, "").replace(TAG, "");
+  const loose = LOOSE.exec(left);
+  if (loose) {
+    bodies.push(loose[1]);
+    left = left.slice(0, loose.index);
+  }
+  const rest = left.replace(/\n{3,}/g, "\n\n").trim();
   if (bodies.length === 0) return { rest, state: null, invalid: false };
   for (const body of bodies.toReversed()) {
     try {

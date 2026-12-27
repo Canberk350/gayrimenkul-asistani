@@ -29,8 +29,8 @@
       "_comment": "Paylaşım işlerinde sıra beklenmez: toplam bekleme waitMs'i geçerse, silentMs boyunca hiç ses çıkmazsa ya da iş totalMs'i aşarsa sıradaki yapay zeka alır. Yoğun olan busyMinutes boyunca paylaşımda sona kalır.",
       "keywords": ["paylaş", "instagram", "facebook", "linkedin", "youtube", "whatsapp", "reels", "hikaye", "hashtag"],
       "waitMs": 5000,
-      "silentMs": 25000,
-      "totalMs": 60000,
+      "silentMs": 45000,
+      "totalMs": 120000,
       "busyMinutes": 10
     }
   },

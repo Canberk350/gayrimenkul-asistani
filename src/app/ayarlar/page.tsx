@@ -31,6 +31,13 @@ interface AppInfo {
   commit: string | null;
 }
 
+interface SocialAccount {
+  id: string;
+  label: string;
+  use: string;
+  signedIn: boolean | null;
+}
+
 const LOGIN_POLL_MS = 4000;
 const LOGIN_WATCH_MS = 3 * 60_000;
 
@@ -43,10 +50,12 @@ function statusOf(a: Account): { text: string; tone: "ok" | "bad" | "off" } {
 
 export default function SettingsPage() {
   const [accounts, setAccounts] = useState<Account[] | null>(null);
+  const [social, setSocial] = useState<{ accounts: SocialAccount[]; open: boolean; chrome: boolean; daily: boolean; extensionDir: string } | null>(null);
   const [app, setApp] = useState<AppInfo | null>(null);
   const [sessions, setSessions] = useState<SessionSummary[]>([]);
   const [today, setToday] = useState<string | null>(null);
   const [office, setOffice] = useState<OfficeInfo | null>(null);
+  const [phone, setPhone] = useState("");
   const [loading, setLoading] = useState(false);
   const [working, setWorking] = useState<string | null>(null);
   const [confirm, setConfirm] = useState<Account | null>(null);
@@ -70,13 +79,60 @@ export default function SettingsPage() {
     }
   }, [notify]);
 
+  const loadSocial = useCallback(() => {
+    fetch("/api/social", { cache: "no-store" }).then((r) => (r.ok ? r.json() : null)).then((s) => s && setSocial(s)).catch(() => {});
+  }, []);
+  // The window for signing in is closed by hand, so look again whenever the user comes back.
+  useEffect(() => {
+    loadSocial();
+    const timer = setInterval(() => { if (!document.hidden) loadSocial(); }, LOGIN_POLL_MS);
+    return () => clearInterval(timer);
+  }, [loadSocial]);
+
+  async function copy(text: string, done: string) {
+    try {
+      await navigator.clipboard.writeText(text);
+      notify(done, "action");
+    } catch {
+      notify(`Kopyalanamadı. Elle yazın: ${text}`, "action");
+    }
+  }
+
+  async function chromeAction(action: { action: string; on?: boolean }, done: string) {
+    setWorking("daily");
+    try {
+      const response = await fetch("/api/social", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(action) });
+      const body = await response.json();
+      notify(response.ok ? done : body.error ?? "Olmadı.", "action");
+    } catch {
+      notify("Uygulamaya ulaşılamadı.", "action");
+    } finally {
+      setWorking(null);
+      loadSocial();
+    }
+  }
+
+  async function openSite(account: SocialAccount) {
+    setWorking(account.id);
+    try {
+      const response = await fetch("/api/social", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ id: account.id }) });
+      const body = await response.json();
+      notify(response.ok ? social?.daily ? `${account.label} Chrome'da açıldı.` : `${account.label} ayrı bir Chrome penceresinde açıldı. Girişi yapın, bitince o pencereyi kapatın.` : body.error ?? "Açılamadı.", "action");
+    } catch {
+      notify("Uygulamaya ulaşılamadı.", "action");
+    } finally {
+      setWorking(null);
+      loadSocial();
+    }
+  }
+
   useEffect(() => {
     load();
     fetch("/api/chat", { cache: "no-store" })
       .then((r) => r.json())
       .then((s) => { setSessions(s.sessions ?? []); setToday(s.today ?? null); })
       .catch(() => {});
-    fetch("/api/office", { cache: "no-store" }).then((r) => r.json()).then(setOffice).catch(() => {});
+    fetch("/api/office", { cache: "no-store" }).then((r) => r.json()).then((o) => { setOffice(o); setPhone(o.phone ?? ""); }).catch(() => {});
   }, [load]);
 
   // After "Giriş yap", re-check for a while so the card turns green by itself.
@@ -87,7 +143,7 @@ export default function SettingsPage() {
     return () => clearInterval(timer);
   }, [load]);
 
-  async function act(account: Account, action: "login" | "logout") {
+  async function act(account: { id: string; label: string }, action: "login" | "logout" | "install") {
     setWorking(account.id);
     try {
       const response = await fetch("/api/accounts", {
@@ -98,6 +154,9 @@ export default function SettingsPage() {
       const body = await response.json();
       if (!response.ok || body.ok === false) {
         notify(body.error ?? `${account.label} için işlem yapılamadı.`, "action");
+      } else if (action === "install") {
+        watchUntil.current = Date.now() + LOGIN_WATCH_MS;
+        notify(`${account.label} için bir kurulum penceresi açıldı. Bitince bu sayfa kendini yeniler.`, "action");
       } else if (action === "login") {
         watchUntil.current = Date.now() + LOGIN_WATCH_MS;
         notify(`${account.label} için bir giriş penceresi açıldı. Tarayıcıda girişi tamamlayın; bu sayfa kendini yeniler.`, "action");
@@ -109,6 +168,16 @@ export default function SettingsPage() {
       notify("Uygulamaya ulaşılamadı.", "action");
     } finally {
       setWorking(null);
+    }
+  }
+
+  async function savePhone() {
+    try {
+      const response = await fetch("/api/office", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ phone }) });
+      const body = await response.json();
+      notify(response.ok ? (body.phone ? "Numaranız kaydedildi." : "Numara kaldırıldı.") : body.error ?? "Kaydedilemedi.", "action");
+    } catch {
+      notify("Uygulamaya ulaşılamadı.", "action");
     }
   }
 
@@ -141,7 +210,7 @@ export default function SettingsPage() {
           </button>
           <div className="title-block">
             <h1>Ayarlar</h1>
-            <p className="muted">Yapay zeka hesapları ve uygulama bilgileri</p>
+            <p className="muted">Yapay zeka ve sosyal medya hesapları, uygulama bilgileri</p>
           </div>
           <button className="ghost" onClick={load} disabled={loading}>
             <IconRefresh /> {loading ? "Kontrol ediliyor…" : "Yenile"}
@@ -173,6 +242,15 @@ export default function SettingsPage() {
               </dl>
             </section>
           )}
+
+          <section>
+            <h2 className="section-title">Telefonunuz</h2>
+            <p className="muted section-lead">Paylaşım ve ilan metinlerinin sonuna yazılır. Belgelerden gelen başka numaralar metinden çıkarılır.</p>
+            <form className="phone-form" onSubmit={(e) => { e.preventDefault(); void savePhone(); }}>
+              <input className="share-input" type="tel" value={phone} maxLength={25} placeholder="0532 111 22 33" aria-label="Telefonunuz" onChange={(e) => setPhone(e.target.value)} />
+              <button className="primary">Kaydet</button>
+            </form>
+          </section>
 
           <section>
             <h2 className="section-title">Yapay zeka hesapları</h2>
@@ -217,6 +295,11 @@ export default function SettingsPage() {
                       </div>
                     )}
 
+                    {!a.installed && (
+                      <div className="card-actions">
+                        <button className="primary" disabled={working === a.id} onClick={() => act(a, "install")}>Bilgisayara kur</button>
+                      </div>
+                    )}
                     {a.installed && (
                       <div className="card-actions">
                         <button className="primary" disabled={working === a.id} onClick={() => act(a, "login")}>
@@ -229,6 +312,67 @@ export default function SettingsPage() {
                         )}
                       </div>
                     )}
+                  </article>
+                );
+              })}
+            </div>
+          </section>
+
+          <section>
+            <h2 className="section-title">Sosyal medya hesapları</h2>
+            <p className="muted section-lead">
+              {social?.daily
+                ? "Paylaşımlar her zamanki Chrome'unuzda, orada giriş yaptığınız hesaplarla hazırlanır. "
+                : "Paylaşımlar buradaki hesaplarla hazırlanır. Giriş, uygulamaya ait ayrı bir Chrome penceresinde yapılır; her zamanki Chrome'unuzdaki girişler burada geçmez. "}
+              Şifrenizi uygulama görmez ve saklamaz. Paylaş tuşuna her zaman siz basarsınız.
+            </p>
+            {social && !social.chrome && (
+              <div className="card-actions">
+                <p className="share-warning">Paylaşımlar için Google Chrome gerekiyor, bu bilgisayarda yok.</p>
+                <button className="primary" disabled={working === "chrome"} onClick={() => act({ id: "chrome", label: "Google Chrome" }, "install")}>Chrome&apos;u kur</button>
+              </div>
+            )}
+            {social?.open && <p className="share-warning">Paylaşım penceresi açık. İşiniz bitince o Chrome penceresini kapatın; durum burada görünür.</p>}
+            {social?.chrome && (
+              <article className={`card tone-${social.daily ? "ok" : "off"} daily-chrome`}>
+                <header className="card-head"><div><h3>Günlük Chrome</h3></div></header>
+                {social.daily ? (
+                  <>
+                    <p className="state state-ok"><span className="dot" aria-hidden /> Bağlı</p>
+                    <div className="card-actions">
+                      <button className="ghost" disabled={working === "daily"} onClick={() => chromeAction({ action: "daily", on: true }, "Bağlantı çalışıyor.")}>Bağlantıyı dene</button>
+                      <button className="ghost" disabled={working === "daily"} onClick={() => chromeAction({ action: "daily", on: false }, "Paylaşımlar yine ayrı Chrome penceresinde hazırlanacak.")}>Ayrı pencereye dön</button>
+                    </div>
+                  </>
+                ) : (
+                  <>
+                    <p className="muted small">Paylaşımlar, her gün kullandığınız ve zaten giriş yaptığınız Chrome&apos;da hazırlansın. Bir kez kurulur:</p>
+                    <ol className="share-steps">
+                      <li>Her gün kullandığınız Chrome&apos;u açın. <button className="link" onClick={() => copy("chrome://extensions", "Adres kopyalandı. Chrome'un adres çubuğuna yapıştırın.")}>Adresi kopyala</button>, adres çubuğuna yapıştırıp Enter&apos;a basın (<strong>chrome://extensions</strong>).</li>
+                      <li>Sağ üstteki <strong>Geliştirici modu</strong>&apos;nu açın.</li>
+                      <li><button className="link" onClick={() => copy(social.extensionDir, "Klasör yolu kopyalandı. Açılan pencerede Klasör kutusuna yapıştırın.")}>Klasör yolunu kopyala</button>, Chrome&apos;da <strong>Paketlenmemiş öğe yükle</strong>&apos;ye basın, yolu <strong>Klasör</strong> kutusuna yapıştırıp <strong>Klasör Seç</strong>&apos;e basın.</li>
+                      <li>Aynı Chrome&apos;da Instagram, Facebook gibi hesaplarınıza giriş yapmış olun.</li>
+                      <li>Buraya dönüp <strong>Bağlan</strong>&apos;a basın.</li>
+                    </ol>
+                    <div className="card-actions">
+                      <button className="primary" disabled={working === "daily"} onClick={() => chromeAction({ action: "daily", on: true }, "Bağlandı. Paylaşımlar artık günlük Chrome'unuzda hazırlanacak.")}>{working === "daily" ? "Bağlanıyor" : "Bağlan"}</button>
+                      <button className="ghost" onClick={() => chromeAction({ action: "extension" }, "Klasör açıldı.")}>Klasörü göster</button>
+                    </div>
+                  </>
+                )}
+              </article>
+            )}
+            <div className="cards">
+              {social?.accounts.map((a) => {
+                const tone = a.signedIn === null ? "off" : a.signedIn ? "ok" : "bad";
+                return (
+                  <article key={a.id} className={`card tone-${tone}`}>
+                    <header className="card-head"><div><h3>{a.label}</h3></div></header>
+                    <p className={`state state-${tone}`}><span className="dot" aria-hidden /> {a.signedIn ? "Giriş yapılmış" : a.signedIn === false ? "Giriş gerekli" : social.daily ? "Chrome'unuzdaki girişle çalışır" : social.open ? "Pencere kapanınca görünür" : "Açınca görünür"}</p>
+                    <p className="muted small">{a.use}</p>
+                    <div className="card-actions">
+                      <button className={a.signedIn ? "ghost" : "primary"} disabled={working === a.id} onClick={() => openSite(a)}>{a.signedIn ? "Aç ya da hesap değiştir" : a.signedIn === null ? "Aç" : "Giriş yap"}</button>
+                    </div>
                   </article>
                 );
               })}

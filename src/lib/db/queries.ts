@@ -235,7 +235,6 @@ export interface ShareRow {
   title: string;
   text: string;
   tags: string;
-  cover_frame: number | null;
   cover_path: string | null;
   /** [{name, path, bytes}] */
   files_json: string;
@@ -246,14 +245,14 @@ export interface ShareRow {
 }
 
 const SHARE_COLUMNS = `s.id, s.message_id, s.platform, s.kind, s.person, s.phone, s.title, s.text, s.tags,
-  s.cover_frame, s.cover_path, s.files_json, s.approved_at, s.publication_id,
+  s.cover_path, s.files_json, s.approved_at, s.publication_id,
   (SELECT MAX(o.opened_at) FROM shares o WHERE o.platform = s.platform AND o.kind IS s.kind
      AND o.person IS s.person AND o.phone IS s.phone AND o.title = s.title AND o.text = s.text AND o.tags = s.tags AND o.files_json = s.files_json) AS opened_at`;
 
 export function addShare(db: Db, messageId: number, share: Omit<ShareRow, "id" | "message_id" | "opened_at" | "approved_at" | "cover_path" | "publication_id">): void {
   db.prepare(
-    `INSERT INTO shares (message_id, platform, kind, person, phone, title, text, tags, cover_frame, files_json, created_at)
-     VALUES (@messageId, @platform, @kind, @person, @phone, @title, @text, @tags, @cover_frame, @files_json, @at)`,
+    `INSERT INTO shares (message_id, platform, kind, person, phone, title, text, tags, files_json, created_at)
+     VALUES (@messageId, @platform, @kind, @person, @phone, @title, @text, @tags, @files_json, @at)`,
   ).run({ ...share, messageId, at: new Date().toISOString() });
 }
 
@@ -271,6 +270,11 @@ export function sessionShares(db: Db, sessionId: number): ShareRow[] {
 export function approveShare(db: Db, id: number, share: Pick<ShareRow, "title" | "text" | "tags" | "cover_path">): void {
   db.prepare("UPDATE shares SET title = @title, text = @text, tags = @tags, cover_path = @cover_path, approved_at = @at WHERE id = @id")
     .run({ ...share, id, at: new Date().toISOString() });
+}
+
+/** Another file on a card that was not shared; the old cover belongs to the old video. */
+export function setShareFiles(db: Db, id: number, filesJson: string): void {
+  db.prepare("UPDATE shares SET files_json = ?, cover_path = NULL, approved_at = NULL WHERE id = ?").run(filesJson, id);
 }
 
 export function markShareOpened(db: Db, id: number): void {

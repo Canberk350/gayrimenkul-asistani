@@ -4,27 +4,40 @@
 //   3. stop the app, keep the current build as .next-prev
 //   4. fast-forward to the update branch, install packages if they changed, build, start and check health
 //   5. on any failure: back to the old commit, old build and (if the schema moved) the backup
-// Usage: node scripts/update.mjs [--branch <name>]
+// Usage: node scripts/update.mjs [--branch <name>] [--auto]
+// --auto: started by the desktop shortcut. Few words on the screen, npm's own output goes to logs/update.log,
+// and the app is left running.
 // better-sqlite3 ships prebuilt binaries; skipping scripts keeps npm from running node-gyp (needs Visual Studio).
 const NPM_CI = ["ci", "--no-audit", "--no-fund", "--ignore-scripts"];
 import { spawnSync } from "node:child_process";
-import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync } from "node:fs";
+import { appendFileSync, copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync } from "node:fs";
 import path from "node:path";
-import { ROOT, appPort, dataRoot, health, startServer, stopServer, waitHealthy } from "./lib/app-control.mjs";
+import { ROOT, appPort, dataRoot, health, isBuilt, sleep, startServer, stopServer, waitHealthy } from "./lib/app-control.mjs";
+import { UPDATE_BRANCH } from "./lib/updates.mjs";
 
 // Development goes on in this branch. Once it is merged and deleted on GitHub, updates come from main again.
-const UPDATE_BRANCH = "ai-media-automation";
-let branch = process.argv.includes("--branch") ? process.argv[process.argv.indexOf("--branch") + 1] : UPDATE_BRANCH;
+let branch = process.argv.includes("--branch") ? process.argv[process.argv.indexOf("--branch") + 1] : process.env.EMLAK_UPDATE_BRANCH || UPDATE_BRANCH;
+const auto = process.argv.includes("--auto");
 const port = appPort();
 const say = (text) => console.log(`\n> ${text}`);
 
-function run(command, args, { quiet = false } = {}) {
+function note(text) {
+  try {
+    mkdirSync(path.join(dataRoot(), "logs"), { recursive: true });
+    appendFileSync(path.join(dataRoot(), "logs", "update.log"), `${new Date().toISOString()} ${text}\n`);
+  } catch {
+    // The log is a help, not a condition.
+  }
+}
+
+function run(command, args, { quiet = auto } = {}) {
   // npm is a .cmd file on Windows: it goes through cmd.exe with fixed arguments only.
   const viaCmd = process.platform === "win32" && command === "npm";
   const result = viaCmd
-    ? spawnSync("cmd.exe", ["/d", "/s", "/c", `npm ${args.join(" ")}`], { cwd: ROOT, encoding: "utf8", stdio: quiet ? "pipe" : "inherit" })
+    ? spawnSync("cmd.exe", ["/d", "/s", "/c", `npm ${args.join(" ")}`], { cwd: ROOT, encoding: "utf8", maxBuffer: 64 * 1024 * 1024, stdio: quiet ? "pipe" : "inherit" })
     : spawnSync(command, args, { cwd: ROOT, encoding: "utf8", stdio: quiet ? "pipe" : "inherit" });
   if (result.error) throw result.error;
+  if (auto && command === "npm") note(`npm ${args.join(" ")} -> ${result.status}\n${result.stdout}\n${result.stderr}`);
   return { ok: result.status === 0, out: (result.stdout ?? "").trim(), err: (result.stderr ?? "").trim() };
 }
 
@@ -79,6 +92,9 @@ function restoreDatabase(backup) {
 async function main() {
   const keepUpdate = JSON.parse(readFileSync(path.join(ROOT, "config", "app.json"), "utf8")).backups?.keepUpdate ?? 5;
 
+  if (auto) {
+    console.log("\n  Emlak Asistanı'nın yeni sürümü geldi.\n  Kendiliğinden kuruluyor, birkaç dakika sürebilir.\n  Lütfen bu pencereyi kapatmayın; bitince uygulama açılır.");
+  }
   say("Güncelleme kontrol ediliyor…");
   if (!git("--version").ok) return fail("git bulunamadı. Güncelleme için git gerekli.");
   const dirty = git("status", "--porcelain", "--untracked-files=no");
@@ -89,15 +105,24 @@ async function main() {
   }
   const remote = git("ls-remote", "--heads", "origin", branch);
   if (remote.ok && !remote.out) branch = "main";
-  if (!git("fetch", "origin", branch).ok) return fail("GitHub'a ulaşılamadı. İnterneti kontrol edip tekrar deneyin.");
+  const nextDir = path.join(ROOT, ".next");
+  const prevDir = path.join(ROOT, ".next-prev");
+  // The last update was cut off (window closed, power cut): the app has no build and must get one, even offline.
+  const unfinished = existsSync(prevDir) && !isBuilt();
+  const online = git("fetch", "origin", branch).ok;
+  if (!online && !unfinished) return fail("GitHub'a ulaşılamadı. İnterneti kontrol edip tekrar deneyin.");
 
   const oldCommit = git("rev-parse", "HEAD").out;
-  const newCommit = git("rev-parse", `origin/${branch}`).out;
-  if (oldCommit === newCommit) {
+  let newCommit = git("rev-parse", `origin/${branch}`).out;
+  if (unfinished) {
+    say("Yarım kalan güncelleme tamamlanıyor…");
+    if (!online || !git("merge-base", "--is-ancestor", oldCommit, newCommit).ok) newCommit = oldCommit;
+  }
+  if (oldCommit === newCommit && !unfinished) {
     say("Uygulama zaten güncel. Bir şey yapılmadı.");
     return 0;
   }
-  if (git("merge-base", "--is-ancestor", newCommit, oldCommit).ok) {
+  if (!unfinished && git("merge-base", "--is-ancestor", newCommit, oldCommit).ok) {
     say(`Bu klasör GitHub'dakinden daha yeni (henüz gönderilmemiş commit'ler var). Güncellenecek bir şey yok.`);
     return 0;
   }
@@ -105,7 +130,7 @@ async function main() {
     return fail(`origin/${branch} bu sürümün devamı değil (geçmiş yeniden yazılmış). Elle bakılmalı; hiçbir şeye dokunulmadı.`);
   }
   console.log(`  ${oldCommit.slice(0, 7)} → ${newCommit.slice(0, 7)}`);
-  const lockChanged = git("diff", "--quiet", oldCommit, newCommit, "--", "package-lock.json").ok === false;
+  const lockChanged = unfinished || git("diff", "--quiet", oldCommit, newCommit, "--", "package-lock.json").ok === false;
 
   say("Veritabanı yedekleniyor…");
   const backup = backupDatabase(keepUpdate);
@@ -113,11 +138,10 @@ async function main() {
   console.log(backup ? `  ${backup}` : "  (henüz veritabanı yok)");
 
   say("Uygulama durduruluyor…");
-  const wasRunning = await stopServer(port);
+  const wasRunning = (await stopServer(port)) || auto;
   if ((await health(port)) === "other") return fail(`${port} portunu başka bir program kullanıyor. Hiçbir şeye dokunulmadı.`);
 
-  const nextDir = path.join(ROOT, ".next");
-  const prevDir = path.join(ROOT, ".next-prev");
+  if (unfinished) rmSync(nextDir, { recursive: true, force: true }); // half a build
   rmSync(prevDir, { recursive: true, force: true }); // the app's own build output from an earlier update
   if (existsSync(nextDir)) renameSync(nextDir, prevDir);
 
@@ -139,10 +163,15 @@ async function main() {
     if (!chat?.ok) throw new Error(`yeni sürüm sohbetleri okuyamadı (${chat?.status ?? "bağlantı yok"})`);
     if (!wasRunning) await stopServer(port);
     rmSync(prevDir, { recursive: true, force: true });
+    // Programs a newer version needs. The update stands even if one cannot be installed.
+    // From the shortcut the app comes first; Ayarlar installs what is missing.
+    if (!auto) say("Yapay zeka programları ve Chrome kontrol ediliyor…");
+    if (!auto) run("powershell.exe", ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", path.join(ROOT, "scripts", "tools.ps1")]);
     say(`Güncelleme tamamlandı (${h.version} · ${h.commit}). Sohbetler ve dosyalar yerinde.`);
     return 0;
   } catch (error) {
     console.error(`\n! ${error.message}`);
+    note(`failed: ${error.message}`);
     say("Eski sürüme dönülüyor…");
     await stopServer(port);
     git("reset", "--hard", oldCommit); // the folder was clean before: only the app's own files go back
@@ -170,3 +199,5 @@ function fail(text) {
 }
 
 process.exitCode = await main();
+// The window closes by itself: long enough to read that the old version is back.
+if (auto && process.exitCode && process.stdout.isTTY) await sleep(6000);
