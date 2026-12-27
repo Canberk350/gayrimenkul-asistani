@@ -1,5 +1,6 @@
 import type { Page } from "playwright-core";
-import { PublishStop, isPublishButton, safeClick, toFront, type PublishJob, type Report } from "./publish";
+import { isDaily } from "./daily-chrome";
+import { PublishStop, isPublishButton, safeClick, signInFirst, toFront, type PublishJob, type Report } from "./publish";
 
 // An AI prepares a share in the browser, for pages the app has no fixed steps for. The AI never touches
 // the browser: it sees a numbered list of controls and names one; the app does it, or refuses.
@@ -111,6 +112,7 @@ export async function prepareWithAi(
     }
   };
   const signIn = async (done: () => Promise<boolean>) => {
+    if (isDaily(page.context())) throw signInFirst("bu sitedeki");
     await toFront(page);
     report("Açılan Chrome penceresinde hesabınıza giriş yapın; sonra kendiliğinden devam eder", true);
     const deadline = Date.now() + waits.loginWaitMs;

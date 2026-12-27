@@ -2,6 +2,16 @@
 
 Açık işler, denenmeyenler ve sonraki fikirler: `docs/yapilacaklar.md`.
 
+## Paylaşım günlük Chrome'da (27 Aralık 2026, yalnızca `ai-media-automation`)
+
+- **Neden:** babam her gün kullandığı Chrome'da zaten giriş yapmış; ayrı pencerede yeniden girmek gerekmesin (Canberk'in kararı). Chrome, günlük profilin dışarıdan yönetilmesine izin vermiyor; bu yüzden uygulamanın kendi eklentisi var: `chrome-eklentisi/`.
+- **Nasıl:** `src/lib/daily-chrome.ts` rastgele bir yerel kapıda, tek kullanımlık anahtarla bekler ve eklentinin sayfasını Chrome'da açar. Eklenti bir sekme açar, yalnızca o sekmenin komutlarını taşır. `publish.ts`'teki adımlar aynen çalışır. Form hazır olunca ya da durunca bağlantı kesilir, sekme kullanıcıda kalır.
+- **Sınırlar:** yalnızca sosyal medya siteleri; başka adres, çerez ve depolama komutları, başka sekme yok. Giriş ekranı çıkarsa bağlantı bırakılır, şifre yazılırken uygulama bağlı değildir.
+- **Ayarlar → Günlük Chrome:** kurulum adımları ve **Bağlan**. Eklenti cevap verirse açılır (`chrome.daily`); vermezse eski ayrı pencere kullanılmaya devam eder.
+- Chrome eklentinin program tarafından yüklenmesine izin vermiyor; bir kez elle yükleniyor (Geliştirici modu).
+- **Denendi:** geçici Chrome profilinde sahte YouTube ile (`tests/daily-chrome.test.ts`). YouTube Shorts gerçek hesapta eski ayrı pencerede Yayınla'ya kadar denendi (21 sn).
+- **Denenmedi:** gerçek günlük Chrome'da, gerçek sitelerde. LinkedIn ve WhatsApp Web hiç.
+
 ## Bütün siteler Instagram gibi: son düğmeye kadar dolar (26 Aralık 2026, yalnızca `ai-media-automation`)
 
 - **Canberk'in kararı:** YouTube ve LinkedIn de sabit adımlarla doluyor. İkisinin koşulları otomatik araçları yasaklıyor; hesap kısıtlanma riski biliniyor ve Ayarlar'da yazıyor. Bu iki sitede yapay zeka devralmaz.

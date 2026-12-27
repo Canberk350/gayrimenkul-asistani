@@ -2,6 +2,7 @@ import { mkdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 import type { BrowserContext, Locator, Page } from "playwright-core";
 import { prepareWithAi, type AgentConfig, type Decide } from "./browser-agent";
+import { NoExtension, dailyToFront, isDaily } from "./daily-chrome";
 import { raiseChrome } from "./foreground";
 import { log } from "./log";
 import { dataDir, projectRoot } from "./paths";
@@ -66,6 +67,9 @@ export class PublishStop extends Error {
   }
 }
 
+/** In the user's everyday Chrome the app lets go of the tab before a password is typed there. */
+export const signInFirst = (site: string) => new PublishStop(`Açılan sekmede ${site} hesabınıza giriş yapın, sonra Yeniden dene'ye basın.`, true);
+
 /** passing = only says what is going on; does not belong in the list of what was done. */
 export type Report = (text: string, passing?: boolean) => void;
 
@@ -123,6 +127,7 @@ function tools(page: Page, site: string, config: PublishConfig, forbidden?: stri
       await new Promise((r) => setTimeout(r, 250));
     }
     if (!asked) await need(home, what, 1);
+    if (isDaily(page.context())) throw signInFirst(site);
     if (!signInHere) throw new PublishStop(`${site} girişi yapılmamış. Bu Chrome penceresini kapatın, Ayarlar'daki Sosyal medya hesapları bölümünden giriş yapın, sonra Yeniden dene'ye basın.`, true);
     await toFront(page);
     report(`Açılan Chrome penceresinde ${site} hesabınıza giriş yapın; sonra kendiliğinden devam eder`, true);
@@ -396,6 +401,10 @@ export const launchChrome: Launch = async () => {
 
 /** Shows the tab and puts its window before all others. */
 export async function toFront(page: Page): Promise<void> {
+  if (isDaily(page.context())) {
+    await dailyToFront(page.context());
+    return raiseChrome(null);
+  }
   await page.bringToFront();
   if (visible.has(page.context())) await raiseChrome(chromeProfile());
 }
@@ -440,9 +449,11 @@ export function createPublisher(config: PublishConfig, launch: Launch = launchCh
           if (OFFLINE.test(String(error)) || (error instanceof PublishStop && error.final) || page.isClosed() || !decide || !canUseAi(job.platform, kind, job.files.length)) throw error;
           log("warn", "publish.ai_takes_over", { share: job.shareId, error: String((error as Error).message ?? error).slice(0, 500) });
           report("Sayfa beklenenden farklı, yapay zeka devraldı");
-          const again = await page.context().newPage();
-          await page.close();
-          page = again;
+          if (!isDaily(page.context())) { // there it is the one tab the app may use
+            const again = await page.context().newPage();
+            await page.close();
+            page = again;
+          }
           await prepareWithAi(page, { ...job, kind }, config.ai, config, decide, report);
           coverLeft = job.cover !== null;
         }
@@ -458,6 +469,7 @@ export function createPublisher(config: PublishConfig, launch: Launch = launchCh
       const message = String((error as Error).message ?? error);
       current.state = "stopped";
       current.text = error instanceof PublishStop ? message
+        : error instanceof NoExtension ? "Chrome'daki Emlak Asistanı eklentisi cevap vermedi. Ayarlar'daki Günlük Chrome bölümünden bağlantıyı deneyin."
         : !page && /executable|not found|channel/i.test(message) ? "Google Chrome bulunamadı. Chrome kurulu olmalı."
           : !page ? "Paylaşım penceresi açılamadı. Açık kalmış bir paylaşım penceresi varsa kapatıp tekrar deneyin."
             : OFFLINE.test(message) ? "İnternet bağlantısı yok gibi görünüyor. Bağlantıyı kontrol edip Yeniden dene'ye basın."
@@ -467,6 +479,13 @@ export function createPublisher(config: PublishConfig, launch: Launch = launchCh
         await page.screenshot({ path: path.join(dataDir("logs"), `paylasim-${Date.now()}.png`), timeout: 5000 }).catch(() => {});
         // Whatever is done so far stays there for the user to go on with.
         await toFront(page).catch(() => {});
+      }
+    } finally {
+      // The tab stays with the user; the app has no hold on it any more.
+      if (context && isDaily(context)) {
+        const daily = context;
+        context = null;
+        await daily.browser()?.close().catch(() => {});
       }
     }
   }

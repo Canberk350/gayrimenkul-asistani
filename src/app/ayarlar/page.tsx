@@ -50,7 +50,7 @@ function statusOf(a: Account): { text: string; tone: "ok" | "bad" | "off" } {
 
 export default function SettingsPage() {
   const [accounts, setAccounts] = useState<Account[] | null>(null);
-  const [social, setSocial] = useState<{ accounts: SocialAccount[]; open: boolean; chrome: boolean } | null>(null);
+  const [social, setSocial] = useState<{ accounts: SocialAccount[]; open: boolean; chrome: boolean; daily: boolean } | null>(null);
   const [app, setApp] = useState<AppInfo | null>(null);
   const [sessions, setSessions] = useState<SessionSummary[]>([]);
   const [today, setToday] = useState<string | null>(null);
@@ -89,12 +89,26 @@ export default function SettingsPage() {
     return () => clearInterval(timer);
   }, [loadSocial]);
 
+  async function chromeAction(action: { action: string; on?: boolean }, done: string) {
+    setWorking("daily");
+    try {
+      const response = await fetch("/api/social", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(action) });
+      const body = await response.json();
+      notify(response.ok ? done : body.error ?? "Olmadı.", "action");
+    } catch {
+      notify("Uygulamaya ulaşılamadı.", "action");
+    } finally {
+      setWorking(null);
+      loadSocial();
+    }
+  }
+
   async function openSite(account: SocialAccount) {
     setWorking(account.id);
     try {
       const response = await fetch("/api/social", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ id: account.id }) });
       const body = await response.json();
-      notify(response.ok ? `${account.label} ayrı bir Chrome penceresinde açıldı. Girişi yapın, bitince o pencereyi kapatın.` : body.error ?? "Açılamadı.", "action");
+      notify(response.ok ? social?.daily ? `${account.label} Chrome'da açıldı.` : `${account.label} ayrı bir Chrome penceresinde açıldı. Girişi yapın, bitince o pencereyi kapatın.` : body.error ?? "Açılamadı.", "action");
     } catch {
       notify("Uygulamaya ulaşılamadı.", "action");
     } finally {
@@ -298,7 +312,9 @@ export default function SettingsPage() {
           <section>
             <h2 className="section-title">Sosyal medya hesapları</h2>
             <p className="muted section-lead">
-              Paylaşımlar buradaki hesaplarla hazırlanır. Giriş, uygulamaya ait ayrı bir Chrome penceresinde yapılır; her zamanki Chrome&apos;unuz etkilenmez.
+              {social?.daily
+                ? "Paylaşımlar her zamanki Chrome'unuzda, orada giriş yaptığınız hesaplarla hazırlanır. "
+                : "Paylaşımlar buradaki hesaplarla hazırlanır. Giriş, uygulamaya ait ayrı bir Chrome penceresinde yapılır; her zamanki Chrome'unuzdaki girişler burada geçmez. "}
               Şifrenizi uygulama görmez ve saklamaz. Paylaş tuşuna her zaman siz basarsınız.
             </p>
             {social && !social.chrome && (
@@ -308,13 +324,41 @@ export default function SettingsPage() {
               </div>
             )}
             {social?.open && <p className="share-warning">Paylaşım penceresi açık. İşiniz bitince o Chrome penceresini kapatın; durum burada görünür.</p>}
+            {social?.chrome && (
+              <article className={`card tone-${social.daily ? "ok" : "off"} daily-chrome`}>
+                <header className="card-head"><div><h3>Günlük Chrome</h3></div></header>
+                {social.daily ? (
+                  <>
+                    <p className="state state-ok"><span className="dot" aria-hidden /> Bağlı</p>
+                    <div className="card-actions">
+                      <button className="ghost" disabled={working === "daily"} onClick={() => chromeAction({ action: "daily", on: true }, "Bağlantı çalışıyor.")}>Bağlantıyı dene</button>
+                      <button className="ghost" disabled={working === "daily"} onClick={() => chromeAction({ action: "daily", on: false }, "Paylaşımlar yine ayrı Chrome penceresinde hazırlanacak.")}>Ayrı pencereye dön</button>
+                    </div>
+                  </>
+                ) : (
+                  <>
+                    <p className="muted small">Paylaşımlar, her gün kullandığınız ve zaten giriş yaptığınız Chrome&apos;da hazırlansın. Bir kez kurulur:</p>
+                    <ol className="share-steps">
+                      <li>Chrome&apos;u açın, adres çubuğuna <strong>chrome://extensions</strong> yazıp Enter&apos;a basın.</li>
+                      <li>Sağ üstteki <strong>Geliştirici modu</strong>&apos;nu açın.</li>
+                      <li><strong>Paketlenmemiş öğe yükle</strong>&apos;ye basıp uygulama klasöründeki <strong>chrome-eklentisi</strong> klasörünü seçin.</li>
+                      <li>Buraya dönüp <strong>Bağlan</strong>&apos;a basın.</li>
+                    </ol>
+                    <div className="card-actions">
+                      <button className="primary" disabled={working === "daily"} onClick={() => chromeAction({ action: "daily", on: true }, "Bağlandı. Paylaşımlar artık günlük Chrome'unuzda hazırlanacak.")}>{working === "daily" ? "Bağlanıyor" : "Bağlan"}</button>
+                      <button className="ghost" onClick={() => chromeAction({ action: "extension" }, "Klasör açıldı.")}>Klasörü göster</button>
+                    </div>
+                  </>
+                )}
+              </article>
+            )}
             <div className="cards">
               {social?.accounts.map((a) => {
                 const tone = a.signedIn === null ? "off" : a.signedIn ? "ok" : "bad";
                 return (
                   <article key={a.id} className={`card tone-${tone}`}>
                     <header className="card-head"><div><h3>{a.label}</h3></div></header>
-                    <p className={`state state-${tone}`}><span className="dot" aria-hidden /> {a.signedIn ? "Giriş yapılmış" : a.signedIn === false ? "Giriş gerekli" : social.open ? "Pencere kapanınca görünür" : "Açınca görünür"}</p>
+                    <p className={`state state-${tone}`}><span className="dot" aria-hidden /> {a.signedIn ? "Giriş yapılmış" : a.signedIn === false ? "Giriş gerekli" : social.daily ? "Chrome'unuzdaki girişle çalışır" : social.open ? "Pencere kapanınca görünür" : "Açınca görünür"}</p>
                     <p className="muted small">{a.use}</p>
                     <div className="card-actions">
                       <button className={a.signedIn ? "ghost" : "primary"} disabled={working === a.id} onClick={() => openSite(a)}>{a.signedIn ? "Aç ya da hesap değiştir" : a.signedIn === null ? "Aç" : "Giriş yap"}</button>

@@ -494,3 +494,4 @@ button:disabled { opacity: 0.45; cursor: not-allowed; }
 .cover-strip:focus-within .cover-window { box-shadow: 0 0 0 4px var(--green); }
 .share-video { display: grid; gap: 6px; font-weight: 600; }
 .phone-form { display: flex; gap: 10px; max-width: 420px; }
+.daily-chrome { margin-bottom: 14px; }

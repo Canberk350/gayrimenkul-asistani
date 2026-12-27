@@ -14,7 +14,7 @@ Add-Type -Namespace Emlak -Name Front -MemberDefinition '
 [DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(IntPtr h, IntPtr p);
 [DllImport("user32.dll")] public static extern bool AttachThreadInput(uint a, uint b, bool on);
 [DllImport("kernel32.dll")] public static extern uint GetCurrentThreadId();'
-$own = Get-CimInstance Win32_Process -Filter "Name='chrome.exe'" | Where-Object { $_.CommandLine -and $_.CommandLine.Contains($env:EMLAK_PROFILE) -and $_.CommandLine -notmatch '--type=' } | Select-Object -First 1
+$own = Get-CimInstance Win32_Process -Filter "Name='chrome.exe'" | Where-Object { $_.CommandLine -and $_.CommandLine -notmatch '--type=' -and $(if ($env:EMLAK_PROFILE) { $_.CommandLine.Contains($env:EMLAK_PROFILE) } else { $_.CommandLine -notmatch '--user-data-dir' }) } | Select-Object -First 1
 if (-not $own) { exit 1 }
 $h = (Get-Process -Id $own.ProcessId).MainWindowHandle
 if ($h -eq [IntPtr]::Zero) { exit 1 }
@@ -27,11 +27,11 @@ $joined = $there -ne 0 -and $there -ne $me -and [Emlak.Front]::AttachThreadInput
 try { [void][Emlak.Front]::BringWindowToTop($h); [void][Emlak.Front]::SetForegroundWindow($h) }
 finally { if ($joined) { [void][Emlak.Front]::AttachThreadInput($me, $there, $false) } }`;
 
-/** Puts the Chrome window of this profile before all others. Never fails: the page is ready all the same. */
-export function raiseChrome(profile: string): Promise<void> {
+/** Puts the Chrome window of this profile (null = the everyday one) before all others. Never fails: the page is ready all the same. */
+export function raiseChrome(profile: string | null): Promise<void> {
   return new Promise((resolve) => {
     const ps = spawn("powershell.exe", ["-NoProfile", "-NonInteractive", "-EncodedCommand", Buffer.from(SCRIPT, "utf16le").toString("base64")], {
-      windowsHide: true, stdio: "ignore", timeout: 10_000, env: { ...process.env, EMLAK_PROFILE: profile },
+      windowsHide: true, stdio: "ignore", timeout: 10_000, env: { ...process.env, EMLAK_PROFILE: profile ?? "" },
     });
     ps.on("error", () => resolve());
     ps.on("close", () => resolve());

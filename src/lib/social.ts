@@ -66,6 +66,16 @@ export function chromePath(): string | null {
   return roots.map((r) => path.join(r, "Google", "Chrome", "Application", "chrome.exe")).find(existsSync) ?? null;
 }
 
+/** In everyday Chrome the app cannot tell, and need not: the user sees it there. */
+export function dailyAccounts(sites = loadSocial()): { accounts: SocialAccount[]; open: boolean; chrome: boolean } {
+  return { accounts: Object.entries(sites).map(([id, s]) => ({ id, label: s.label, use: s.use, signedIn: null })), open: false, chrome: chromePath() !== null };
+}
+
+export const socialUrl = (id: string): string | null => {
+  const sites = loadSocial();
+  return Object.hasOwn(sites, id) ? sites[id].url : null;
+};
+
 /** Opens the site in an ordinary window of the profile. False if there is no such site or no Chrome. */
 export function openSocial(id: string): boolean {
   const sites = loadSocial();

@@ -8,8 +8,9 @@
 
 ### Denenecek siteler
 
-- [ ] **YouTube.** Önce Ayarlar'dan giriş (Canberk).
-  - [ ] Video ve Shorts: başlık, açıklama, "çocuklara özel değil", "Herkese açık"; Yayınla'da duruyor mu?
+- [ ] **Günlük Chrome eklentisi.** Kurulum, bağlantı, sonra her site bu yolla yeniden: Instagram, Facebook, YouTube.
+- [ ] **YouTube.** Shorts ayrı pencerede Yayınla'ya kadar denendi (27 Aralık, 21 sn).
+  - [ ] Normal video: başlık, açıklama, "çocuklara özel değil", "Herkese açık"; Yayınla'da duruyor mu?
   - [ ] Kapak ekleniyor mu? Kanalın telefonu doğrulanmamışsa "kapağı siz seçin" diyor mu?
   - [ ] Etiket önerisi listesi düğmelerin üstünü kapatıyor mu?
   - [ ] Denemeden kalan taslağı Canberk YouTube Studio'dan siler.
@@ -132,7 +133,7 @@ Gereken hazırlık: her paylaşımın yayın bağlantısı saklanmalı (bugün s
 
 ### Kurulum ve güncelleme
 - [ ] Temiz bir Windows'ta baştan sona kurulum.
-- [ ] Babamın bilgisayarında kurulum, yeniden başlatınca kısayol, güncellemeden sonra eski sohbetler.
+- [ ] Babamın bilgisayarında kurulum (Chrome eklentisi dahil), yeniden başlatınca kısayol, güncellemeden sonra eski sohbetler.
 - [ ] İnternet elle kesilerek sohbet.
 
 ### Video

@@ -1,4 +1,5 @@
 import { lookup } from "node:dns/promises";
+import { NoExtension, connectDailyChrome } from "./daily-chrome";
 import { existsSync, mkdirSync, readFileSync, writeFileSync, statSync } from "node:fs";
 import path from "node:path";
 import type { AppConfig } from "./config";
@@ -144,6 +145,7 @@ const BROWSER_ANSWER_MS = 25_000;
 const SELECTION_KEY = "selection";
 const NAMES_KEY = "listing_labels";
 /** The adviser's own number: the only one that may stand in a public text without being typed in the chat. */
+const DAILY_KEY = "chrome.daily";
 const PHONE_KEY = "agent.phone";
 const MAX_LISTING_NAME = 80;
 const TEXT_ATTACHMENT = /\.(txt|md|csv|json|html?)$/i;
@@ -339,7 +341,7 @@ export function createChatService(deps: ChatDeps) {
   const { config } = deps;
   const platforms = loadPlatforms();
   const opener = deps.opener ?? openInWindows;
-  const publisher = deps.publisher ?? createPublisher(loadPublishConfig(), launchChrome, decideInBrowser);
+  const publisher = deps.publisher ?? createPublisher(loadPublishConfig(), () => (dailyChrome() ? connectDailyChrome() : launchChrome()), decideInBrowser);
   // With its own opener (tests) nothing is typed into the real WhatsApp.
   const attacher = deps.attacher ?? (deps.opener ? undefined : createAttacher());
   const videoConfig = loadVideoConfig();
@@ -368,6 +370,23 @@ export function createChatService(deps: ChatDeps) {
       log("warn", "browser_ai.failed", { provider: id, kind });
     }
     throw new PublishStop("Yapay zeka şu an cevap vermiyor. Aşağıdaki adımlarla kendiniz tamamlayın.");
+  }
+
+  /** Shares are prepared in the user's everyday Chrome, through the app's extension. On once the extension has answered. */
+  function dailyChrome(): boolean {
+    return getSetting<boolean>(deps.db, DAILY_KEY) === true;
+  }
+  async function setDailyChrome(on: boolean): Promise<void> {
+    if (publisher.status()?.state === "running") throw new UserError("Bir paylaşım dolduruluyor. Bitmesini bekleyin.");
+    if (on) {
+      try {
+        await (await connectDailyChrome()).browser()?.close();
+      } catch (error) {
+        log("warn", "daily_chrome.no_answer", { error: String(error).slice(0, 300) });
+        throw new UserError(error instanceof NoExtension && error.message === "chrome" ? "Google Chrome bulunamadı. Chrome kurulu olmalı." : "Eklenti cevap vermedi. Adımları kontrol edip yeniden deneyin.");
+      }
+    }
+    setSetting(deps.db, DAILY_KEY, on);
   }
 
   /** The sign-in window and the form window share a profile. A prepared post is never closed on the user. */
@@ -1217,7 +1236,7 @@ export function createChatService(deps: ChatDeps) {
     return true;
   }
 
-  return { state, newChat, chooseCustomer, officeInfo, nameListing, setAgentPhone, keepUploads, send, retry, runMoves, startShare, openShare, settleShare, shareVideos, changeShareVideo, shareFile, shareCover, publishStatus, needShareWindowClosed, videoInfo, startVideo, cancelVideo, stop, activity, isBusy, selection, setSelection };
+  return { state, newChat, chooseCustomer, officeInfo, nameListing, setAgentPhone, keepUploads, send, retry, runMoves, startShare, openShare, settleShare, shareVideos, changeShareVideo, shareFile, shareCover, publishStatus, dailyChrome, setDailyChrome, needShareWindowClosed, videoInfo, startVideo, cancelVideo, stop, activity, isBusy, selection, setSelection };
 }
 
 export type ChatService = ReturnType<typeof createChatService>;

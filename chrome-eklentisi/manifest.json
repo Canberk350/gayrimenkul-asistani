@@ -1,0 +1,17 @@
+{
+  "manifest_version": 3,
+  "name": "Emlak Asistanı",
+  "version": "1.0.0",
+  "description": "Hazırladığınız paylaşımı bu Chrome'da doldurur ve Paylaş'tan önce durur. Yalnızca kendi açtığı sekmede çalışır.",
+  "minimum_chrome_version": "125",
+  "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAs1pWHjzujtSde/sJuiwdYz9AqthtfRqSp6sn+1AGJDB1Jw9GUX4cslh9499oj7JrxHc082LnkK4rKxcVS5IM+hWmzNBT7GS2tf01zHGlk1EZZRwOdZVKwHfXu7cIwjdcTL9IyXScQ66OXmF1MvGETxlqsuSkIxA4HCqVCScAAk0QVAL1LEYflVQY8MElf9z3GBMW3IS6xaKyR9G4XVOU2kaQLWGHLZSugtjKgj3K0JkRmFBIGMwhM8mBjra9OpinoZAisS0yTK6aDajmnLXPtzGPrkeNtCKubYzZuNEblsJ9gPsMI5Uoxd+o0bSLg+5/9fmZBOCwZGB2aMRRRKetJwIDAQAB",
+  "permissions": [
+    "debugger"
+  ],
+  "host_permissions": [
+    "http://127.0.0.1/*"
+  ],
+  "icons": {
+    "128": "icon.png"
+  }
+}

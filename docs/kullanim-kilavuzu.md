@@ -26,7 +26,7 @@ Asistan bilmediği bilgiyi (fiyat, metrekare, kat…) uydurmaz, size sorar. Bilm
 1. Yukarıdaki **Paylaşım hazırla** düğmesine basın. İlanı, videoyu ya da fotoğrafı (ilan kartı) ve nerede paylaşacağınızı seçin.
 2. Asistan yazınca cevabın altında kart çıkar. Kartta videonun ya da fotoğrafın kendisi, metin ve sırayla ne olacağı görünür. **Yazıyı değiştir** ile metni düzeltin; video paylaşırken alttaki şeritte **beyaz çerçeveyi sağa sola kaydırıp** kapağı seçin, büyük resim kapağın kendisidir.
 3. **Paylaşıma ilerle**'ye basın. Siz basmadan hiçbir sayfa açılmaz.
-4. Instagram, Facebook, YouTube ve LinkedIn'de ayrı bir Chrome penceresi açılır; dosya ve metin kendiliğinden eklenir. Karttan ne yapıldığını izleyebilirsiniz. Sayfa değişmişse yapay zeka yolu kendisi arar; bu 1-2 dakika sürebilir, o pencereye dokunmayın.
+4. Instagram, Facebook, YouTube ve LinkedIn'de ayrı bir Chrome penceresi (Ayarlar'da **Günlük Chrome** bağlıysa kendi Chrome'unuzda yeni bir sekme) açılır; dosya ve metin kendiliğinden eklenir. Karttan ne yapıldığını izleyebilirsiniz. Sayfa değişmişse yapay zeka yolu kendisi arar; bu 1-2 dakika sürebilir, o pencereye dokunmayın.
 5. Bitince Chrome öne gelir. Kontrol edin, eksik kalan varsa tamamlayın ve **Paylaş**'a (varsa önce **İleri**'ye) siz basın.
 
 **Yanlış video seçildiyse:** karttaki **Bu ilanın videoları** listesinden doğrusunu seçin.
