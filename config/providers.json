@@ -225,7 +225,9 @@
       "label": "Grok",
       "command": "grok",
       "fillsForms": false,
-      "note": "web_search aracın varsa internette arama yapabilirsin; yoksa arama aracı arama, elindeki bilgiyle yaz. Aramayı yalnızca genel bilgi için kullan: semt, ulaşım, piyasa, güncel etiketler. Aramaya müşteri adı, telefon, açık adres, kimlik ya da tapu bilgisi yazma. Hesaplara giremez, sayfa açamaz, form dolduramazsın.",
+      "areas": ["desktop"],
+      "proposesFileWork": false,
+      "note": "web_search aracın varsa internette arama yapabilirsin; yoksa arama aracı arama, elindeki bilgiyle yaz. Aramayı yalnızca genel bilgi için kullan: semt, ulaşım, piyasa, güncel etiketler. Aramaya müşteri adı, telefon, açık adres, kimlik ya da tapu bilgisi yazma. Hesaplara giremez, sayfa açamaz, form dolduramazsın. Dosya taşıyamaz, silemez, değiştiremezsin: `taşı`, `sil`, `değiştir` ve `işlem: bitti` bloklarını yazma; istenirse danışmana üstten Gemini'yi ya da ChatGPT'yi seçmesini söyle. Masaüstündeki dosyaları yalnızca okursun. Yeni dosyayı `dosya:` bloğuyla verebilirsin.",
       "timeoutMs": 300000,
       "args": [
         "-p",

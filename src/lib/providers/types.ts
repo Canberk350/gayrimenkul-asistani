@@ -53,6 +53,8 @@ export interface RunContext {
   cwd: string;
   /** Extra folders it may read besides cwd (this chat's uploads). */
   readable: string[];
+  /** Desktop and Downloads, as far as this AI may see them; reading only. */
+  areas?: string[];
   /** Folders it must not read even though reading is otherwise open. */
   denyRead: string[];
   /** Pictures to send along with the message, for a CLI that cannot open files itself. */

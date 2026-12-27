@@ -164,17 +164,23 @@ export function addEvent(db: Db, sessionId: number | null, type: string, detail:
   ).run({ sessionId, type, detail: JSON.stringify(detail), at: new Date().toISOString() });
 }
 
-/** One line of a move list; the list belongs to the answer that proposed it. Paths are inside the office. */
+/** One line of a list of file work; the list belongs to the answer that proposed it. Paths as in moves.ts. */
 export interface FileMove {
+  operation: "move" | "recycle" | "change";
+  note: string | null;
+  /** The whole text of a changed file. */
+  before_text: string | null;
+  after_text: string | null;
   id: number;
   message_id: number;
   from_path: string;
-  to_path: string;
+  /** Only when moving. */
+  to_path: string | null;
   status: "proposed" | "done" | "undone" | "failed";
 }
 
 const batchOf = (messageId: number) => `msg-${messageId}`;
-const MOVE_COLUMNS = "id, CAST(substr(batch_id, 5) AS INTEGER) AS message_id, from_path, to_path, status";
+const MOVE_COLUMNS = "id, CAST(substr(batch_id, 5) AS INTEGER) AS message_id, operation, from_path, to_path, note, before_text, after_text, status";
 
 export function addMoves(db: Db, messageId: number, moves: { from: string; to: string }[]): void {
   const insert = db.prepare(
@@ -184,14 +190,30 @@ export function addMoves(db: Db, messageId: number, moves: { from: string; to: s
   db.transaction(() => moves.forEach((m) => insert.run(batchOf(messageId), m.from, m.to, at)))();
 }
 
+export function addDeletes(db: Db, messageId: number, items: { from: string; note: string }[]): void {
+  const insert = db.prepare(
+    "INSERT INTO file_operations (batch_id, operation, from_path, note, status, created_at) VALUES (?, 'recycle', ?, ?, 'proposed', ?)",
+  );
+  const at = new Date().toISOString();
+  db.transaction(() => items.forEach((i) => insert.run(batchOf(messageId), i.from, i.note, at)))();
+}
+
+export function addChanges(db: Db, messageId: number, items: { from: string; before: string; after: string }[]): void {
+  const insert = db.prepare(
+    "INSERT INTO file_operations (batch_id, operation, from_path, before_text, after_text, status, created_at) VALUES (?, 'change', ?, ?, ?, 'proposed', ?)",
+  );
+  const at = new Date().toISOString();
+  db.transaction(() => items.forEach((i) => insert.run(batchOf(messageId), i.from, i.before, i.after, at)))();
+}
+
 export function messageMoves(db: Db, messageId: number): FileMove[] {
-  return db.prepare(`SELECT ${MOVE_COLUMNS} FROM file_operations WHERE batch_id = ? AND operation = 'move' ORDER BY id`)
+  return db.prepare(`SELECT ${MOVE_COLUMNS} FROM file_operations WHERE batch_id = ? AND operation <> 'copy' ORDER BY id`)
     .all(batchOf(messageId)) as FileMove[];
 }
 
 export function sessionMoves(db: Db, sessionId: number): FileMove[] {
   return db.prepare(
-    `SELECT ${MOVE_COLUMNS} FROM file_operations WHERE operation = 'move'
+    `SELECT ${MOVE_COLUMNS} FROM file_operations WHERE operation <> 'copy'
      AND batch_id IN (SELECT 'msg-' || id FROM messages WHERE session_id = ?) ORDER BY id`,
   ).all(sessionId) as FileMove[];
 }

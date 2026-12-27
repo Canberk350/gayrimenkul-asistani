@@ -10,6 +10,7 @@
   "inlineTextMaxChars": 40000,
   "uploadMaxBytes": 524288000,
   "denyRead": [
+    "{app}",
     "{home}\\.codex",
     "{home}\\.grok",
     "{home}\\.gemini",

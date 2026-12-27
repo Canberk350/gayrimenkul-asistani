@@ -396,6 +396,10 @@ button:disabled { opacity: 0.45; cursor: not-allowed; }
 .move-status { margin-left: 10px; font-size: 14px; font-weight: 600; color: var(--muted); }
 .move-status.done { color: var(--green); }
 .move-status.failed { color: var(--red); }
+.change-text { margin-top: 6px; font-size: 15px; }
+.change-text summary { cursor: pointer; }
+.change-text p { margin: 8px 0 2px; font-weight: 600; }
+.change-text pre { margin: 0; max-height: 220px; overflow: auto; white-space: pre-wrap; font: inherit; }
 .move-actions { display: flex; flex-wrap: wrap; gap: 10px; }
 
 .saved-title .share-platform { color: var(--ink); font-size: 18px; }

@@ -1,5 +1,12 @@
 # İlerleme
 
+## Masaüstü ve İndirilenler (27 Aralık 2026)
+
+- Gemini ve GPT iki klasörü görüyor; taşıma, ad değiştirme, silme ve metin değiştirme önerisi onaydan sonra uygulama tarafından yapılıyor (`src/lib/moves.ts`, `areas.ts`, `recycle.ts`, şema 9). Hepsi geri alınabiliyor.
+- Grok yalnızca masaüstünü okuyor; İndirilenler ona kapalı, dosya işlemi önerileri kodla atılıyor (`config/providers.json`: `areas`, `proposesFileWork`).
+- Ofis klasöründe silme ve içerik değiştirme yok. Uygulamanın ve ofisin kendi klasörü "Masaüstü/..." yoluyla taşınamaz, silinemez.
+- Klasör listesi yalnızca mesaj masaüstü, indirilenler ya da silmeyle ilgiliyse gönderiliyor (en yeni 150 satır).
+
 ## Faz 8: Raporlar ve arama (26 Aralık 2026)
 
 - **Arama** (`src/lib/search.ts`, şema 8, FTS5): soldaki kutu ilanlarda, mesajlarda ve yapılan işlerde arıyor. I/ı/İ/i ve ş/s, ğ/g gibi harfler aynı sayılıyor. Dizin veritabanı tetikleyicileriyle güncel kalıyor.

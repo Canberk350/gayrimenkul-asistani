@@ -98,7 +98,7 @@ describe("move lists", () => {
     expect(state.moves).toMatchObject([{ message_id: answer.id, status: "proposed", to_path: `${ACTIVE}/SERKAN KANAT` }]);
     expect(existsSync(at("MÜŞTERİLER/SERKAN KANAT"))).toBe(true);
 
-    const moved = chat.runMoves(answer.id, "apply");
+    const moved = await chat.runMoves(answer.id, "apply");
     expect(moved.moveErrors).toEqual([]);
     expect(moved.customer).toBe("İLANLAR/AKTİF İLANLAR/SERKAN KANAT");
     expect(read(`${ACTIVE}/SERKAN KANAT/EVRAKLAR/tapu.pdf`)).toBe("serkan");
@@ -109,11 +109,11 @@ describe("move lists", () => {
     expect(chat.nameListing(active, "  Osmanlar   Arsa ").labels[active].title).toBe("Osmanlar Arsa");
     expect(() => chat.nameListing("REYHAN ÇELİK", "x")).toThrow(/bulunamadı/);
 
-    const back = chat.runMoves(answer.id, "undo");
+    const back = await chat.runMoves(answer.id, "undo");
     expect(back.moves[0].status).toBe("undone");
     expect(back.customer).toBe("SERKAN KANAT");
     expect(read("MÜŞTERİLER/SERKAN KANAT/EVRAKLAR/tapu.pdf")).toBe("serkan");
-    chat.runMoves(answer.id, "apply");
+    await chat.runMoves(answer.id, "apply");
     expect(chat.officeInfo().labels[active].title).toBe("Osmanlar Arsa");
   });
 
