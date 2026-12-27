@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="tr">
+<meta charset="utf-8">
+<title>Sahte WhatsApp Web (deneme)</title>
+<style>
+  body { margin: 0; font: 15px system-ui; } main { position: relative; height: 560px; } button, [role=button], [role=menuitem] { padding: 8px; margin: 4px; }
+  #over { position: absolute; inset: 0; background: #eee; } [contenteditable] { min-height: 60px; width: 300px; background: #fff; border: 1px solid #ccc; white-space: pre-wrap; }
+</style>
+<header><button aria-label="Durum" id="status">◯</button></header>
+<main id="main"></main><p style="color:#999">Bu gerçek WhatsApp değil, yerel bir deneme sayfasıdır. Düğme adları ve tuzaklar 27 Aralık 2026'da gerçek sayfadan alındı.</p>
+<script>
+// / a chat, whose own file field makes stickers and whose Gönder stays under the photo; ?ana=1 the home page, with "Belgeyi gönder"; ?buyuk=1 refuses the file; ?yukleniyor=1 first a window with only "İptal"
+const q = new URLSearchParams(location.search), $ = (s) => document.querySelector(s);
+const send = (o) => fetch("/olay", { method: "POST", body: JSON.stringify(o) });
+function pick() {
+  const input = Object.assign(document.createElement("input"), { type: "file", multiple: true });
+  input.onchange = () => {
+    if (q.has("buyuk")) return void $("#main").insertAdjacentHTML("beforeend", `<div role="alert">Yüklemeye çalıştığınız 1 video, izin verilen 10 MB limitinden büyük.</div>`);
+    send({ files: [...input.files].map((f) => f.name) });
+    setTimeout(() => {
+      $("#main").insertAdjacentHTML("beforeend", `<div id="over"><button aria-label="Kapat">x</button><canvas width="300" height="200"></canvas>
+        <div contenteditable="true" role="textbox" id="text" aria-label="Bir mesaj yazın"></div><div role="button" id="go" aria-label="Seçilen ${input.files.length} öğeyi gönder">➤</div></div>`);
+      $("#text").oninput = () => send({ caption: $("#text").innerText });
+      $("#go").onclick = () => send({ share: true });
+    }, 300);
+  };
+  input.click();
+}
+if (q.has("ana")) $("#main").innerHTML = `<input type="file" hidden multiple><button>Belgeyi gönder</button>`;
+else {
+  $("#main").innerHTML = `<section><footer><div><input type="file" id="sticker" hidden accept="image/*"><button aria-label="Ekle" id="add">+</button>
+    <div contenteditable="true" role="textbox" id="chat" aria-label="Bir mesaj yazın"></div><button aria-label="Gönder" id="now">➤</button></div></footer></section><div id="menu"></div>`;
+  $("#sticker").onchange = () => send({ sticker: true });
+  $("#now").onclick = () => send({ share: true });
+  $("#add").onclick = () => setTimeout(() => { $("#menu").innerHTML = `<div role="menuitem">Belge</div><div role="menuitem" id="photos">Fotoğraflar ve Videolar</div>`; $("#photos").onclick = pick; }, 300);
+}
+if (q.has("yukleniyor")) {
+  document.body.insertAdjacentHTML("beforeend", `<div role="dialog" id="wait">Sohbet başlatılıyor<button>İptal</button></div>`);
+  setTimeout(() => { $("#wait").remove(); $("#chat").innerText = q.get("yukleniyor"); }, 1800);
+}
+$("#status").onclick = () => setTimeout(() => { $("#main").innerHTML = `<button id="photos">Fotoğraf ve video</button>`; $("#photos").onclick = pick; }, 300);
+</script>
+</html>

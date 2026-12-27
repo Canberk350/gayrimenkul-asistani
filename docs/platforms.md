@@ -19,8 +19,8 @@ Gönderi ve reels için uygulama, onaydan sonra formu ayrı bir Chrome penceresi
 | Instagram hikaye | Hayır. Girişli hesapta menüde yok, `instagram.com/create/story` ana sayfaya dönüyor (bakıldı). Kaynaklar Meta Business Suite'te var diyor | Business Suite'i açıyor |
 | Facebook gönderi | Evet | Formu dolduruyor (gerçek hesapta denendi) |
 | Facebook hikaye, Reels | `/stories/create` ve `/reels/create` adresleri var (olmayan adres 404 veriyor). Hikaye sayfası video da kabul ediyor görünüyor; yalnızca fotoğrafla denendi | Formu dolduruyor (gerçek hesapta denendi) |
-| LinkedIn gönderi | Evet, en çok 20 fotoğraf | Formu dolduruyor, en çok 9 dosya (gerçek sayfada denenmedi) |
-| YouTube video, Shorts | Evet. Dik ya da kare ve en çok 3 dakika olan video Shorts sayılıyor. Başlık 100, açıklama 5000 harf. Yarıda kapatılan yükleme gizli kaydediliyor | Formu Yayınla'ya kadar dolduruyor (gerçek sayfada denenmedi) |
+| LinkedIn gönderi | Evet, en çok 20 fotoğraf | Formu dolduruyor, en çok 9 dosya (27 Aralık 2026'da gerçek sayfada denendi) |
+| YouTube video, Shorts | Evet. Dik ya da kare ve en çok 3 dakika olan video Shorts sayılıyor. Başlık 100, açıklama 5000 harf. Yarıda kapatılan yükleme gizli kaydediliyor | Formu Yayınla'ya kadar dolduruyor (27 Aralık 2026'da gerçek sayfada denendi) |
 
 **Masaüstü uygulamaları:** Microsoft Store'da Instagram, Facebook ve LinkedIn var; YouTube ve Meta Business Suite bulunmadı. Uygulamaların hangi paylaşım türlerine izin verdiği denenmedi.
 

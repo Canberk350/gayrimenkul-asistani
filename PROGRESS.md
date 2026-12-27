@@ -2,6 +2,24 @@
 
 Açık işler, denenmeyenler ve sonraki fikirler: `docs/yapilacaklar.md`.
 
+## Günlük Chrome ile gerçek sitelerde deneme (27 Aralık 2026)
+
+Canberk'in hesapları, eklentiyle bağlı günlük Chrome. Hiçbir şey paylaşılmadı; her deneme son düğmede durdu.
+
+| Site | Son düğmeye kadar gelen türler (süre) |
+| --- | --- |
+| Instagram | 2 fotoğraflı gönderi (13 sn), kapaklı Reels (13 sn) |
+| Facebook | Fotoğraf (10 sn), video (9 sn), metin (10 sn), hikaye (6 sn), Reels (75 sn, yükleme uzun) |
+| YouTube | Shorts (30 sn), kapaklı yatay video (14 sn) |
+| LinkedIn | Fotoğraf (13 sn), video (17 sn), metin (16 sn). Güvenlik uyarısı çıkmadı |
+| WhatsApp Web | Yalnız metin, fotoğraflı, iki fotoğraflı ve videolu mesaj (17-18 sn); fotoğraflı ve kısa videolu Durum (11-14 sn) |
+
+- **WhatsApp Web'de yanlış "Hazır" düzeltildi.** Fotoğraf sohbetteki çıkartma alanına gidiyordu; Durum'da ana sayfadaki "Belgeyi gönder" son düğme sanılıyordu. Artık dosya yolu sabit adımla açılıyor (`config/publish.json` → `attach`), üstü örtülü düğmeler sayılmıyor ve dosya ekranda görünmeden "Hazır" denmiyor. Yapay zeka yalnızca bu yol tutmazsa soruluyor.
+- **Durum videosu en çok 10 MB** (WhatsApp Web'in sınırı). Sitenin uyarısı kartta gösteriliyor.
+- **Facebook'un "Anında ilet bildirimleri isteği" penceresi** formu örtüyordu; izin verilmeden kapatılıyor (`notes`).
+- Instagram açıklama kutusu İngilizce sayfada, LinkedIn'de "Medya" düğmesi adıyla bulunuyor.
+- **Denenmedi:** uygulamanın kendi kartından, Meta Business Suite (Instagram hikaye), MyRemax.
+
 ## Masaüstü ve İndirilenler (27 Aralık 2026)
 
 - Gemini ve GPT iki klasörü görüyor; taşıma, ad değiştirme, silme ve metin değiştirme önerisi onaydan sonra uygulama tarafından yapılıyor (`src/lib/moves.ts`, `areas.ts`, `recycle.ts`, şema 9). Hepsi geri alınabiliyor.
@@ -18,7 +36,7 @@ Açık işler, denenmeyenler ve sonraki fikirler: `docs/yapilacaklar.md`.
 - **Ayarlar → Günlük Chrome:** kurulum adımları ve **Bağlan**. Eklenti cevap verirse açılır (`chrome.daily`); vermezse eski ayrı pencere kullanılmaya devam eder.
 - Chrome eklentinin program tarafından yüklenmesine izin vermiyor; bir kez elle yükleniyor (Geliştirici modu).
 - **Denendi:** geçici Chrome profilinde sahte YouTube ile (`tests/daily-chrome.test.ts`). YouTube Shorts gerçek hesapta eski ayrı pencerede Yayınla'ya kadar denendi (21 sn).
-- **Denenmedi:** gerçek günlük Chrome'da, gerçek sitelerde. LinkedIn ve WhatsApp Web hiç.
+- Gerçek sitelerdeki deneme: yukarıdaki bölüm.
 
 ## Bütün siteler Instagram gibi: son düğmeye kadar dolar (26 Aralık 2026, yalnızca `ai-media-automation`)
 
@@ -26,7 +44,6 @@ Açık işler, denenmeyenler ve sonraki fikirler: `docs/yapilacaklar.md`.
 - **Facebook:** gönderi, Reels (`reelsUrl`) ve hikaye (`storyUrl`). Üçü de gerçek hesapta Paylaş'a kadar denendi (10, 10 ve 5 sn). Hikayede metin yok.
 - **YouTube video ve Shorts:** başlık, açıklama, kapak, "çocuklara özel değil", "Herkese açık"; Yayınla'da durur. Kapak eklenemezse kullanıcıya bırakılır. Dosya seçilince kanalda gizli taslak oluşur. Google otomatik pencerede girişe izin vermediği için giriş Ayarlar'dan.
 - **LinkedIn:** metin, fotoğraflar (en çok 9) ya da video.
-- **Denenmedi:** YouTube ve LinkedIn gerçek sayfada (giriş yok); yalnızca `experiments/sahte-youtube` ve `sahte-linkedin` ile.
 - Facebook'ta "Post" düğmesi yapay zekaya da yasak (`forbidden`).
 
 ## Yazarak paylaşım denemeleri: gerçek Gemini, Instagram ve WhatsApp (26 Aralık 2026, yalnızca `ai-media-automation`)

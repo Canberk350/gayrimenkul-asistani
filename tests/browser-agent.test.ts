@@ -113,6 +113,46 @@ describe.skipIf(!CHROME)("an AI in the browser", () => {
   });
 });
 
+describe.skipIf(!CHROME)("WhatsApp Web, by its known steps", () => {
+  const caption = "Işıklı 3+1\n\nFiyat: 5 TL";
+  async function run(kind: "mesaj" | "durum", query: string, files = ["1 salon.jpg"]) {
+    const whatsapp = await startFakeInstagram(0, "sahte-whatsapp");
+    const config = { ...loadPublishConfig(), stepWaitMs: 4000 };
+    const site = config.ai.sites.whatsapp;
+    config.ai = { ...config.ai, sites: { whatsapp: { ...site, hosts: [new URL(whatsapp.url).host], pages: { [kind]: { ...site.pages[kind], url: whatsapp.url + query } } } } };
+    let asked = 0;
+    const publisher = createPublisher(config, () => chromium.launchPersistentContext(mkdtempSync(path.join(dir, "profil ")), { channel: "chrome", headless: true }), async () => (asked++, '{"yap":"dur"}'));
+    await publisher.start({ platform: "whatsapp", kind, ai: true, shareId: 1, files: files.map((f) => path.join(dir, f)), cover: null, caption, phone: "905321112233" });
+    const status = publisher.status()!;
+    await publisher.close();
+    whatsapp.close();
+    return { status, state: whatsapp.state(), asked };
+  }
+
+  it.each([["mesaj", ""], ["durum", "?ana=1"]] as const)("puts the photo and the text in the right place: %s", async (kind, query) => {
+    const { status, state, asked } = await run(kind, query);
+    expect(status.state).toBe("ready");
+    expect(state).toMatchObject({ files: ["1 salon.jpg"], shared: 0 });
+    expect(state.sticker).toBeUndefined(); // the file field lying in the chat makes stickers
+    expect(String(state.caption).replace(/\s+/g, " ").trim()).toBe(caption.replace(/\s+/g, " "));
+    expect(asked).toBe(0);
+  });
+
+  it("waits while the chat is still opening, for a message that is only a text", async () => {
+    const { status, state, asked } = await run("mesaj", "?yukleniyor={metin}", []);
+    expect(status.state).toBe("ready");
+    expect(state.shared).toBe(0);
+    expect(asked).toBe(0);
+  });
+
+  it("says why a file was refused, and never calls that ready", async () => {
+    const { status, state, asked } = await run("durum", "?ana=1&buyuk=1");
+    expect(status).toMatchObject({ state: "stopped", text: expect.stringContaining("10 MB") });
+    expect(state.shared).toBe(0);
+    expect(asked).toBe(0);
+  });
+});
+
 it("tells who is signed in from the names of cookies alone", () => {
   const profile = path.join(dir, "chrome");
   expect(socialAccounts(profile).accounts.find((a) => a.id === "instagram")?.signedIn).toBe(false);

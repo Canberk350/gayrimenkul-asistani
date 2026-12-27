@@ -18,6 +18,8 @@ export interface PublishConfig {
   loginWaitMs: number;
   stepWaitMs: number;
   uploadWaitMs: number;
+  /** Windows a site puts over its own page, e.g. asking to send notifications, and the buttons that only close them. */
+  notes: { titles: string[]; close: string[] };
   /** maxFiles: photos and videos in one post; more than that is shared by hand. */
   instagram: { url: string; kinds: string[]; maxFiles: number; names: Names };
   /** composer: how the box on the home page starts, e.g. "Ne düşünüyorsun, Ali?"; last: ends a post; share: ends a Reels video or story. */
@@ -243,7 +245,9 @@ export async function fillInstagram(page: Page, job: PublishJob, config: Publish
   };
   await forward();
 
-  const caption = names.caption.map((n) => page.getByLabel(n, { exact: true }).or(page.getByRole("textbox", { name: n, exact: true }))).reduce((a, b) => a.or(b)).first();
+  const caption = names.caption.map((n) => page.getByLabel(n, { exact: true }).or(page.getByRole("textbox", { name: n, exact: true })))
+    // Whatever it is called: the text box people type into in this window.
+    .reduce((a, b) => a.or(b), dialog.locator("[contenteditable=true][role=textbox]")).filter({ visible: true }).first();
   const coverInput = dialog.locator("input[type=file][accept*=image]:not([accept*=video])").first();
   if (job.cover) {
     report("Kapak fotoğrafı ekleniyor");
@@ -375,6 +379,31 @@ export async function fillYoutube(page: Page, job: PublishJob, config: PublishCo
   return coverLeft;
 }
 
+/**
+ * While such a window is open the page under it is locked, and nothing on it can be found. It may come
+ * at any moment, so this looks for it as long as the form is being filled. Returns how to stop.
+ */
+function closeNotes(page: Page, { titles, close }: PublishConfig["notes"]): () => void {
+  let on = true;
+  const windows = page.locator("[role=dialog], [role=alertdialog]").filter({ visible: true });
+  const has = (title: string) => page.getByRole("heading", { name: title, exact: true }).or(page.getByText(title, { exact: true }));
+  const note = titles.map((t) => windows.and(page.getByLabel(t, { exact: true })).or(windows.filter({ has: has(t) }))).reduce((a, b) => a.or(b))
+    .filter({ hasNot: page.locator("input[type=file], [contenteditable=true], textarea") }).last();
+  void (async () => {
+    while (on && !page.isClosed()) {
+      for (const name of close) {
+        const button = note.getByRole("button", { name, exact: true }).first();
+        if (on && (await button.isVisible().catch(() => false))) {
+          await safeClick(button, 1500).catch(() => {});
+          break;
+        }
+      }
+      await new Promise((r) => setTimeout(r, 500));
+    }
+  })();
+  return () => { on = false; };
+}
+
 /** Chrome could not reach the site at all. */
 const OFFLINE = /net::ERR_(INTERNET_DISCONNECTED|NAME_NOT_RESOLVED|NETWORK_CHANGED|CONNECTION|UNSAFE_PORT|ADDRESS_UNREACHABLE|TIMED_OUT|PROXY)/;
 
@@ -430,8 +459,10 @@ export function createPublisher(config: PublishConfig, launch: Launch = launchCh
 
   async function run(job: PublishJob, current: PublishStatus): Promise<void> {
     let page: Page | undefined;
+    let stopNotes = () => {};
     try {
       page = await open();
+      stopNotes = closeNotes(page, config.notes);
       await page.bringToFront();
       const site = siteOf(job.platform);
       const report: Report = (text, passing) => {
@@ -453,6 +484,8 @@ export function createPublisher(config: PublishConfig, launch: Launch = launchCh
             const again = await page.context().newPage();
             await page.close();
             page = again;
+            stopNotes();
+            stopNotes = closeNotes(page, config.notes);
           }
           await prepareWithAi(page, { ...job, kind }, config.ai, config, decide, report);
           coverLeft = job.cover !== null;
@@ -481,6 +514,7 @@ export function createPublisher(config: PublishConfig, launch: Launch = launchCh
         await toFront(page).catch(() => {});
       }
     } finally {
+      stopNotes();
       // The tab stays with the user; the app has no hold on it any more.
       if (context && isDaily(context)) {
         const daily = context;

@@ -21,7 +21,7 @@ const caption = "Bornova'da ışıklı 3+1\n\nFiyat: 5.250.000 TL\n\n#Bornova #S
 
 function publisherFor(query: string, over = {}): Publisher {
   const config = { ...loadPublishConfig(), stepWaitMs: 4000, ...over };
-  return createPublisher({ ...config, facebook: { ...config.facebook, reelsUrl: `${facebook.url}?reels=1`, storyUrl: `${facebook.url}?hikaye=1` },
+  return createPublisher({ ...config, facebook: { ...config.facebook, reelsUrl: `${facebook.url}?reels=1${query && "&bildirim=1"}`, storyUrl: `${facebook.url}?hikaye=1` },
     youtube: { ...config.youtube, url: youtube.url + query }, linkedin: { ...config.linkedin, url: linkedin.url + query } }, launch);
 }
 const job = () => ({ platform: "instagram", shareId: 1, files: [path.join(dir, "tanıtım videosu.mp4")], cover: path.join(dir, "kapak.jpg"), caption });
@@ -59,6 +59,15 @@ describe.skipIf(!CHROME)("filling the other kinds and sites", () => {
     await publisher.start({ ...job(), platform: "facebook", kind: "hikaye", files: photos().slice(0, 1), cover: null });
     expect(publisher.status()).toMatchObject({ state: "ready" });
     expect(facebook.state()).toMatchObject({ files: ["1 salon.jpg"], shared: 0 });
+    await publisher.close();
+  });
+
+  it("closes Facebook's own notification request, without allowing it", async () => {
+    const publisher = publisherFor("?bildirim=1");
+    await publisher.start({ ...job(), platform: "facebook", kind: "reels", cover: null });
+    expect(publisher.status()).toMatchObject({ state: "ready" });
+    expect(facebook.state()).toMatchObject({ noteClosed: true, shared: 0 });
+    expect(facebook.state().allowed).toBeUndefined();
     await publisher.close();
   });
 

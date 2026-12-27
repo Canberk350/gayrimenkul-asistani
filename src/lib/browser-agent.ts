@@ -11,7 +11,14 @@ import { PublishStop, isPublishButton, safeClick, signInFirst, toFront, type Pub
 export interface AgentConfig {
   maxSteps: number;
   /** forbidden: buttons that send on this site only, e.g. "Post" on Facebook (on Instagram it opens the form). */
-  sites: Record<string, { hosts: string[]; forbidden?: string[]; pages: Record<string, { url: string; goal: string }> }>;
+  sites: Record<string, { hosts: string[]; forbidden?: string[]; pages: Record<string, AgentPage> }>;
+}
+
+export interface AgentPage {
+  url: string;
+  goal: string;
+  /** The known way to the file window: the names of each button on the way. The AI takes over when one is missing. */
+  attach?: string[][];
 }
 
 /** Sends one prompt to an AI and returns its answer. */
@@ -43,6 +50,13 @@ export const offLimits = (label: string) => sends(label) || both(label).some((l)
 async function controls(page: Page): Promise<Control[]> {
   return page.evaluate(() => {
     const shown = (el: Element) => { const r = el.getBoundingClientRect(); return r.width > 0 && r.height > 0 && getComputedStyle(el).visibility !== "hidden"; };
+    // What lies under something else cannot be used now: WhatsApp keeps the chat and its Send button under the photo.
+    // A label drawn over its own box does not count, so near relatives are allowed.
+    const covered = (el: Element) => {
+      const b = el.getBoundingClientRect();
+      const top = document.elementFromPoint(b.x + b.width / 2, b.y + b.height / 2);
+      return !!top && !top.contains(el) && !(el.parentElement?.parentElement ?? el).contains(top);
+    };
     const windows = [...document.querySelectorAll("[role=dialog]")].filter(shown);
     const area: ParentNode = windows.at(-1) ?? document;
     document.querySelectorAll("[data-emlak-no]").forEach((el) => el.removeAttribute("data-emlak-no"));
@@ -58,7 +72,7 @@ async function controls(page: Page): Promise<Control[]> {
       if (el.closest("[role=feed], [role=article], article, [role=grid], [role=row], [role=list], [role=log]")) continue;
       const label = (el.getAttribute("aria-label") ?? el.getAttribute("aria-placeholder") ?? el.getAttribute("placeholder") ?? "").trim();
       if (el.matches("input[type=file]")) { add(el, "dosya alanı", (el as HTMLInputElement).accept || "dosya"); continue; }
-      if (!shown(el)) continue;
+      if (!shown(el) || covered(el)) continue;
       if (el.matches("textarea, [contenteditable=true]")) {
         if (!/^(ara|search|yorum|comment)/i.test(label)) add(el, "metin kutusu", label.slice(0, 60), (el as HTMLTextAreaElement).value ?? (el as HTMLElement).innerText ?? "");
         continue;
@@ -71,6 +85,16 @@ async function controls(page: Page): Promise<Control[]> {
     return list;
   });
 }
+
+/** The large pictures and videos on screen: a new one is the proof that a file really went in. */
+const pictures = (page: Page) => page.evaluate(() => [...document.querySelectorAll<HTMLElement>("img, video, canvas, [style*='blob:']")].flatMap((el) => {
+  const r = el.getBoundingClientRect();
+  return r.width >= 120 && r.height >= 120 ? [`${el.tagName} ${(el as HTMLImageElement).currentSrc || el.style.backgroundImage || Math.round(r.width)}`] : [];
+})).catch(() => [] as string[]);
+
+/** A site's own passing note that a file is too large, e.g. "… izin verilen 10 MB limitinden büyük". For the user, never for the AI. */
+const refusal = (page: Page) => page.evaluate(() => [...document.querySelectorAll<HTMLElement>("[role=alert], [role=status], [role=alertdialog]")]
+  .map((el) => (el.innerText ?? "").replace(/\s+/g, " ").trim()).find((t) => /\d\s*(MB|GB)(?![a-z])/i.test(t) && t.length < 200) ?? null).catch(() => null);
 
 /** The first JSON object in an answer that names something to do. */
 export function readAction(answer: string): { yap: string; no: number; neden: string } | null {
@@ -99,14 +123,15 @@ export async function prepareWithAi(
   const password = page.locator("input[type=password]").filter({ visible: true }).first();
   const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
-  /** The page once it has stopped changing. */
+  /** The page once it has stopped changing. A window with nothing but "İptal" is only saying that it is loading. */
   const settled = async (): Promise<Control[]> => {
     let last = "";
     const deadline = Date.now() + waits.stepWaitMs;
     for (;;) {
       const now = await controls(page).catch(() => [] as Control[]); // empty while a new page loads
       const text = JSON.stringify(now);
-      if ((now.length > 0 && text === last) || Date.now() > deadline) return now;
+      const loading = now.every((c) => ["İptal", "Cancel"].includes(c.name));
+      if ((!loading && text === last) || Date.now() > deadline) return now;
       last = text;
       await sleep(400);
     }
@@ -122,18 +147,64 @@ export async function prepareWithAi(
     }
   };
 
+  const fileReport = () => report(job.files.length > 1 ? `${job.files.length} dosya ekleniyor` : "Dosya ekleniyor");
+  /** Puts the files in and waits to see them. A page may hold file fields for other things (a sticker, a document). */
+  const addFiles = async (put: () => Promise<unknown>): Promise<boolean> => {
+    fileReport();
+    const before = new Set(await pictures(page));
+    await put();
+    const deadline = Date.now() + waits.stepWaitMs;
+    while (Date.now() < deadline) {
+      if ((await pictures(page)).some((p) => !before.has(p))) return true;
+      const no = await refusal(page);
+      if (no) throw new PublishStop(`Site bu dosyayı kabul etmedi: "${no}" Daha küçük bir dosya seçin ya da bunu telefondan paylaşın.`, true);
+      await sleep(300);
+    }
+    return false;
+  };
+  /** Presses a button that should open the file window. */
+  const choose = async (no: number): Promise<boolean | null> => {
+    const chooser = page.waitForEvent("filechooser", { timeout: 5000 }).catch(() => null);
+    await safeClick(page.locator(`[data-emlak-no="${no}"]`).first(), waits.stepWaitMs, offHere);
+    const window = await chooser;
+    return window && addFiles(() => window.setFiles(job.files, { timeout: waits.uploadWaitMs }));
+  };
+  /** The known way to the files. False when a button on it is missing. */
+  const attach = async (way: string[][]): Promise<boolean> => {
+    for (const [i, names] of way.entries()) {
+      const deadline = Date.now() + waits.stepWaitMs;
+      let button: Control | undefined;
+      while (!(button = (await controls(page).catch(() => [] as Control[])).find((c) => c.type === "düğme" && !c.off && names.includes(c.name)))) {
+        if (Date.now() > deadline || await password.isVisible()) return false;
+        await sleep(400);
+      }
+      if (i === way.length - 1) return (await choose(button.no)) === true;
+      await safeClick(page.locator(`[data-emlak-no="${button.no}"]`).first(), waits.stepWaitMs, offHere);
+    }
+    return false;
+  };
+
   report("Sayfa açılıyor");
   const { origin } = new URL(start.url);
-  await page.goto(start.url.replace("{telefon}", job.phone ?? "").replace("{metin}", encodeURIComponent(job.caption)), { waitUntil: "domcontentloaded", timeout: 60_000 });
+  // With files the text belongs under them, not in the chat box behind. "commit": WhatsApp reloads itself while
+  // opening, so waiting for the document can last forever; settled() waits for the page anyway.
+  await page.goto(start.url.replace("{telefon}", job.phone ?? "").replace("{metin}", job.files.length ? "" : encodeURIComponent(job.caption)), { waitUntil: "commit", timeout: 60_000 });
 
   let filesIn = job.files.length === 0;
   let gaveUp = false;
+  let way = start.attach;
   const tried = new Set<string>();
   const done: string[] = [];
   for (let step = 0; step < config.maxSteps; step++) {
     // A sign-in page is never shown to the AI.
     if (await password.isVisible()) await signIn(async () => !(await password.isVisible()));
     if (!onSite()) throw new PublishStop(`Sayfa ${origin} dışına çıktı, durduruldu.`);
+    if (!filesIn && way) {
+      const known = way;
+      way = undefined;
+      filesIn = await attach(known);
+      if (filesIn) done.push("dosyalar eklendi");
+    }
     const list = await settled();
     if (await password.isVisible()) continue;
     const textIn = !job.caption || list.some((c) => c.type === "metin kutusu" && squash(c.value) === squash(job.caption));
@@ -143,15 +214,14 @@ export async function prepareWithAi(
     // What leaves no choice is done without asking: the only file field, then the only text box.
     const fields = list.filter((c) => c.type === "dosya alanı");
     const boxes = list.filter((c) => c.type === "metin kutusu");
-    const only = !filesIn ? (fields.length === 1 ? fields[0] : null) : !textIn && boxes.length === 1 ? boxes[0] : null;
+    // Where the way to the files is known, a file field lying around is for something else.
+    const only = !filesIn ? (fields.length === 1 && !start.attach ? fields[0] : null) : !textIn && boxes.length === 1 ? boxes[0] : null;
     if (only && !tried.has(`${only.type} ${only.name}`)) {
       tried.add(`${only.type} ${only.name}`);
       const place = page.locator(`[data-emlak-no="${only.no}"]`).first();
       if (only.type === "dosya alanı") {
-        report(job.files.length > 1 ? `${job.files.length} dosya ekleniyor` : "Dosya ekleniyor");
-        await place.setInputFiles(job.files, { timeout: waits.uploadWaitMs });
-        filesIn = true;
-        done.push("dosyalar eklendi");
+        filesIn = await addFiles(() => place.setInputFiles(job.files, { timeout: waits.uploadWaitMs }));
+        done.push(filesIn ? "dosyalar eklendi" : "tek dosya alanı denendi, dosya sayfada görünmedi; ekleme düğmesini bul");
       } else {
         report("Metin yazılıyor");
         await place.fill(job.caption, { timeout: waits.stepWaitMs });
@@ -212,17 +282,9 @@ export async function prepareWithAi(
       await target.fill(job.caption, { timeout: waits.stepWaitMs });
       done.push(`metin yazıldı ${name}`);
     } else if (answer.yap === "dosya" && control.type !== "metin kutusu" && !filesIn) {
-      report(job.files.length > 1 ? `${job.files.length} dosya ekleniyor` : "Dosya ekleniyor");
-      if (control.type === "dosya alanı") await target.setInputFiles(job.files, { timeout: waits.uploadWaitMs });
-      else {
-        const chooser = page.waitForEvent("filechooser", { timeout: 5000 }).catch(() => null);
-        await safeClick(target, waits.stepWaitMs, offHere);
-        const window = await chooser;
-        if (!window) { done.push(`${name} düğmesine basıldı, dosya penceresi açılmadı; ekranda yeni ne var bak`); continue; }
-        await window.setFiles(job.files, { timeout: waits.uploadWaitMs });
-      }
-      filesIn = true;
-      done.push("dosyalar eklendi");
+      const seen = control.type === "dosya alanı" ? await addFiles(() => target.setInputFiles(job.files, { timeout: waits.uploadWaitMs })) : await choose(control.no);
+      filesIn = seen === true;
+      done.push(filesIn ? "dosyalar eklendi" : seen === null ? `${name} düğmesine basıldı, dosya penceresi açılmadı; ekranda yeni ne var bak` : `${name} ile eklenen dosya sayfada görünmedi, başka yol dene`);
     } else if (answer.yap === "tikla" && control.type === "düğme" && !control.off) {
       if (offHere(control.name)) { done.push(`${name} yasak, basılmadı`); continue; }
       await safeClick(target, waits.stepWaitMs, offHere);

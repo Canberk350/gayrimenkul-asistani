@@ -10,7 +10,7 @@
 </style>
 <main id="main"></main><p style="color:#999">Bu gerçek Facebook değil, yerel bir deneme sayfasıdır. Düğme adları 26 Aralık 2026'da gerçek sayfadan alındı.</p>
 <script>
-// ?reels=1 and ?hikaye=1 those pages, ?giris=1 signed out, ?ileri=1 the last button is "İleri", ?bozuk=1 renamed photo button, ?takili=1 upload never ends
+// ?reels=1 and ?hikaye=1 those pages, ?giris=1 signed out, ?ileri=1 the last button is "İleri", ?bozuk=1 renamed photo button, ?takili=1 upload never ends, ?bildirim=1 Facebook's own notification request on top
 const q = new URLSearchParams(location.search), $ = (s) => document.querySelector(s);
 const send = (o) => fetch("/olay", { method: "POST", body: JSON.stringify(o) });
 const later = (f) => setTimeout(f, 300);
@@ -31,6 +31,7 @@ function composer() {
     $("#last").setAttribute("aria-disabled", "true");
     $("#file").onchange = (e) => {
       send({ files: [...e.target.files].map((f) => f.name) });
+      $("#prev").innerHTML = `<canvas width="160" height="160"></canvas>`;
       if (!q.has("takili")) setTimeout(() => $("#last").setAttribute("aria-disabled", "false"), 600);
     };
   });
@@ -54,5 +55,11 @@ else if (q.has("reels")) {
   $("#main").innerHTML = `<div class="box"><input type="file" id="file" hidden accept="image/*,video/*"><div role="button" aria-label="Bir fotoğraf veya video hikayesi oluştur">+</div></div>`;
   $("#file").onchange = (e) => { send({ files: [...e.target.files].map((f) => f.name) }); later(() => { $("#main").innerHTML = `<div role="button">Sil</div><div role="button" class="blue" id="go">Hikayede Paylaş</div>`; $("#go").onclick = () => send({ share: true }); }); };
 } else home();
+if (q.has("bildirim")) setTimeout(() => {
+  document.body.insertAdjacentHTML("beforeend", `<div id="ask" style="position:fixed;inset:0"><div role="dialog" aria-label="Anında ilet bildirimleri isteği"><div role="button" id="allow">İzin Ver</div><div role="button" id="no">Şimdi Değil</div></div></div>`);
+  $("#main").setAttribute("aria-hidden", "true");
+  $("#allow").onclick = () => send({ allowed: true });
+  $("#no").onclick = () => { $("#ask").remove(); $("#main").removeAttribute("aria-hidden"); send({ noteClosed: true }); };
+}, 100);
 </script>
 </html>

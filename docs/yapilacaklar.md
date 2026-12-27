@@ -8,22 +8,15 @@
 
 ### Denenecek siteler
 
-- [ ] **Günlük Chrome eklentisi (karar, 27 Aralık: ana yol bu; ayrı Chrome yedek, Firefox ve Claude in Chrome yok).** Kurulum, bağlantı, sonra her site bu yolla yeniden: Instagram, Facebook, YouTube.
-- [ ] **YouTube.** Shorts ayrı pencerede Yayınla'ya kadar denendi (27 Aralık, 21 sn).
-  - [ ] Normal video: başlık, açıklama, "çocuklara özel değil", "Herkese açık"; Yayınla'da duruyor mu?
-  - [ ] Kapak ekleniyor mu? Kanalın telefonu doğrulanmamışsa "kapağı siz seçin" diyor mu?
-  - [ ] Etiket önerisi listesi düğmelerin üstünü kapatıyor mu?
-  - [ ] Denemeden kalan taslağı Canberk YouTube Studio'dan siler.
-- [ ] **LinkedIn.** Önce Ayarlar'dan giriş (Canberk).
-  - [ ] Düğme adları tahmin; gerçek sayfadan alınıp `config/publish.json`'a yazılacak.
-  - [ ] Yalnızca metin, birden çok fotoğraf, tek video.
+- [x] **Günlük Chrome eklentisi (ana yol; ayrı Chrome yedek).** 27 Aralık'ta Instagram, Facebook, YouTube, LinkedIn ve WhatsApp Web son düğmeye kadar denendi; süreler `PROGRESS.md`'de.
+  - [ ] Denemelerden kalan "Deneme başlığı" taslaklarını Canberk YouTube Studio'dan siler.
+  - [ ] Aynı paylaşımlar uygulamanın kendi kartından (bugün deneme komutuyla başlatıldı).
 - [ ] **Meta Business Suite.** Bugün yalnızca sayfası açılıyor, form dolmuyor.
   - [ ] Hesapta açılıyor mu? Instagram işletme/içerik üreticisi hesabı ve bağlı bir Facebook Sayfası istiyor mu?
   - [ ] Instagram hikayesi buradan paylaşılabiliyor mu? Bilgisayardan hikaye için bilinen tek yol bu.
   - [ ] Olursa Instagram hikaye de son düğmeye kadar doldurulacak.
-- [ ] **WhatsApp Web.** Canberk telefondan kare kodu okutur.
-  - [ ] Karttaki "WhatsApp Web'de yapay zeka hazırlasın" ile mesaj (kendi numarasına) ve Durum.
-  - [ ] Bilgisayardaki WhatsApp ile karşılaştır: süre ve doğruluk. Gerek yoksa düğme kaldırılabilir.
+- [x] **WhatsApp Web.** Mesaj (metin, fotoğraf, iki fotoğraf, video) ve Durum (fotoğraf, video) Gönder'e kadar denendi.
+  - [ ] Durum videosunda WhatsApp Web'in sınırı 10 MB. Uygulama şimdi sebebini söylüyor; istenirse video kendiliğinden küçültülebilir.
 - [ ] **MyRemax.** Hiç denenmedi.
   - [ ] Gerçek panel adresi ne? Bugün `remax.com.tr` açılıyor.
   - [ ] Girişte SMS ya da CAPTCHA var mı? İlan formunda hangi alanlar var?
@@ -51,7 +44,7 @@ Kural: **bilgisayarda uygulaması varsa ve işi görüyorsa o kullanılır, yoks
 | Instagram gönderi, Reels | Chrome, sabit adımlar | Yapay zeka yolu arar | Çalışıyor |
 | Instagram hikaye | Meta Business Suite | Telefondan | Yalnızca sayfa açılıyor |
 | Facebook gönderi, Reels, hikaye | Chrome, sabit adımlar | Yapay zeka yolu arar | Çalışıyor |
-| YouTube, LinkedIn | Chrome, sabit adımlar | Elle | Gerçek sayfada denenmedi |
+| YouTube, LinkedIn | Chrome, sabit adımlar | Elle | Çalışıyor |
 | sahibinden.com, MyRemax | Alanlar tek tek kopyalanır | - | Gerçek formda denenmedi |
 
 - [ ] WhatsApp uygulaması kurulu değilse kendiliğinden WhatsApp Web'e geçsin ya da kurmayı önersin.
@@ -61,7 +54,7 @@ Kural: **bilgisayarda uygulaması varsa ve işi görüyorsa o kullanılır, yoks
 
 ### Canberk'ten beklenenler
 
-- [ ] YouTube, LinkedIn ve WhatsApp Web girişi.
+- [x] YouTube, LinkedIn ve WhatsApp Web girişi.
 - [ ] Babamın GPT konuşması. Kaynak olarak okunacak, içindeki istekler buraya madde olarak yazılacak ve öncelikler ona göre değişebilir. Konuşmanın kendisi depoya konmaz.
 - [ ] RE/MAX Flex'in Instagram kullanıcı adı (`config/tags.json` → `mention`).
 - [ ] Ayarlar → Telefonunuz'a babamın iş numarası.

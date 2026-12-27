@@ -1,5 +1,5 @@
 // A rough stand-in for Instagram's "Oluştur" flow, for testing who can fill it without sharing.
-// Usage: node experiments/sahte-instagram/server.mjs [port] [sahte-facebook|sahte-youtube|sahte-linkedin]   (listens on 127.0.0.1 only)
+// Usage: node experiments/sahte-instagram/server.mjs [port] [sahte-facebook|sahte-youtube|sahte-linkedin|sahte-whatsapp]   (listens on 127.0.0.1 only)
 //   /            the page; ?giris=1 starts signed out, ?bozuk=1 has a renamed button
 //   /durum       what has been filled in so far, as JSON;  POST /sifirla clears it
 import { createServer } from "node:http";

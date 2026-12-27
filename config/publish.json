@@ -3,6 +3,11 @@
   "loginWaitMs": 300000,
   "stepWaitMs": 20000,
   "uploadWaitMs": 180000,
+  "notes": {
+    "_comment": "Sitelerin araya giren kendi pencereleri (bildirim izni gibi). Yalnızca buradaki düğmelerle kapatılır, izin verilmez.",
+    "titles": ["Anında ilet bildirimleri isteği", "Push notifications request", "Bildirimleri Aç", "Bildirimleri aç", "Turn on Notifications", "Turn On Notifications"],
+    "close": ["Şimdi Değil", "Şimdi değil", "Not Now", "Not now", "Kapat", "Close"]
+  },
   "instagram": {
     "url": "https://www.instagram.com/",
     "_comment": "Türkçe adlar 26 Aralık 2026'da gerçek instagram.com'dan alındı.",
@@ -46,6 +51,8 @@
         "Bir açıklama ekle…",
         "Açıklama yaz...",
         "Açıklama yaz…",
+        "Add a caption...",
+        "Add a caption…",
         "Write a caption...",
         "Write a caption…"
       ],
@@ -103,7 +110,7 @@
     }
   },
   "linkedin": {
-    "_comment": "Adlar gerçek LinkedIn sayfasında henüz denenmedi.",
+    "_comment": "Adlar 27 Aralık 2026'da gerçek LinkedIn sayfasında denendi (Türkçe).",
     "url": "https://www.linkedin.com/feed/",
     "kinds": [
       "gönderi"
@@ -118,6 +125,8 @@
         "Create a post"
       ],
       "media": [
+        "Medya",
+        "Media",
         "Medya ekle",
         "Medya ekleyin",
         "Add media"
@@ -135,7 +144,7 @@
     }
   },
   "youtube": {
-    "_comment": "Adlar yerine sayfadaki yerler; her dilde aynı. Gerçek YouTube Studio'da henüz denenmedi.",
+    "_comment": "Adlar yerine sayfadaki yerler; her dilde aynı. 27 Aralık 2026'da gerçek YouTube Studio'da denendi.",
     "url": "https://www.youtube.com/upload",
     "kinds": [
       "gönderi",
@@ -212,11 +221,13 @@
         "pages": {
           "durum": {
             "url": "https://web.whatsapp.com/",
-            "goal": "WhatsApp Durum paylaşımı. Durum bölümünü aç, durum ekle, fotoğraf ve video seç, dosyayı ekle."
+            "goal": "WhatsApp Durum paylaşımı. Durum bölümünü aç, durum ekle, fotoğraf ve video seç, dosyayı ekle.",
+            "attach": [["Durum", "Status", "Updates"], ["Fotoğraf ve video", "Photos & videos", "Photo and video"]]
           },
           "mesaj": {
             "url": "https://web.whatsapp.com/send?phone={telefon}&text={metin}",
-            "goal": "Açık sohbette mesaj. Ekle düğmesinden fotoğraf ve video seçip dosyaları ekle; metin kutusunda metin yoksa yaz."
+            "goal": "Açık sohbette mesaj. Ekle düğmesinden fotoğraf ve video seçip dosyaları ekle; metin kutusunda metin yoksa yaz.",
+            "attach": [["Ekle", "Attach"], ["Fotoğraflar ve Videolar", "Fotoğraflar ve videolar", "Photos & videos", "Photos & Videos"]]
           }
         }
       }
