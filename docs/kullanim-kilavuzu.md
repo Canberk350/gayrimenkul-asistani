@@ -68,7 +68,7 @@ Diğer yerlerde (Instagram hikaye) sayfa açılır; metin kopyalanmış olur, al
 4. Son **Gönder** ya da **Paylaş** tuşuna her zaman siz basarsınız; asistan kendiliğinden göndermez.
 
 ## Güncelleme
-Masaüstü simgesine tıklayınca yeni sürüm varsa kendiliğinden kurulur. Siyah bir pencere açılır; kapatmayın, birkaç dakikada biter ve uygulama açılır. İnternet yoksa uygulama eski haliyle açılır.
+Masaüstü simgesine tıklayınca yeni sürüm varsa kendiliğinden kurulur. Küçük bir **Emlak Asistanı güncelleniyor** penceresi çıkar; birkaç dakikada biter ve uygulama açılır. İnternet yoksa uygulama eski haliyle açılır.
 
 ## İlan bilgileri
 Üstten ilanı seçip **İlan bilgileri**'ne basın; fiyatı, metrekareyi, konumu yazın. Asistan ilan metninde, videoda ve raporda bu rakamları kullanır.

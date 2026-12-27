@@ -12,16 +12,17 @@ const port = appPort();
 /** An update that was cut off leaves the old build aside and none in its place. */
 const unfinished = () => !isBuilt() && existsSync(path.join(ROOT, ".next-prev"));
 
-/** The update in a window of its own, so the user sees why the app is not there yet. */
+/** The update runs out of sight; a small window says why the app is not there yet. */
 function runUpdate({ branch }) {
+  const hidden = { cwd: ROOT, windowsHide: true, stdio: "ignore" };
+  const splash = spawn("powershell.exe", ["-NoProfile", "-NonInteractive", "-STA", "-ExecutionPolicy", "Bypass", "-File", path.join(ROOT, "scripts", "guncelleniyor.ps1")],
+    { ...hidden, env: { ...process.env, EMLAK_OWNER: String(process.pid) } });
+  splash.on("error", () => {}); // the update goes on without it
   return new Promise((resolve) => {
-    // "start" gives it a window although this program has none. Values go in variables, not in the command.
-    const child = spawn("cmd.exe", ["/d", "/s", "/c", "\"start \"Emlak Asistani\" /wait \"%EMLAK_NODE%\" \"%EMLAK_SCRIPT%\" --auto\""], {
-      cwd: ROOT, windowsHide: true, windowsVerbatimArguments: true, stdio: "ignore",
-      env: { ...process.env, EMLAK_NODE: process.execPath, EMLAK_SCRIPT: path.join(ROOT, "scripts", "update.mjs"), EMLAK_UPDATE_BRANCH: branch },
-    });
-    child.on("error", resolve);
-    child.on("close", resolve);
+    const end = () => { splash.kill(); resolve(); };
+    const child = spawn(process.execPath, [path.join(ROOT, "scripts", "update.mjs"), "--auto"], { ...hidden, env: { ...process.env, EMLAK_UPDATE_BRANCH: branch } });
+    child.on("error", end);
+    child.on("close", end);
   });
 }
 

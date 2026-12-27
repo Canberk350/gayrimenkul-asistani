@@ -5,14 +5,14 @@
 //   4. fast-forward to the update branch, install packages if they changed, build, start and check health
 //   5. on any failure: back to the old commit, old build and (if the schema moved) the backup
 // Usage: node scripts/update.mjs [--branch <name>] [--auto]
-// --auto: started by the desktop shortcut. Few words on the screen, npm's own output goes to logs/update.log,
+// --auto: started by the desktop shortcut. It runs out of sight; npm's output and what went wrong go to logs/update.log,
 // and the app is left running.
 // better-sqlite3 ships prebuilt binaries; skipping scripts keeps npm from running node-gyp (needs Visual Studio).
 const NPM_CI = ["ci", "--no-audit", "--no-fund", "--ignore-scripts"];
 import { spawnSync } from "node:child_process";
 import { appendFileSync, copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync } from "node:fs";
 import path from "node:path";
-import { ROOT, appPort, dataRoot, health, isBuilt, sleep, startServer, stopServer, waitHealthy } from "./lib/app-control.mjs";
+import { ROOT, appPort, dataRoot, health, isBuilt, startServer, stopServer, waitHealthy } from "./lib/app-control.mjs";
 import { UPDATE_BRANCH } from "./lib/updates.mjs";
 
 const branch = process.argv.includes("--branch") ? process.argv[process.argv.indexOf("--branch") + 1] : process.env.EMLAK_UPDATE_BRANCH || UPDATE_BRANCH;
@@ -91,9 +91,6 @@ function restoreDatabase(backup) {
 async function main() {
   const keepUpdate = JSON.parse(readFileSync(path.join(ROOT, "config", "app.json"), "utf8")).backups?.keepUpdate ?? 5;
 
-  if (auto) {
-    console.log("\n  Emlak Asistanı'nın yeni sürümü geldi.\n  Kendiliğinden kuruluyor, birkaç dakika sürebilir.\n  Lütfen bu pencereyi kapatmayın; bitince uygulama açılır.");
-  }
   say("Güncelleme kontrol ediliyor…");
   if (!git("--version").ok) return fail("git bulunamadı. Güncelleme için git gerekli.");
   const dirty = git("status", "--porcelain", "--untracked-files=no");
@@ -191,10 +188,9 @@ async function main() {
 }
 
 function fail(text) {
+  if (auto) note(`stopped: ${text}`); // nobody sees the screen
   console.error(`\n! ${text}`);
   return 1;
 }
 
 process.exitCode = await main();
-// The window closes by itself: long enough to read that the old version is back.
-if (auto && process.exitCode && process.stdout.isTTY) await sleep(6000);

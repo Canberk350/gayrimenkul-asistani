@@ -1,7 +1,6 @@
 import { spawn, type ChildProcess } from "node:child_process";
-import { existsSync, readFileSync, readdirSync } from "node:fs";
 import path from "node:path";
-import { EXTENSION_ID } from "./daily-chrome";
+import { EXTENSION_ID, findExtension } from "./chrome-profile";
 import { log } from "./log";
 import { projectRoot } from "./paths";
 import { chromePath } from "./social";
@@ -24,11 +23,12 @@ const STAGES: Record<string, string> = {
 const STOPPED: Record<string, string> = {
   closed: "Kurulum yarım kaldı. İstediğiniz zaman yeniden başlatabilirsiniz.",
   timeout: "Uzun süre bir şeye tıklanmadığı için durduruldu. Yeniden başlatabilirsiniz.",
+  managed: "Bu Chrome hesabını yöneten kurum eklenti kurulmasını kapatmış. Paylaşımlar ayrı Chrome penceresinde hazırlanır.",
 };
 const FAILED = "Rehber açılamadı. Ayarlar'daki \"Elle kurmak isterseniz\" adımlarını izleyin.";
 
 /** connect: tries the link with the extension and remembers it. */
-export function createExtensionGuide(connect: () => Promise<void>, run: () => ChildProcess = runGuide) {
+export function createExtensionGuide(connect: () => Promise<void>, run: () => ChildProcess = runGuide, written = untilWritten) {
   let status: GuideStatus | null = null;
   return {
     status: () => status,
@@ -41,12 +41,15 @@ export function createExtensionGuide(connect: () => Promise<void>, run: () => Ch
         last = String(chunk).trim().split(/\s+/).at(-1) || last;
         now.text = STAGES[last] ?? now.text;
       });
+      let errors = ""; // the last ones only, for the support file
+      child.stderr?.on("data", (chunk) => { errors = (errors + chunk).slice(-600); });
       const stop = (text: string) => { if (now.state === "running") Object.assign(now, { state: "stopped", text }); };
       child.on("error", () => stop(FAILED));
       child.on("close", async (code) => {
-        log("info", "extension_guide.ended", { stage: last, code });
+        log("info", "extension_guide.ended", { stage: last, code, errors: errors.trim() });
         if (last !== "installed") return stop(STOPPED[last] ?? FAILED);
         try {
+          await written();
           await connect();
           Object.assign(now, { state: "ready", text: "Hazır. Paylaşımlar artık her gün kullandığınız Chrome'da hazırlanacak." });
         } catch (error) {
@@ -57,31 +60,14 @@ export function createExtensionGuide(connect: () => Promise<void>, run: () => Ch
   };
 }
 
-function runGuide(): ChildProcess {
-  return spawn("powershell.exe", ["-NoProfile", "-NonInteractive", "-STA", "-ExecutionPolicy", "Bypass", "-File", path.join(projectRoot, "scripts", "eklenti-rehberi.ps1")], {
-    windowsHide: true, stdio: ["ignore", "pipe", "ignore"], timeout: 12 * 60_000,
-    env: { ...process.env, EMLAK_CHROME: chromePath() ?? "", EMLAK_EXTENSION: extensionDir, EMLAK_EXTENSION_ID: EXTENSION_ID },
-  });
+/** Chrome writes down a new extension only after some seconds; until then it is not known whose Chrome it is in. */
+async function untilWritten(): Promise<void> {
+  for (let i = 0; i < 30 && !["ready", "unknown"].includes(findExtension().state); i++) await new Promise((r) => setTimeout(r, 500));
 }
 
-const userData = () => path.join(process.env.LOCALAPPDATA ?? "", "Google", "Chrome", "User Data");
-
-/**
- * Whether some profile of the everyday Chrome has the extension. Only this one entry of the settings file is
- * looked at. Null when it cannot be told: then nobody is bothered about it.
- */
-export function extensionInstalled(dir = userData()): boolean | null {
-  let read = false;
-  try {
-    for (const profile of readdirSync(dir).filter((n) => n === "Default" || /^Profile \d+$/.test(n))) {
-      const file = path.join(dir, profile, "Secure Preferences");
-      if (!existsSync(file)) continue;
-      const entry = JSON.parse(readFileSync(file, "utf8")).extensions?.settings?.[EXTENSION_ID];
-      read = true;
-      if (entry?.path) return true;
-    }
-  } catch {
-    return null;
-  }
-  return read ? false : null;
+function runGuide(): ChildProcess {
+  return spawn("powershell.exe", ["-NoProfile", "-NonInteractive", "-STA", "-ExecutionPolicy", "Bypass", "-File", path.join(projectRoot, "scripts", "eklenti-rehberi.ps1")], {
+    windowsHide: true, stdio: ["ignore", "pipe", "pipe"], timeout: 12 * 60_000,
+    env: { ...process.env, EMLAK_CHROME: chromePath() ?? "", EMLAK_EXTENSION: extensionDir, EMLAK_EXTENSION_ID: EXTENSION_ID, EMLAK_PROFILE_NAME: findExtension().profile ?? "" },
+  });
 }

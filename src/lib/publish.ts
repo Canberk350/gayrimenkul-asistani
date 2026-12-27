@@ -502,7 +502,7 @@ export function createPublisher(config: PublishConfig, launch: Launch = launchCh
       const message = String((error as Error).message ?? error);
       current.state = "stopped";
       current.text = error instanceof PublishStop ? message
-        : error instanceof NoExtension ? "Chrome'daki Emlak Asistanı eklentisi cevap vermedi. Ayarlar'daki Günlük Chrome bölümünden bağlantıyı deneyin."
+        : error instanceof NoExtension ? "Chrome'daki Emlak Asistanı eklentisi kurulu değil ya da cevap vermiyor. Ayarlar'daki Günlük Chrome bölümünden kurun, sonra Yeniden dene'ye basın."
         : !page && /executable|not found|channel/i.test(message) ? "Google Chrome bulunamadı. Chrome kurulu olmalı."
           : !page ? "Paylaşım penceresi açılamadı. Açık kalmış bir paylaşım penceresi varsa kapatıp tekrar deneyin."
             : OFFLINE.test(message) ? "İnternet bağlantısı yok gibi görünüyor. Bağlantıyı kontrol edip Yeniden dene'ye basın."

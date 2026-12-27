@@ -1,6 +1,7 @@
 import { lookup } from "node:dns/promises";
 import { NoExtension, connectDailyChrome } from "./daily-chrome";
-import { createExtensionGuide, extensionInstalled } from "./extension-guide";
+import { findExtension } from "./chrome-profile";
+import { createExtensionGuide } from "./extension-guide";
 import { chromePath } from "./social";
 import { existsSync, mkdirSync, readFileSync, writeFileSync, statSync } from "node:fs";
 import path from "node:path";
@@ -364,7 +365,7 @@ export function createChatService(deps: ChatDeps) {
   const { config } = deps;
   const platforms = loadPlatforms();
   const opener = deps.opener ?? openInWindows;
-  const publisher = deps.publisher ?? createPublisher(loadPublishConfig(), () => (dailyChrome() ? connectDailyChrome() : launchChrome()), decideInBrowser);
+  const publisher = deps.publisher ?? createPublisher(loadPublishConfig(), () => (dailyChrome() ? connectEveryday() : launchChrome()), decideInBrowser);
   // With its own opener (tests) nothing is typed into the real WhatsApp.
   const attacher = deps.attacher ?? (deps.opener ? undefined : createAttacher());
   const videoConfig = loadVideoConfig();
@@ -403,16 +404,25 @@ export function createChatService(deps: ChatDeps) {
   /** The extension is missing. Not asked of someone who chose the separate window. */
   function offerChrome(): boolean {
     const chosen = getSetting<boolean>(deps.db, DAILY_KEY);
-    return chromePath() !== null && (chosen === undefined || (chosen && extensionInstalled() === false));
+    return chromePath() !== null && (chosen === undefined || (chosen && ["missing", "disabled"].includes(findExtension().state)));
+  }
+  /** Without the extension Chrome would only show a page that says "engellendi". */
+  async function connectEveryday() {
+    const { state } = findExtension();
+    if (chromePath() && (state === "missing" || state === "disabled")) throw new NoExtension(state);
+    return connectDailyChrome();
   }
   async function setDailyChrome(on: boolean): Promise<void> {
     if (publisher.status()?.state === "running") throw new UserError("Bir paylaşım dolduruluyor. Bitmesini bekleyin.");
     if (on) {
       try {
-        await (await connectDailyChrome()).browser()?.close();
+        await (await connectEveryday()).browser()?.close();
       } catch (error) {
         log("warn", "daily_chrome.no_answer", { error: String(error).slice(0, 300) });
-        throw new UserError(error instanceof NoExtension && error.message === "chrome" ? "Google Chrome bulunamadı. Chrome kurulu olmalı." : "Eklenti cevap vermedi. Adımları kontrol edip yeniden deneyin.");
+        throw new UserError(error instanceof NoExtension && error.message === "chrome" ? "Google Chrome bulunamadı. Chrome kurulu olmalı."
+          : error instanceof NoExtension && error.message === "missing" ? "Eklenti Chrome'da henüz kurulu değil. Kurulumu başlat'a basın."
+          : error instanceof NoExtension && error.message === "disabled" ? "Eklenti Chrome'da kapalı duruyor. Kurulumu başlat'a basın; nereden açılacağı gösterilir."
+          : "Eklenti cevap vermedi. Kurulumu başlat'a basıp yeniden deneyin.");
       }
     }
     setSetting(deps.db, DAILY_KEY, on);

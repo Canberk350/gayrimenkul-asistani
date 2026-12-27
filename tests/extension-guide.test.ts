@@ -5,12 +5,12 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { expect, it, vi } from "vitest";
 import { bySpan } from "../src/app/components/format";
-import { EXTENSION_ID } from "../src/lib/daily-chrome";
-import { createExtensionGuide, extensionInstalled } from "../src/lib/extension-guide";
+import { EXTENSION_ID, findExtension } from "../src/lib/chrome-profile";
+import { createExtensionGuide } from "../src/lib/extension-guide";
 
 function guideWith(connect: () => Promise<void>) {
   const child = Object.assign(new EventEmitter(), { stdout: new EventEmitter() });
-  const guide = createExtensionGuide(connect, () => child as unknown as ChildProcess);
+  const guide = createExtensionGuide(connect, () => child as unknown as ChildProcess, async () => {});
   guide.start();
   return { guide, say: (word: string) => child.stdout.emit("data", `${word}\r\n`), end: () => child.emit("close", 0) };
 }
@@ -41,17 +41,24 @@ it("says so when it was left halfway, or when the extension does not answer", as
   await expect.poll(() => silent.guide.status()).toMatchObject({ state: "stopped", text: "Eklenti cevap vermedi." });
 });
 
-it("knows from Chrome's settings whether the extension is there", () => {
+it("finds whose Chrome the extension is in, when there are several people", () => {
   const dir = mkdtempSync(path.join(tmpdir(), "emlak chrome "));
   const write = (profile: string, settings: object) => {
     mkdirSync(path.join(dir, profile), { recursive: true });
     writeFileSync(path.join(dir, profile, "Secure Preferences"), JSON.stringify({ extensions: { settings } }));
   };
-  expect(extensionInstalled(path.join(dir, "yok"))).toBeNull();
+  const entry = (disable_reasons: number[]) => ({ [EXTENSION_ID]: { path: "C:/x", location: 4, disable_reasons } });
+  expect(findExtension(path.join(dir, "yok"))).toEqual({ state: "unknown", profile: null });
   write("Default", {});
-  expect(extensionInstalled(dir)).toBe(false);
-  write("Profile 2", { [EXTENSION_ID]: { path: "C:/x", location: 4 } });
-  expect(extensionInstalled(dir)).toBe(true);
+  write("Profile 1", {});
+  writeFileSync(path.join(dir, "Local State"), JSON.stringify({ profile: { last_used: "Profile 1" } }));
+  expect(findExtension(dir)).toEqual({ state: "missing", profile: "Profile 1" });
+  write("Default", entry([1]));
+  expect(findExtension(dir)).toEqual({ state: "disabled", profile: "Default" });
+  write("Default", entry([]));
+  expect(findExtension(dir)).toEqual({ state: "ready", profile: "Default" });
+  write("Profile 1", entry([]));
+  expect(findExtension(dir)).toEqual({ state: "ready", profile: "Profile 1" }); // in both: the one used last
   rmSync(dir, { recursive: true, force: true });
 });
 

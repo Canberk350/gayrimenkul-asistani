@@ -1,7 +1,7 @@
 ﻿# Günlük Chrome eklentisinin kurulum rehberi (src/lib/extension-guide.ts çalıştırır).
 # Chrome bir programın eklenti kurmasına izin vermez; bu yüzden düğmelere kullanıcı basar. Rehber yalnızca
 # uzantılar sayfasını açar, sıradaki düğmeyi kırmızı çerçeveyle gösterir ve klasör yolunu kutuya yazar.
-# Her aşamada tek kelime yazar: opened, step1, step2, step3, enable, installed, closed, timeout.
+# Her aşamada tek kelime yazar: opened, step1, step2, step3, enable, installed, managed, closed, timeout.
 $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName UIAutomationClient,UIAutomationTypes,WindowsBase,System.Windows.Forms,System.Drawing
 Add-Type -ReferencedAssemblies System.Windows.Forms,System.Drawing -TypeDefinition @'
@@ -60,6 +60,7 @@ function Get-ChromeWindows {
 $before = @(Get-ChromeWindows | ForEach-Object { $_.Current.NativeWindowHandle })
 $arguments = @('--new-window', 'about:blank')
 if ($env:EMLAK_PROFILE) { $arguments = @("--user-data-dir=`"$env:EMLAK_PROFILE`"", '--no-first-run', '--no-default-browser-check') + $arguments } # tests only
+if ($env:EMLAK_PROFILE_NAME) { $arguments = @("--profile-directory=`"$env:EMLAK_PROFILE_NAME`"") + $arguments } # whose Chrome, when there are several
 Start-Process $env:EMLAK_CHROME -ArgumentList $arguments
 Say 'opened'
 
@@ -189,6 +190,8 @@ function Look {
   $on = $mode.GetCurrentPattern([Windows.Automation.TogglePattern]::Pattern).Current.ToggleState -eq 'On'
   # Just pressed, the switch reads as off again for a moment: a second click would undo the first.
   if ($on) { $s.Off = (Get-Date).AddSeconds(3) } elseif ((Get-Date) -lt $s.Off) { return }
+  # Accounts of a company or school can have this switched off for good.
+  if (-not $on -and -not $mode.Current.IsEnabled) { return Stop-Guide 'managed' }
   if (-not $on) { return Step 'step1' "Adım 1 / 3`nBuna bir kez tıklayın: $($mode.Current.Name)" $mode }
   if ((Get-Date) -lt $s.Loading) { return Show-Note 'Eklenti yükleniyor…' $null }
   $load = Find $s.Window 'loadUnpacked'
@@ -197,7 +200,7 @@ function Look {
 
 $timer = New-Object Windows.Forms.Timer; $timer.Interval = 350
 # The page changes under our hands; a look that fails is simply taken again.
-$timer.Add_Tick({ $timer.Stop(); try { Look } catch { if ($env:EMLAK_DEBUG) { [Console]::Error.WriteLine("$_ $($_.InvocationInfo.ScriptLineNumber)") } }; if (-not $s.Result) { $timer.Start() } })
+$timer.Add_Tick({ $timer.Stop(); try { Look } catch { [Console]::Error.WriteLine("$($_.InvocationInfo.ScriptLineNumber): $_") }; if (-not $s.Result) { $timer.Start() } })
 # Started without a window of its own (windowsHide), Windows would hide the first window too.
 $note.Add_Shown({ [void][Emlak.Win]::ShowWindow($note.Handle, 4); if ($env:EMLAK_DEBUG) { Say "note:$([Emlak.Win]::IsWindowVisible($note.Handle))" }; $timer.Start() })
 $note.SetBounds(-4000, -4000, 10, 10)

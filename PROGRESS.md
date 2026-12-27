@@ -2,6 +2,14 @@
 
 Açık işler, denenmeyenler ve sonraki fikirler: `docs/yapilacaklar.md`.
 
+## Babamın Chrome'unda "engellendi" sayfası, sessiz güncelleme (27 Aralık 2026)
+
+- **Sebep:** bağlantı sayfası, eklentinin kurulu ya da açık olmadığı bir Chrome profilinde açılıyordu. Artık önce eklentinin hangi profilde olduğuna bakılıyor (`src/lib/chrome-profile.ts`) ve o profil açılıyor; eklenti yoksa sayfa hiç açılmıyor, kurulum öneriliyor.
+- Kurum yönetimindeki hesapta geliştirici modu kapalıysa rehber bunu söyleyip duruyor. **Denenmedi** (böyle bir hesap yok).
+- Rehberin hataları `extension_guide.ended` kaydına yazılıyor; destek dosyasından okunabilir.
+- **Denendi:** iki profilli geçici Chrome'da ikinci profile kurulum. **Denenmedi:** babamın bilgisayarı.
+- **Güncelleme** artık terminal açmıyor; küçük bir bilgi penceresi (`scripts/guncelleniyor.ps1`) görünüyor. Ayrıntı ve hatalar `logs/update.log`'da.
+
 ## Eklenti rehberi, geçmiş grupları, güncelleme yalnızca main'den (27 Aralık 2026)
 
 - Geliştirme `main`'de sürüyor. **Güncelleme ve ilk kurulum yalnızca `main`'i alır**; önceden GitHub'daki herhangi bir dal babamın bilgisayarına gidebiliyordu.

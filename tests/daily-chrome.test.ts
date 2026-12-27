@@ -3,7 +3,8 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { chromium, type BrowserContext } from "playwright-core";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { EXTENSION_ID, connectDailyChrome } from "../src/lib/daily-chrome";
+import { EXTENSION_ID } from "../src/lib/chrome-profile";
+import { connectDailyChrome } from "../src/lib/daily-chrome";
 import { createPublisher, loadPublishConfig } from "../src/lib/publish";
 // @ts-expect-error plain script without types
 import { startFakeInstagram } from "../experiments/sahte-instagram/server.mjs";
@@ -74,7 +75,7 @@ describe.skipIf(!CHROME)("the everyday Chrome", () => {
     const config = loadPublishConfig();
     const p = createPublisher(config, () => connectDailyChrome(() => {}, 300));
     await p.start(job());
-    expect(p.status()).toMatchObject({ state: "stopped", text: expect.stringContaining("eklentisi cevap vermedi") });
+    expect(p.status()).toMatchObject({ state: "stopped", text: expect.stringContaining("eklentisi kurulu değil ya da cevap vermiyor") });
   });
 });
 

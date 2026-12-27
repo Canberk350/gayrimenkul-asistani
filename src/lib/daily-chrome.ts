@@ -4,6 +4,7 @@ import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import type { BrowserContext } from "playwright-core";
 import { WebSocketServer, type WebSocket } from "ws";
+import { EXTENSION_ID, findExtension, profileArgument } from "./chrome-profile";
 import { chromePath } from "./social";
 
 // The Chrome the user has open every day, with the accounts already signed in. Chrome lets no program from
@@ -11,8 +12,6 @@ import { chromePath } from "./social";
 // itself. Here is the other end: Playwright speaks to this server as if to a browser, and the server passes
 // everything about that one tab on to the extension.
 
-/** Follows from "key" in chrome-eklentisi/manifest.json. */
-export const EXTENSION_ID = "hbepagehkjpekecbclgccbobklmhgkff";
 const CONNECT_MS = 12_000;
 
 export class NoExtension extends Error {}
@@ -20,12 +19,12 @@ export class NoExtension extends Error {}
 interface FromExtension { id?: number; result?: unknown; error?: string; method?: string; params?: unknown; session?: string }
 interface FromPlaywright { id: number; method: string; params?: Record<string, unknown>; sessionId?: string }
 
-/** Opens an address in the running Chrome, or starts it. */
+/** Opens an address in the running Chrome, or starts it: as the person who has the extension. */
 export type OpenAddress = (url: string) => void;
 export const openInChrome: OpenAddress = (url) => {
   const chrome = chromePath();
   if (!chrome) throw new NoExtension("chrome");
-  spawn(chrome, [url], { detached: true, stdio: "ignore" }).on("error", () => {}).unref();
+  spawn(chrome, [...profileArgument(findExtension().profile), url], { detached: true, stdio: "ignore" }).on("error", () => {}).unref();
 };
 
 /** Asks the extension to put the tab and its window in front. */
