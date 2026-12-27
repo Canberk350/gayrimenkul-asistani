@@ -8,7 +8,7 @@
 
 ### Denenecek siteler
 
-- [ ] **Günlük Chrome eklentisi.** Kurulum, bağlantı, sonra her site bu yolla yeniden: Instagram, Facebook, YouTube.
+- [ ] **Günlük Chrome eklentisi (karar, 27 Aralık: ana yol bu; ayrı Chrome yedek, Firefox ve Claude in Chrome yok).** Kurulum, bağlantı, sonra her site bu yolla yeniden: Instagram, Facebook, YouTube.
 - [ ] **YouTube.** Shorts ayrı pencerede Yayınla'ya kadar denendi (27 Aralık, 21 sn).
   - [ ] Normal video: başlık, açıklama, "çocuklara özel değil", "Herkese açık"; Yayınla'da duruyor mu?
   - [ ] Kapak ekleniyor mu? Kanalın telefonu doğrulanmamışsa "kapağı siz seçin" diyor mu?

@@ -50,7 +50,7 @@ function statusOf(a: Account): { text: string; tone: "ok" | "bad" | "off" } {
 
 export default function SettingsPage() {
   const [accounts, setAccounts] = useState<Account[] | null>(null);
-  const [social, setSocial] = useState<{ accounts: SocialAccount[]; open: boolean; chrome: boolean; daily: boolean } | null>(null);
+  const [social, setSocial] = useState<{ accounts: SocialAccount[]; open: boolean; chrome: boolean; daily: boolean; extensionDir: string } | null>(null);
   const [app, setApp] = useState<AppInfo | null>(null);
   const [sessions, setSessions] = useState<SessionSummary[]>([]);
   const [today, setToday] = useState<string | null>(null);
@@ -88,6 +88,15 @@ export default function SettingsPage() {
     const timer = setInterval(() => { if (!document.hidden) loadSocial(); }, LOGIN_POLL_MS);
     return () => clearInterval(timer);
   }, [loadSocial]);
+
+  async function copy(text: string, done: string) {
+    try {
+      await navigator.clipboard.writeText(text);
+      notify(done, "action");
+    } catch {
+      notify(`Kopyalanamadı. Elle yazın: ${text}`, "action");
+    }
+  }
 
   async function chromeAction(action: { action: string; on?: boolean }, done: string) {
     setWorking("daily");
@@ -339,9 +348,10 @@ export default function SettingsPage() {
                   <>
                     <p className="muted small">Paylaşımlar, her gün kullandığınız ve zaten giriş yaptığınız Chrome&apos;da hazırlansın. Bir kez kurulur:</p>
                     <ol className="share-steps">
-                      <li>Chrome&apos;u açın, adres çubuğuna <strong>chrome://extensions</strong> yazıp Enter&apos;a basın.</li>
+                      <li>Her gün kullandığınız Chrome&apos;u açın. <button className="link" onClick={() => copy("chrome://extensions", "Adres kopyalandı. Chrome'un adres çubuğuna yapıştırın.")}>Adresi kopyala</button>, adres çubuğuna yapıştırıp Enter&apos;a basın (<strong>chrome://extensions</strong>).</li>
                       <li>Sağ üstteki <strong>Geliştirici modu</strong>&apos;nu açın.</li>
-                      <li><strong>Paketlenmemiş öğe yükle</strong>&apos;ye basıp uygulama klasöründeki <strong>chrome-eklentisi</strong> klasörünü seçin.</li>
+                      <li><button className="link" onClick={() => copy(social.extensionDir, "Klasör yolu kopyalandı. Açılan pencerede Klasör kutusuna yapıştırın.")}>Klasör yolunu kopyala</button>, Chrome&apos;da <strong>Paketlenmemiş öğe yükle</strong>&apos;ye basın, yolu <strong>Klasör</strong> kutusuna yapıştırıp <strong>Klasör Seç</strong>&apos;e basın.</li>
+                      <li>Aynı Chrome&apos;da Instagram, Facebook gibi hesaplarınıza giriş yapmış olun.</li>
                       <li>Buraya dönüp <strong>Bağlan</strong>&apos;a basın.</li>
                     </ol>
                     <div className="card-actions">

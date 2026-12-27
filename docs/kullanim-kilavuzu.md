@@ -33,7 +33,9 @@ Asistan bilmediği bilgiyi (fiyat, metrekare, kat…) uydurmaz, size sorar. Bilm
 
 **Telefonunuz:** **Ayarlar → Telefonunuz**'a bir kez yazın; paylaşım metinlerinin sonuna eklenir. Belgelerden gelen başka numaralar metinden çıkarılır.
 
-**Hesaplarınız:** **Ayarlar → Sosyal medya hesapları**'nda her site için **Giriş yap**'a basın. Açılan Chrome penceresinde girişi yapıp pencereyi kapatın; bir kez yeter.
+**Günlük Chrome (önerilen):** **Ayarlar → Günlük Chrome** kartındaki adımları bir kez yapıp **Bağlan**'a basın. Paylaşımlar her gün kullandığınız Chrome'da, açık hesaplarınızla hazırlanır. Doldururken üstte çıkan "hata ayıklama" şeridi normaldir, **İptal**'e basmayın.
+
+**Hesaplarınız:** Günlük Chrome'u bağlamadıysanız **Ayarlar → Sosyal medya hesapları**'nda her site için **Giriş yap**'a basın. Açılan Chrome penceresinde girişi yapıp pencereyi kapatın; bir kez yeter.
 
 **Birden çok fotoğraf:** ilk fotoğrafı seçince altında diğerleri çıkar. Sırayla üstlerine basın (en çok 10); tek gönderide yana kaydırılır.
 

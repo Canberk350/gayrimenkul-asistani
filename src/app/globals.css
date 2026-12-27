@@ -495,3 +495,6 @@ button:disabled { opacity: 0.45; cursor: not-allowed; }
 .share-video { display: grid; gap: 6px; font-weight: 600; }
 .phone-form { display: flex; gap: 10px; max-width: 420px; }
 .daily-chrome { margin-bottom: 14px; }
+
+/* A button in the middle of a sentence */
+.link { padding: 0; border: 0; background: none; color: var(--ink); font: inherit; font-weight: 700; text-decoration: underline; cursor: pointer; }

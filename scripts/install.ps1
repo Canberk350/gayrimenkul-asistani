@@ -116,4 +116,8 @@ if ($Warnings.Count -gt 0) {
   Write-Host "Kurulum tamamlandı." -ForegroundColor Green
 }
 Write-Host "Masaüstündeki 'Emlak Asistanı' simgesine çift tıklayarak açın."
+Write-Host ""
+Write-Host "İlk kurulumda son adım: Günlük Chrome (bir kez, 1-2 dakika)" -ForegroundColor Cyan
+Write-Host "  Uygulamada Ayarlar > Sosyal medya hesapları > Günlük Chrome kartındaki adımları yapıp Bağlan'a basın."
+Write-Host "  Paylaşımlar böylece her gün kullandığınız Chrome'da, açık hesaplarınızla hazırlanır."
 exit 0

@@ -7,13 +7,15 @@ import { projectRoot } from "../../../lib/paths";
 import { revealInExplorer } from "../../../lib/reveal";
 import { dailyAccounts, openSocial, socialAccounts, socialUrl } from "../../../lib/social";
 
+const extensionDir = path.join(projectRoot, "chrome-eklentisi");
+
 export const dynamic = "force-dynamic";
 
 export async function GET(request: Request) {
   if (!isLocalRequest("GET", request.headers)) return forbidden();
   return respond("api.social_failed", () => {
     const daily = getChat().dailyChrome();
-    return { ...(daily ? dailyAccounts() : socialAccounts()), daily };
+    return { ...(daily ? dailyAccounts() : socialAccounts()), daily, extensionDir };
   });
 }
 
@@ -24,7 +26,7 @@ export async function POST(request: Request) {
   return respond("api.social_failed", async () => {
     const chat = getChat();
     if (body.action === "extension") {
-      revealInExplorer(path.join(projectRoot, "chrome-eklentisi", "manifest.json"));
+      revealInExplorer(path.join(extensionDir, "manifest.json"));
       return { ok: true };
     }
     if (body.action === "daily") {
