@@ -2,6 +2,13 @@
 
 Açık işler, denenmeyenler ve sonraki fikirler: `docs/yapilacaklar.md`.
 
+## Masaüstü ve İndirilenler (27 Aralık 2026)
+
+- Gemini ve GPT iki klasörü görüyor; taşıma, ad değiştirme, silme ve metin değiştirme önerisi onaydan sonra uygulama tarafından yapılıyor (`src/lib/moves.ts`, `areas.ts`, `recycle.ts`, şema 9). Hepsi geri alınabiliyor.
+- Grok yalnızca masaüstünü okuyor; İndirilenler ona kapalı, dosya işlemi önerileri kodla atılıyor (`config/providers.json`: `areas`, `proposesFileWork`).
+- Ofis klasöründe silme ve içerik değiştirme yok. Uygulamanın ve ofisin kendi klasörü "Masaüstü/..." yoluyla taşınamaz, silinemez.
+- Klasör listesi yalnızca mesaj masaüstü, indirilenler ya da silmeyle ilgiliyse gönderiliyor (en yeni 150 satır).
+
 ## Paylaşım günlük Chrome'da (27 Aralık 2026, yalnızca `ai-media-automation`)
 
 - **Neden:** babam her gün kullandığı Chrome'da zaten giriş yapmış; ayrı pencerede yeniden girmek gerekmesin (Canberk'in kararı). Chrome, günlük profilin dışarıdan yönetilmesine izin vermiyor; bu yüzden uygulamanın kendi eklentisi var: `chrome-eklentisi/`.

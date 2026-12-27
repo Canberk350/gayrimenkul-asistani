@@ -19,7 +19,10 @@ Asistan bilmediği bilgiyi (fiyat, metrekare, kat…) uydurmaz, size sorar. Bilm
 - Hazırladığı dosyalar o ilanın klasöründe **yapay-zeka** klasörüne, tarih ve saatle kaydedilir. Cevaptaki **Klasörde göster** ile açabilirsiniz.
 - Yeni klasörü asistana da açtırabilirsiniz: *"Urla Taş Ev'in içine PLANLAR klasörü aç."*
 - Dosya ve klasörlerin yerini de değiştirtebilirsiniz: *"Serkan Kanat'ı aktif ilanlara taşı."* Asistan bir liste gösterir; kontrol edip **Taşı**'ya basın. Yanlış olduysa **Geri al**'a basın.
-- Asistan hiçbir dosyanızı silmez, içini değiştirmez ve siz **Taşı**'ya basmadan yerini değiştirmez.
+- **Masaüstü ve İndirilenler:** Gemini ve ChatGPT buradaki dosyaları da görür. *"İndirilenlerdeki tapu.pdf'yi Ayşe Örnek'in evraklarına taşı"*, *"masaüstündeki eski-liste.txt'yi sil"*, *"masaüstündeki notlar.txt'ye şunu ekle"* diyebilirsiniz. Yerini, adını ve metin dosyalarının (txt, csv gibi) içini değiştirebilir; Word, Excel ve PDF'in içini değiştiremez.
+- Asistan önce listeyi gösterir. Siz **Taşı**, **Sil** ya da **Değiştir**'e basmadan hiçbir dosyaya dokunulmaz. Silinenler Geri Dönüşüm Kutusu'na gider, **Geri al** ile döner.
+- Ofis klasöründe (emlak-ofisim) hiçbir dosya silinmez ve içi değiştirilmez; yalnızca yeri değişebilir.
+- Grok yalnızca masaüstünü okur ve ofis klasörüne yeni dosya hazırlar; taşıyamaz, silemez, değiştiremez.
 
 ## Paylaşmak
 **Video paylaşmak:**

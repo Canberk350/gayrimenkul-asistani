@@ -100,14 +100,14 @@ it("moves a finished listing to İLANLARIM only after Taşı, and can bring it b
   const state = await chat.send("Bornova 3+1 satıldı");
   expect(state.moves).toMatchObject([{ from_path: `${ACTIVE}/Bornova 3+1`, to_path: "İLANLARIM/Bornova 3+1", status: "proposed" }]);
   expect(existsSync(at(`${ACTIVE}/Bornova 3+1`))).toBe(true);
-  expect(chat.runMoves(state.messages.at(-1)!.id, "apply").moveErrors).toEqual([]);
+  expect((await chat.runMoves(state.messages.at(-1)!.id, "apply")).moveErrors).toEqual([]);
   expect(readFileSync(at("İLANLARIM/Bornova 3+1/EVRAKLAR/tapu.pdf"), "utf8")).toBe("tapu");
   expect(chat.officeInfo().listings).toEqual(["../İLANLARIM/AKTİF İLANLARIM/REYHAN ÇELİK"]);
 
   answer = block("işlem: yeni", "ad: Bornova 3+1");
   const back = await chat.send("Bornova 3+1 yeniden yayında", state.sessionId);
   expect(back.moves.at(-1)).toMatchObject({ from_path: "İLANLARIM/Bornova 3+1", to_path: `${ACTIVE}/Bornova 3+1` });
-  expect(chat.runMoves(back.messages.at(-1)!.id, "apply").moveErrors).toEqual([]);
+  expect((await chat.runMoves(back.messages.at(-1)!.id, "apply")).moveErrors).toEqual([]);
 
   // A folder with that name is already among the finished ones: it is never merged or overwritten.
   mkdirSync(at("İLANLARIM/Bornova 3+1"));
@@ -132,9 +132,9 @@ it("keeps a listing's details, tells them to the AI, and they follow the listing
   expect(info.details[listing]).toMatchObject({ price: 5250000, gross_m2: 2460.45, net_m2: null, deal_type: "sale" });
   answer = block("işlem: bitti");
   const state = await chat.send("satıldı", sessionId);
-  chat.runMoves(state.messages.at(-1)!.id, "apply");
+  await chat.runMoves(state.messages.at(-1)!.id, "apply");
   expect(getListing(db, "../İLANLARIM/Bornova 3+1")).toMatchObject({ price: 5250000, status: "closed" });
-  chat.runMoves(state.messages.at(-1)!.id, "undo");
+  await chat.runMoves(state.messages.at(-1)!.id, "undo");
   expect(getListing(db, listing)).toMatchObject({ status: "active" });
   const tied = db.prepare("SELECT COUNT(*) AS n FROM events WHERE listing_id IS NOT NULL AND type = 'files.moved'").get() as { n: number };
   expect(tied.n).toBe(1);
@@ -166,9 +166,9 @@ it("says so when a file is open in another program, and moves nothing", async ()
   const holder = spawn("powershell.exe", ["-NoProfile", "-Command", "$f=[IO.File]::Open($env:LOCKED,'Open','Read','None'); 'ready'; Start-Sleep 30"], { env: { ...process.env, LOCKED: file } });
   await new Promise((r) => holder.stdout.once("data", r));
   const id = state.messages.at(-1)!.id;
-  expect(chat.runMoves(id, "apply").moveErrors[0]).toContain("başka bir programda açık");
+  expect((await chat.runMoves(id, "apply")).moveErrors[0]).toContain("başka bir programda açık");
   holder.kill();
   await new Promise((r) => holder.once("close", r));
   expect(existsSync(file)).toBe(true);
-  expect(chat.runMoves(id, "apply").moveErrors).toEqual([]);
+  expect((await chat.runMoves(id, "apply")).moveErrors).toEqual([]);
 }, 20_000);

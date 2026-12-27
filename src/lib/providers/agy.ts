@@ -62,7 +62,7 @@ export function prepareAgy(base: Prepared, ctx: RunContext): Prepared {
     permissions?: { allow?: string[]; ask?: string[]; deny?: string[] };
   };
   const permissions = (settings.permissions ??= {});
-  permissions.allow = [...(permissions.allow ?? []), ...[ctx.cwd, ...ctx.readable].map((p) => `read_file(${p})`)];
+  permissions.allow = [...(permissions.allow ?? []), ...[ctx.cwd, ...ctx.readable, ...(ctx.areas ?? [])].map((p) => `read_file(${p})`)];
   permissions.deny = [...(permissions.deny ?? []), ...ctx.denyRead.map((p) => `read_file(${p})`)];
   return {
     files: { ...base.files, "agy-settings.json": settings },

@@ -47,7 +47,7 @@ export function prepareGrok(base: Prepared, ctx: RunContext): Prepared {
     files: base.files,
     args: [
       ...base.args,
-      "--allow", `Read(${slash(ctx.cwd)}/**)`,
+      ...[ctx.cwd, ...(ctx.areas ?? [])].flatMap((p) => ["--allow", `Read(${slash(p)}/**)`]),
       ...ctx.denyRead.flatMap((p) => ["--deny", `Read(${slash(p)}/**)`]),
     ],
   };

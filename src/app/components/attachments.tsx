@@ -30,29 +30,52 @@ export function AttachmentChips({ files, onRemove }: { files: AttachmentInfo[]; 
   );
 }
 
-const MOVE_STATUS: Record<FileMove["status"], string> = { proposed: "", done: "Taşındı", undone: "Geri alındı", failed: "Taşınamadı" };
+const DONE: Record<FileMove["operation"], string> = { move: "Taşındı", recycle: "Geri Dönüşüm Kutusu'nda", change: "Değiştirildi" };
+const WHAT: Record<FileMove["operation"], string> = { move: "Taşınacak", recycle: "Silinecek", change: "İçi değişecek" };
 
-/** The move list of an answer: nothing moves until "Taşı" is pressed, and "Geri al" puts it back. */
+function statusText(m: FileMove, mixed: boolean): string {
+  if (m.status === "done") return DONE[m.operation];
+  if (m.status === "undone") return "Geri alındı";
+  if (m.status === "failed") return "Yapılamadı";
+  return mixed ? WHAT[m.operation] : "";
+}
+
+/** The file list of an answer: nothing happens until the button is pressed, and "Geri al" puts it back. */
 export function MoveList({ moves, disabled, onRun }: { moves: FileMove[]; disabled: boolean; onRun: (action: "apply" | "undo") => void }) {
   if (moves.length === 0) return null;
   const waiting = moves.filter((m) => m.status !== "done").length;
   const done = moves.length - waiting;
   const fresh = moves.every((m) => m.status === "proposed");
+  const kinds = new Set(moves.map((m) => m.operation));
+  const only = kinds.size === 1 ? moves[0].operation : null;
+  const button = only === "move" ? "Taşı" : only === "recycle" ? "Sil" : only === "change" ? "Değiştir" : "Hepsini yap";
+  const title = only ? `${WHAT[only]} ${moves.length} ${only === "change" ? "dosya" : "öğe"}` : `Yapılacak ${moves.length} dosya işlemi`;
   return (
     <div className="saved">
-      <p className="saved-title"><IconFolder /> {fresh ? `Taşınacak ${moves.length} öğe. Kontrol edip Taşı'ya basın.` : `Taşıma listesi: ${done} / ${moves.length} taşındı`}</p>
+      <p className="saved-title"><IconFolder /> {fresh ? `${title}. Kontrol edip ${button}'${{ Taşı: "ya", Sil: "e", Değiştir: "e", "Hepsini yap": "a" }[button]} basın.` : `Dosya listesi: ${done} / ${moves.length} yapıldı`}</p>
       <ul className="moves">
-        {moves.map((m) => (
-          <li key={m.id}>
-            <strong>{m.from_path.split("/").at(-1)}</strong>
-            {MOVE_STATUS[m.status] && <span className={`move-status ${m.status}`}>{MOVE_STATUS[m.status]}</span>}
-            <span className="move-path">{m.from_path.split("/").join(" › ")}</span>
-            <span className="move-path">→ {m.to_path.split("/").join(" › ")}</span>
-          </li>
-        ))}
+        {moves.map((m) => {
+          const status = statusText(m, kinds.size > 1);
+          return (
+            <li key={m.id}>
+              <strong>{m.from_path.split("/").at(-1)}</strong>
+              {status && <span className={`move-status ${m.status}`}>{status}</span>}
+              <span className="move-path">{m.from_path.split("/").join(" › ")}{m.note ? ` (${m.note})` : ""}</span>
+              {m.to_path && <span className="move-path">→ {m.to_path.split("/").join(" › ")}</span>}
+              {m.operation === "change" && (
+                <details className="change-text">
+                  <summary>Eski ve yeni hâlini göster</summary>
+                  <p>Eski</p><pre>{m.before_text}</pre>
+                  <p>Yeni</p><pre>{m.after_text}</pre>
+                </details>
+              )}
+            </li>
+          );
+        })}
       </ul>
+      {kinds.has("recycle") && waiting > 0 && <p className="muted small">Silinenler Geri Dönüşüm Kutusu&apos;na gider; <strong>Geri al</strong> ile dönebilir.</p>}
       <div className="move-actions">
-        {waiting > 0 && <button className="primary" disabled={disabled} onClick={() => onRun("apply")}>{fresh ? "Taşı" : "Kalanları taşı"}</button>}
+        {waiting > 0 && <button className="primary" disabled={disabled} onClick={() => onRun("apply")}>{fresh ? button : "Kalanları yap"}</button>}
         {done > 0 && <button className="ghost" disabled={disabled} onClick={() => onRun("undo")}>Geri al</button>}
       </div>
     </div>

@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs";
 import path from "node:path";
+import type { AreaId } from "./areas";
 import { projectRoot } from "./paths";
 
 // Order, model names and CLI parameters live in config/, not in code (PROMPT.md 4.1).
@@ -27,6 +28,10 @@ export interface ProviderConfig {
   note?: string;
   /** False: shares it prepared are not filled in by the app in Chrome; the user pastes them. */
   fillsForms?: boolean;
+  /** Which of Desktop and Downloads this AI may see (src/lib/areas.ts); left out: both. */
+  areas?: AreaId[];
+  /** False: its lists for moving, deleting and changing files are thrown away, not shown. */
+  proposesFileWork?: boolean;
   /** For one question, restarts included. */
   timeoutMs: number;
   /** Only for CLIs that report progress as they go. */

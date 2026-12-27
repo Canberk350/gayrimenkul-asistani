@@ -29,12 +29,16 @@ export interface WrittenFile {
   bytes: number;
 }
 
-/** One line of a move list under an answer; paths start at the office folder. */
+/** One line of a file list under an answer; paths start at the office folder, "Masaüstü" or "İndirilenler". */
 export interface FileMove {
+  operation: "move" | "recycle" | "change";
+  note: string | null;
+  before_text: string | null;
+  after_text: string | null;
   id: number;
   message_id: number;
   from_path: string;
-  to_path: string;
+  to_path: string | null;
   status: "proposed" | "done" | "undone" | "failed";
 }
 

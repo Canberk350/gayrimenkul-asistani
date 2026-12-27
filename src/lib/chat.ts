@@ -7,7 +7,7 @@ import { loadConfig, loadRole } from "./config";
 import { getDb, type Db } from "./db";
 import { agyResetTime } from "./accounts";
 import {
-  addEvent, addMessage, addMoves, addShare, approveShare, setShareFiles, createChat, currentChat, failStaleRunning, finishMessage, followCustomer, getProviderStatuses, getSession, getShare,
+  addChanges, addDeletes, addEvent, addMessage, addMoves, addShare, approveShare, setShareFiles, createChat, currentChat, failStaleRunning, finishMessage, followCustomer, getProviderStatuses, getSession, getShare,
   getSessionState, getSetting, listSessions, localDay, messageMoves, markShareOpened, messageSession, sessionEvents, sessionMessages, sessionMoves, sessionShares, setCustomer,
   setMoveStatus, setProviderStatus, setSessionState, setSetting, updateMessage,
   type FileMove, type Message, type Session, type SessionSummary,
@@ -25,7 +25,9 @@ import {
 import {
   createListing, findFinished, finishMove, listingFolder, matchListing, parseListingBlocks, reopenMove,
 } from "./listings";
-import { moveOne, parseMoveBlocks, planMoves, reason, findEntry } from "./moves";
+import { aboutAreas, areaListing, namedFiles, type Area } from "./areas";
+import { deletable, findEntry, moveOne, parseEditBlocks, parseMoveBlocks, planChanges, planDeletes, planMoves, reason, restorePlace, writeChange } from "./moves";
+import { recycle as recycleInWindows, restore as restoreFromBin, type Recycle } from "./recycle";
 import { providerFor } from "./providers";
 import type { Provider, RunContext } from "./providers/types";
 import {
@@ -123,6 +125,9 @@ export interface ProviderInfo {
 }
 
 export interface ChatDeps {
+  /** Into and out of the Recycle Bin; tests replace them. */
+  recycle?: Recycle;
+  restore?: (file: string) => boolean;
   db: Db;
   role: string;
   config: Pick<AppConfig, "order" | "routing" | "switching" | "history" | "providers">;
@@ -200,6 +205,10 @@ interface ContextInput {
   details?: ListingDetails;
   /** Put the folder's text files in the prompt even for an AI that can open them: every file it opens is one more wait. */
   inline?: boolean;
+  /** Desktop and Downloads, when the question is about them and this AI may see them. */
+  areas?: Area[];
+  /** Texts of files there that the message names, for an AI that cannot open files. */
+  areaTexts?: { path: string; text: string }[];
 }
 
 /** The pictures an AI that cannot open files gets with the message; uploads come first. */
@@ -215,7 +224,7 @@ export function picturesFor(
 }
 
 /** What the AI is told about the office folder, this chat's customer and the uploads. */
-export function officeContext({ office, customer, attachments, readsFiles, images = [], labelOf = folderLabel, inline = false, details }: ContextInput): string {
+export function officeContext({ office, customer, attachments, readsFiles, images = [], labelOf = folderLabel, inline = false, details, areas = [], areaTexts = [] }: ContextInput): string {
   const parts: string[] = [];
   if (!office || !officeExists(office)) {
     parts.push(`Ofis klasörü bu bilgisayarda bulunamadı${office ? ` (${office.root})` : ""}. Dosyalara bakamazsın; yalnızca mesajlardaki bilgilerle çalış.`);
@@ -248,6 +257,10 @@ export function officeContext({ office, customer, attachments, readsFiles, image
       }
     }
   }
+  if (office && areas.length > 0) {
+    parts.push(`Danışmanın bilgisayarından, en yeniler üstte. Bloklarda bu yolları kullan (örnek: ${areas[0].name}/dosya.pdf):\n\n${areas.map((a) => areaListing(office, a)).join("\n\n")}`);
+    if (areaTexts.length > 0) parts.push(`Adı geçen metin dosyaları:\n${areaTexts.map((t) => `### ${t.path}\n${t.text}`).join("\n\n")}`);
+  }
   if (attachments.length > 0) {
     const listed = attachments.map((a) => `- ${a.name}: ${a.path}`).join("\n");
     parts.push(`Danışman bu mesajla dosya ekledi${readsFiles ? " (okuyabilirsin)" : ""}:\n${listed}`);
@@ -269,7 +282,7 @@ export function officeContext({ office, customer, attachments, readsFiles, image
   return parts.join("\n\n");
 }
 
-const SUMMARY_EVENTS = ["chat.customer", "files.written", "files.copied", "video.created", "folders.created", "files.move_proposed", "files.moved", "files.move_undone", "share.proposed", "share.approved", "share.opened", "share.published", "share.abandoned", "provider.switched", "chat.queued"];
+const SUMMARY_EVENTS = ["chat.customer", "files.written", "files.copied", "video.created", "folders.created", "files.move_proposed", "files.moved", "files.move_undone", "files.recycled", "files.restored", "files.changed", "files.change_undone", "share.proposed", "share.approved", "share.opened", "share.published", "share.abandoned", "provider.switched", "chat.queued"];
 
 const clock = (iso: string) =>
   new Date(iso).toLocaleString("tr-TR", { timeZone: "Europe/Istanbul", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
@@ -315,7 +328,14 @@ export function eventSummary(
       case "share.abandoned":
         return [`${at}: Danışman ${String(d.platform)} paylaşımından vazgeçti.`];
       case "files.move_proposed":
-        return [`${at}: ${String(d.count)} öğelik taşıma listesi gösterildi; danışman "Taşı"ya basınca taşınır.`];
+        return [`${at}: ${String(d.count)} öğelik dosya listesi gösterildi; danışman onaylayınca yapılır.`];
+      case "files.recycled":
+      case "files.restored":
+      case "files.changed":
+      case "files.change_undone": {
+        const what = { "files.recycled": "Geri Dönüşüm Kutusu'na gitti", "files.restored": "Geri Dönüşüm Kutusu'ndan döndü", "files.changed": "İçi değişti", "files.change_undone": "İçi eski hâline döndü" }[e.type];
+        return Array.isArray(d.paths) && d.paths.length ? [`${at}: ${what}: ${d.paths.slice(0, 15).join("; ")}${d.paths.length > 15 ? ` ve ${d.paths.length - 15} öğe daha` : ""}`] : [];
+      }
       case "files.moved":
       case "files.move_undone":
         return Array.isArray(d.moves) && d.moves.length
@@ -518,7 +538,7 @@ export function createChatService(deps: ChatDeps) {
   }
 
   /** New and finished listings an answer announced (```ilan). What really happened goes under it. */
-  function manageListings(session: Session, messageId: number, text: string): string {
+  function manageListings(session: Session, messageId: number, provider: string, text: string): string {
     const { requests, rest } = parseListingBlocks(text);
     if (requests.length === 0) return text;
     const { office } = deps;
@@ -574,6 +594,7 @@ export function createChatService(deps: ChatDeps) {
         notes.push(`"${title}" için klasör açılamadı.`);
       }
     }
+    if (moves.length && !mayProposeFileWork(provider)) return [rest, noFileWork(provider)].filter(Boolean).join("\n\n");
     if (moves.length) {
       const { planned, refused } = planMoves(office, moves);
       if (planned.length) {
@@ -718,19 +739,34 @@ export function createChatService(deps: ChatDeps) {
     return [rest, ...notes].filter(Boolean).join("\n\n");
   }
 
-  /** Stores the move list of an answer for the user to approve. Nothing moves here. */
-  function proposeMoves(session: Session, messageId: number, text: string): string {
-    const { moves, invalid, rest } = parseMoveBlocks(text);
-    if (moves.length === 0 && invalid.length === 0) return text;
-    if (!deps.office || !officeExists(deps.office)) return [rest, "Ofis klasörü bulunamadığı için taşıma yapılamaz."].filter(Boolean).join("\n\n");
-    const { planned, refused } = planMoves(deps.office, moves);
-    refused.push(...invalid.map((line) => `${line}: anlaşılamadı`));
-    if (planned.length) {
-      addMoves(deps.db, messageId, planned);
-      addEvent(deps.db, session.id, "files.move_proposed", { count: planned.length });
+  /** False for an AI that may only read and make new files; whatever it asks for is not even shown. */
+  const mayProposeFileWork = (provider: string) => config.providers[provider]?.proposesFileWork !== false;
+  const noFileWork = (provider: string) => `${config.providers[provider]?.label ?? "Bu yapay zeka"} dosya taşıyamaz, silemez ve değiştiremez. Üstten Gemini'yi ya da ChatGPT'yi seçip yeniden isteyin.`;
+
+  /** Stores an answer's lists (move, delete, change) for the user to approve. Nothing happens to a file here. */
+  function proposeFileWork(session: Session, messageId: number, provider: string, text: string): string {
+    const { moves, invalid, rest: withoutMoves } = parseMoveBlocks(text);
+    const { deletes, changes, rest } = parseEditBlocks(withoutMoves);
+    if (moves.length + invalid.length + deletes.length + changes.length === 0) return text;
+    if (!mayProposeFileWork(provider)) {
+      log("warn", "files.work_refused", { provider, count: moves.length + deletes.length + changes.length });
+      return [rest, noFileWork(provider)].filter(Boolean).join("\n\n");
     }
-    const note = refused.length ? `**Taşınamayacaklar:**\n${refused.map((r) => `- ${r}`).join("\n")}` : "";
-    return [rest || (planned.length ? "Taşınacakları aşağıda listeledim." : ""), note].filter(Boolean).join("\n\n");
+    if (!deps.office || !officeExists(deps.office)) return [rest, "Ofis klasörü bulunamadığı için dosya işlemi yapılamaz."].filter(Boolean).join("\n\n");
+    const move = planMoves(deps.office, moves);
+    const remove = planDeletes(deps.office, deletes);
+    const change = planChanges(deps.office, changes);
+    if (move.planned.length) addMoves(deps.db, messageId, move.planned);
+    if (remove.planned.length) addDeletes(deps.db, messageId, remove.planned);
+    if (change.planned.length) addChanges(deps.db, messageId, change.planned);
+    const count = move.planned.length + remove.planned.length + change.planned.length;
+    if (count) addEvent(deps.db, session.id, "files.move_proposed", { count });
+    const list = (title: string, refused: string[]) => (refused.length ? `**${title}:**\n${refused.map((r) => `- ${r}`).join("\n")}` : "");
+    return [
+      rest || (count ? "Yapılacakları aşağıda listeledim." : ""),
+      list("Taşınamayacaklar", [...move.refused, ...invalid.map((line) => `${line}: anlaşılamadı`)]),
+      list("Silinemeyecekler", remove.refused), list("Değiştirilemeyecekler", change.refused),
+    ].filter(Boolean).join("\n\n");
   }
 
   const listingOf = (sessionId: number) => {
@@ -956,19 +992,52 @@ export function createChatService(deps: ChatDeps) {
     return cover;
   }
 
-  /** "Taşı" or "Geri al" on an answer's list. Each item stands alone; failed ones can be tried again. */
-  function runMoves(messageId: number, action: "apply" | "undo"): ChatState & { moveErrors: string[] } {
+  let fileWork = false;
+  /** The approval button or "Geri al" on an answer's list. Each item stands alone; failed ones can be tried again. */
+  async function runMoves(messageId: number, action: "apply" | "undo"): Promise<ChatState & { moveErrors: string[] }> {
+    if (fileWork) throw new UserError("Önceki dosya işlemi sürüyor. Birkaç saniye sonra yeniden deneyin.");
+    fileWork = true;
+    try {
+      return await doMoves(messageId, action);
+    } finally {
+      fileWork = false;
+    }
+  }
+
+  async function doMoves(messageId: number, action: "apply" | "undo"): Promise<ChatState & { moveErrors: string[] }> {
     const { db, office } = deps;
     // An AI may be reading these files right now.
     if (running) throw new UserError(BUSY_TEXT);
     const sessionId = messageSession(db, messageId);
-    if (sessionId === undefined || !office || !officeExists(office)) throw new UserError("Taşıma listesi ya da ofis klasörü bulunamadı.");
+    if (sessionId === undefined || !office || !officeExists(office)) throw new UserError("Dosya listesi ya da ofis klasörü bulunamadı.");
     const all = messageMoves(db, messageId);
     // Undo runs backwards, so items moved into a folder that itself moved find their way.
     const items = action === "apply" ? all.filter((m) => m.status !== "done") : all.filter((m) => m.status === "done").reverse();
     const moved: string[] = [];
     const moveErrors: string[] = [];
+    const recycled: string[] = [];
+    const changed: string[] = [];
     for (const item of items) {
+      if (item.operation !== "move") {
+        try {
+          if (item.operation === "change") {
+            const [now_, next] = action === "apply" ? [item.before_text, item.after_text] : [item.after_text, item.before_text];
+            writeChange(office, item.from_path, now_ ?? "", next ?? "");
+          } else if (action === "apply") await (deps.recycle ?? recycleInWindows)(deletable(office, item.from_path));
+          else if (!(deps.restore ?? restoreFromBin)(restorePlace(office, item.from_path))) {
+            moveErrors.push(`${folderLabel(item.from_path)}: Geri Dönüşüm Kutusu'nda bulunamadı`);
+            continue;
+          }
+        } catch (error) {
+          moveErrors.push(`${folderLabel(item.from_path)}: ${reason(error)}`);
+          if (action === "apply") setMoveStatus(db, item.id, "failed");
+          continue;
+        }
+        setMoveStatus(db, item.id, action === "apply" ? "done" : "undone");
+        (item.operation === "change" ? changed : recycled).push(item.from_path);
+        continue;
+      }
+      if (item.to_path === null) continue;
       const pair = action === "apply" ? { from: item.from_path, to: item.to_path } : { from: item.to_path, to: item.from_path };
       try {
         moveOne(office, pair);
@@ -989,6 +1058,8 @@ export function createChatService(deps: ChatDeps) {
     }
     if (moved.length) syncStatus(db, listActiveListings(office));
     if (moved.length) addEvent(db, sessionId, action === "apply" ? "files.moved" : "files.move_undone", { moves: moved });
+    if (recycled.length) addEvent(db, sessionId, action === "apply" ? "files.recycled" : "files.restored", { paths: recycled });
+    if (changed.length) addEvent(db, sessionId, action === "apply" ? "files.changed" : "files.change_undone", { paths: changed });
     if (moveErrors.length) log("warn", "files.move_failed", { action, count: moveErrors.length });
     return { ...state(sessionId), moveErrors };
   }
@@ -1062,6 +1133,8 @@ export function createChatService(deps: ChatDeps) {
       const context: RunContext | undefined = office && officeExists(office)
         ? { cwd: office.root, readable: [uploadsDir(session.id)], denyRead: office.denyRead }
         : undefined;
+      const recent = history.slice(-4).map((m) => m.content);
+      const wantsAreas = aboutAreas(text, ...recent);
       const role = deps.role.replaceAll("{officeRoot}", office?.root ?? "emlak-ofisim");
       const lastAnswer = history.findLast((m) => m.role === "assistant" && m.status === "done");
       let switched = false;
@@ -1079,7 +1152,11 @@ export function createChatService(deps: ChatDeps) {
         addEvent(db, session.id, "chat.requested", { provider: provider.id, model, effort: choice.effort, tier, retry: !addUser });
 
         const dir = office && session.customer ? customerDir(office, session.customer) : null;
-        const images = provider.readsFiles ? [] : picturesFor(config.providers[provider.id]?.images, text, attachments, dir);
+        const rules = config.providers[provider.id];
+        const areas = (office?.areas ?? []).filter((a) => !rules?.areas || rules.areas.includes(a.id));
+        const hidden = (office?.areas ?? []).filter((a) => !areas.includes(a)).map((a) => a.root);
+        const named = wantsAreas && !provider.readsFiles && office ? namedFiles(areas, [text, ...recent].join("\n"), office.inlineTextMaxChars) : null;
+        const images = provider.readsFiles ? [] : [...picturesFor(rules?.images, text, attachments, dir), ...(named?.pictures ?? [])].slice(0, rules?.images?.max ?? 0);
         // Built again for each AI: the event summary may have grown, and codex needs files inlined.
         const handover = switched || Boolean(lastAnswer?.provider && lastAnswer.provider !== provider.id);
         const memory = [
@@ -1090,13 +1167,13 @@ export function createChatService(deps: ChatDeps) {
           report ? `Uygulamanın kayıtlarından çıkan rapor:\n${report}\n\nUygulama bu raporu cevabının altına kendisi ekler. Sen en çok üç cümlelik sade bir özet yaz: tabloyu tekrarlama, rakam yazma, kayıtta olmayan bir şey ekleme. "Kayıt bulunamadı" yazıyorsa yalnızca bunu söyle. Dosya oluşturma.` : "",
         ].filter(Boolean).join("\n\n");
         const prompt = buildPrompt(role, history, text, config.history,
-          officeContext({ office, customer: session.customer, attachments, readsFiles: provider.readsFiles, images, labelOf: listingText, inline: Boolean(sharing), details: session.customer ? getListing(db, session.customer) : undefined }), memory);
+          officeContext({ office, customer: session.customer, attachments, readsFiles: provider.readsFiles, images, labelOf: listingText, inline: Boolean(sharing), details: session.customer ? getListing(db, session.customer) : undefined, areas: wantsAreas ? areas : [], areaTexts: named?.texts }), memory);
         const note = config.providers[provider.id]?.note;
 
         current.activity = progressText({ phase: "starting" }, provider.label);
         const result = await provider.run(note ? `${prompt}\n\n(${note})` : prompt, choice, controller.signal,
           // The last one may take its time: nobody is left to ask.
-          context && { ...context, images, quick: candidates[index + 1] ? sharing : undefined }, (p) => {
+          context && { ...context, areas: areas.map((a) => a.root), denyRead: [...context.denyRead, ...hidden], images, quick: candidates[index + 1] ? sharing : undefined }, (p) => {
           current.activity = progressText(p, provider.label);
         });
         const reply = provider.parseOutput(result);
@@ -1106,7 +1183,7 @@ export function createChatService(deps: ChatDeps) {
 
         if (kind === null) {
           const visible = plainFileLinks(keepState(session, reply.text, provider.id));
-          const saved = saveFiles(session, proposeShares(session, answer.id, proposeMoves(session, answer.id, makeFolders(session, manageListings(session, answer.id, makeVideo(session, visible))))));
+          const saved = saveFiles(session, proposeShares(session, answer.id, proposeFileWork(session, answer.id, provider.id, makeFolders(session, manageListings(session, answer.id, provider.id, makeVideo(session, visible))))));
           finishMessage(db, answer.id, "done", [saved.content || FILES_SAVED_TEXT, report].filter(Boolean).join("\n\n"), { ...details, files: saved.files });
           setProviderStatus(db, provider.id, "ready");
           addEvent(db, session.id, "chat.answered", { provider: provider.id, ms: result.ms, usage: reply.usage, files: saved.files.length });

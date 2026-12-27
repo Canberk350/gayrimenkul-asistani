@@ -366,13 +366,13 @@ export default function ChatPage() {
     try {
       const { ok, body } = await post("/api/files/move", { message, action });
       if (!ok) {
-        notify(body.error ?? "Taşınamadı.");
+        notify(body.error ?? "Yapılamadı.");
         return;
       }
       const errors = body.moveErrors as string[];
       show(body);
-      if (errors.length === 0) notify(action === "apply" ? "Taşındı." : "Geri alındı, her şey eski yerinde.");
-      else notify(`Taşınamadı: ${errors.slice(0, 3).join(" · ")}${errors.length > 3 ? ` ve ${errors.length - 3} öğe daha` : ""}`, "action");
+      if (errors.length === 0) notify(action === "apply" ? "Yapıldı." : "Geri alındı, her şey eski yerinde.");
+      else notify(`Yapılamadı: ${errors.slice(0, 3).join(" · ")}${errors.length > 3 ? ` ve ${errors.length - 3} öğe daha` : ""}`, "action");
     } catch {
       notify("Uygulamaya ulaşılamadı.", "action");
     } finally {

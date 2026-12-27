@@ -1,6 +1,7 @@
 import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, realpathSync, statSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import path from "node:path";
+import { findAreas, type Area } from "./areas";
 import { dataRoot, projectRoot } from "./paths";
 
 // The office folder (emlak-ofisim) is the context every AI works in, as a project folder is in an
@@ -23,14 +24,16 @@ export interface OfficeConfig {
   uploadMaxBytes: number;
   /** Folders no AI may read even though reading is otherwise open (tokens, browser profiles). */
   denyRead: string[];
+  /** Desktop and Downloads: seen by the AIs, and worked in after approval (src/lib/areas.ts). */
+  areas?: Area[];
 }
 
-export const expandPath = (p: string) => p.replaceAll("{home}", homedir()).replaceAll("{data}", dataRoot());
+export const expandPath = (p: string) => p.replaceAll("{home}", homedir()).replaceAll("{data}", dataRoot()).replaceAll("{app}", projectRoot);
 
 export function loadOffice(): OfficeConfig {
   const raw = JSON.parse(readFileSync(path.join(projectRoot, "config", "office.json"), "utf8")) as OfficeConfig;
   const root = process.env.EMLAK_OFFICE_DIR ?? expandPath(raw.root);
-  return { ...raw, root: path.resolve(root), denyRead: raw.denyRead.map(expandPath) };
+  return { ...raw, root: path.resolve(root), denyRead: raw.denyRead.map(expandPath), areas: findAreas(path.resolve(root)) };
 }
 
 export function officeExists(office: OfficeConfig): boolean {

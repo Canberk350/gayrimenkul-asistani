@@ -1,0 +1,162 @@
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { aboutAreas, areaListing, namedFiles, type Area } from "../src/lib/areas";
+import { createChatService } from "../src/lib/chat";
+import { openDb, type Db } from "../src/lib/db";
+import { parseEditBlocks, planChanges, planDeletes, planMoves } from "../src/lib/moves";
+import type { OfficeConfig } from "../src/lib/office";
+import type { Provider, RunContext } from "../src/lib/providers/types";
+import { recycle, restore } from "../src/lib/recycle";
+
+// Desktop and Downloads: a throwaway pair, with the office on the desktop as on the real computers.
+let dir: string;
+let desk: string;
+let down: string;
+let office: OfficeConfig;
+let db: Db;
+const saved = process.env.EMLAK_DATA_DIR;
+
+beforeEach(() => {
+  dir = mkdtempSync(path.join(tmpdir(), "emlak masa "));
+  process.env.EMLAK_DATA_DIR = path.join(dir, "veri");
+  [desk, down] = [path.join(dir, "Desktop"), path.join(dir, "Downloads")];
+  const areas: Area[] = [
+    { id: "desktop", name: "Masaüstü", aliases: ["Desktop"], root: desk }, { id: "downloads", name: "İndirilenler", aliases: ["Downloads"], root: down },
+  ];
+  office = {
+    root: path.join(desk, "emlak-ofisim"), customersDir: "MÜŞTERİLER", listingsDir: "İLANLARIM", activeListingsDir: "AKTİF İLANLARIM",
+    outputDir: "yapay-zeka", outputExtensions: ["md", "txt"], treeMaxEntries: 100, inlineTextMaxChars: 5000, uploadMaxBytes: 1000, denyRead: [], areas,
+  };
+  for (const d of ["MÜŞTERİLER/AYŞE", "FATURALAR"]) mkdirSync(path.join(office.root, d), { recursive: true });
+  mkdirSync(path.join(desk, "eski/iç"), { recursive: true });
+  mkdirSync(down);
+  writeFileSync(path.join(office.root, "MÜŞTERİLER/AYŞE/not.txt"), "ofis");
+  writeFileSync(path.join(desk, "notlar.txt"), "bir\r\niki\r\n");
+  writeFileSync(path.join(desk, "eski/iç/a.txt"), "a");
+  writeFileSync(path.join(down, "tapu.pdf"), "tapu");
+  db = openDb(path.join(dir, "test.db"));
+});
+afterEach(() => {
+  db.close();
+  if (saved === undefined) delete process.env.EMLAK_DATA_DIR;
+  else process.env.EMLAK_DATA_DIR = saved;
+  rmSync(dir, { recursive: true, force: true });
+});
+
+describe("Desktop and Downloads", () => {
+  it("reads delete and change blocks and leaves the rest", () => {
+    const r = parseEditBlocks("Bakın.\n\n```sil\nMasaüstü/a.txt\n- İndirilenler/b.txt\n```\n\n```değiştir: Masaüstü/n.txt\nyeni\n\nsatır\n```");
+    expect(r).toEqual({ deletes: ["Masaüstü/a.txt", "İndirilenler/b.txt"], changes: [{ path: "Masaüstü/n.txt", content: "yeni\n\nsatır" }], rest: "Bakın." });
+  });
+
+  it("moves between the places and renames; a taken name, a link or an escape is refused", () => {
+    symlinkSync(path.join(dir, "Downloads"), path.join(desk, "kısayol"), "junction");
+    const { planned, refused } = planMoves(office, [
+      { from: "İndirilenler/tapu.pdf", to: "MÜŞTERİLER/AYŞE" },
+      { from: "Desktop/notlar.txt", to: "masaüstü/yeni ad.txt" },
+      { from: "MÜŞTERİLER/AYŞE/not.txt", to: "Masaüstü" },
+      { from: "Masaüstü/kısayol/tapu.pdf", to: "Masaüstü/x.pdf" },
+      { from: "Masaüstü/../Downloads/tapu.pdf", to: "Masaüstü/x.pdf" },
+      { from: "Masaüstü", to: "İndirilenler/m" },
+      { from: "Masaüstü/emlak-ofisim", to: "İndirilenler" },
+    ]);
+    expect(planned).toEqual([
+      { from: "İndirilenler/tapu.pdf", to: "MÜŞTERİLER/AYŞE/tapu.pdf" },
+      { from: "Masaüstü/notlar.txt", to: "Masaüstü/yeni ad.txt" },
+      { from: "MÜŞTERİLER/AYŞE/not.txt", to: "Masaüstü/not.txt" },
+    ]);
+    expect(refused).toHaveLength(4);
+  });
+
+  it("never deletes or rewrites anything in the office, whichever way the path is written", () => {
+    const paths = ["MÜŞTERİLER/AYŞE/not.txt", "Masaüstü/emlak-ofisim/MÜŞTERİLER/AYŞE/not.txt", "Masaüstü/emlak-ofisim", "Masaüstü/EMLAK-OFISIM/FATURALAR", "Masaüstü", "Masaüstü/yok.txt"];
+    expect(planDeletes(office, paths).planned).toEqual([]);
+    expect(planChanges(office, paths.map((p) => ({ path: p, content: "x" }))).planned).toEqual([]);
+    office.root = path.join(desk, "eski", "iç"); // the office deeper down: the folder around it is safe too
+    expect(planDeletes(office, ["Masaüstü/eski"]).refused[0]).toContain("ofis klasörü");
+    expect(planDeletes(office, ["Masaüstü/notlar.txt"]).planned).toEqual([{ from: "Masaüstü/notlar.txt", note: "1 KB" }]);
+  });
+
+  it("changes only text files, keeping their line ends", () => {
+    const { planned, refused } = planChanges(office, [{ path: "Masaüstü/notlar.txt", content: "bir\nüç" }, { path: "İndirilenler/tapu.pdf", content: "x" }]);
+    expect(planned).toEqual([{ from: "Masaüstü/notlar.txt", before: "bir\r\niki\r\n", after: "bir\r\nüç\r\n" }]);
+    expect(refused[0]).toContain("metin dosyaları");
+  });
+
+  it("lists them without the office, and knows when a message is about them", () => {
+    const list = areaListing(office, office.areas![0]);
+    expect(list).toContain("notlar.txt");
+    expect(list).toContain("eski/");
+    expect(list).not.toContain("emlak-ofisim/");
+    for (const t of ["Masaüstündeki dosya", "indirilenlere bak", "şunu sil", "MASAUSTU"]) expect(aboutAreas(t), t).toBe(true);
+    for (const t of ["Silivri'de daire", "yüzde on indirim yap", "ilan metni yaz"]) expect(aboutAreas(t), t).toBe(false);
+    expect(namedFiles(office.areas!, "notlar.txt ne diyor", 5000).texts).toEqual([{ path: "Masaüstü/notlar.txt", text: "bir\r\niki\r\n" }]);
+  });
+
+  const ANSWER = "Liste hazır.\n\n```sil\nMasaüstü/eski\n```\n\n```değiştir: Masaüstü/notlar.txt\nyeni\n```\n\n```taşı\nİndirilenler/tapu.pdf -> FATURALAR/tapu.pdf\n```";
+  function chatWith(id: string, contexts: RunContext[] = [], prompts: string[] = [], answer = ANSWER, bin = new Map<string, string>()) {
+    const provider: Provider = {
+      id, label: id, readsFiles: true, isAvailable: () => true, modelId: (c) => c.model, classifyError: () => null,
+      run: async (prompt, _c, _s, context) => { prompts.push(prompt); contexts.push(context!); return { exitCode: 0, stderr: "", ms: 1, timedOut: false, cancelled: false, stdout: answer }; },
+      parseOutput: (r) => ({ text: r.stdout, deniedActions: [] }),
+    };
+    const tier = { model: "m", effort: "low" };
+    return createChatService({
+      db, role: "ROL", office, isOnline: async () => true, providerFor: () => provider, loadCatalog: async () => [],
+      recycle: async (f) => { bin.set(f, "x"); rmSync(f, { recursive: true }); },
+      restore: (f) => bin.has(f) && (mkdirSync(f), true),
+      config: {
+        order: [id], switching: { unknownResetRetryMinutes: 1 }, routing: { strongMinChars: 400, strongWithAttachments: true, strongWithCustomer: false, strongKeywords: [] },
+        history: { maxMessages: 12, maxChars: 12000, eventSummaryMax: 15, stateMaxChars: 3000 },
+        providers: { [id]: { label: id === "grok" ? "Grok" : "Gemini", command: id, timeoutMs: 1000, args: [], readsFiles: true, tiers: { light: tier, strong: tier }, ...(id === "grok" ? { areas: ["desktop" as const], proposesFileWork: false } : {}) } },
+      },
+    });
+  }
+
+  it("touches nothing before approval, does all three after it, and undoes all three", async () => {
+    const chat = chatWith("agy");
+    const state = await chat.send("masaüstünü topla", chat.state().sessionId);
+    const id = state.messages.at(-1)!.id;
+    expect(state.moves.map((m) => [m.operation, m.status])).toEqual([["move", "proposed"], ["recycle", "proposed"], ["change", "proposed"]]);
+    expect(existsSync(path.join(desk, "eski"))).toBe(true);
+    expect(readFileSync(path.join(desk, "notlar.txt"), "utf8")).toBe("bir\r\niki\r\n");
+
+    expect((await chat.runMoves(id, "apply")).moveErrors).toEqual([]);
+    expect(existsSync(path.join(desk, "eski"))).toBe(false);
+    expect(readFileSync(path.join(desk, "notlar.txt"), "utf8")).toBe("yeni\r\n");
+    expect(existsSync(path.join(office.root, "FATURALAR/tapu.pdf"))).toBe(true);
+
+    expect((await chat.runMoves(id, "undo")).moveErrors).toEqual([]);
+    expect(existsSync(path.join(desk, "eski"))).toBe(true);
+    expect(readFileSync(path.join(desk, "notlar.txt"), "utf8")).toBe("bir\r\niki\r\n");
+    expect(existsSync(path.join(down, "tapu.pdf"))).toBe(true);
+
+    writeFileSync(path.join(desk, "notlar.txt"), "babam yazdı");
+    expect((await chat.runMoves(id, "apply")).moveErrors).toEqual(["notlar.txt: dosya bu arada değişmiş, dokunulmadı"]);
+    expect(readFileSync(path.join(desk, "notlar.txt"), "utf8")).toBe("babam yazdı");
+  });
+
+  it("Grok sees only the desktop, and its lists are thrown away; a new file is still saved", async () => {
+    const [contexts, prompts]: [RunContext[], string[]] = [[], []];
+    const chat = chatWith("grok", contexts, prompts, `${ANSWER}\n\n\`\`\`ilan\nişlem: bitti\nad: x\n\`\`\`\n\n\`\`\`dosya: özet.md\nmerhaba\n\`\`\``);
+    const state = await chat.send("masaüstünü topla", chat.state().sessionId);
+    expect(state.moves).toEqual([]);
+    expect(state.messages.at(-1)!.content).toContain("Grok dosya taşıyamaz, silemez ve değiştiremez");
+    expect(state.messages.at(-1)!.files_json ?? JSON.stringify(state.messages.at(-1))).toContain("özet.md");
+    expect(contexts[0]).toMatchObject({ areas: [desk], denyRead: [down] });
+    expect(prompts[0]).toContain("notlar.txt");
+    expect(prompts[0]).not.toContain("tapu.pdf");
+  });
+
+  it.skipIf(process.platform !== "win32")("really goes into the Recycle Bin and comes back", async () => {
+    const file = path.join(desk, "çöp denemesi 'ğ' $x.txt");
+    writeFileSync(file, "geri gelmeli");
+    await recycle(file);
+    expect(existsSync(file)).toBe(false);
+    expect(restore(file)).toBe(true);
+    expect(readFileSync(file, "utf8")).toBe("geri gelmeli");
+    expect(restore(file)).toBe(false);
+  }, 60_000);
+});
