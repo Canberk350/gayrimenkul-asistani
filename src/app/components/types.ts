@@ -31,7 +31,7 @@ export interface WrittenFile {
 
 /** One line of a file list under an answer; paths start at the office folder, "Masaüstü" or "İndirilenler". */
 export interface FileMove {
-  operation: "move" | "recycle" | "change";
+  operation: "move" | "copy" | "recycle" | "change";
   note: string | null;
   before_text: string | null;
   after_text: string | null;

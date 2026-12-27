@@ -26,7 +26,7 @@ import {
   createListing, findFinished, finishMove, listingFolder, matchListing, parseListingBlocks, reopenMove,
 } from "./listings";
 import { aboutAreas, areaListing, namedFiles, type Area } from "./areas";
-import { deletable, findEntry, moveOne, parseEditBlocks, parseMoveBlocks, planChanges, planDeletes, planMoves, reason, restorePlace, writeChange } from "./moves";
+import { copiedItem, copyOne, deletable, findEntry, moveOne, parseEditBlocks, parseMoveBlocks, planChanges, planDeletes, planMoves, reason, restorePlace, writeChange } from "./moves";
 import { recycle as recycleInWindows, restore as restoreFromBin, type Recycle } from "./recycle";
 import { providerFor } from "./providers";
 import type { Provider, RunContext } from "./providers/types";
@@ -282,7 +282,7 @@ export function officeContext({ office, customer, attachments, readsFiles, image
   return parts.join("\n\n");
 }
 
-const SUMMARY_EVENTS = ["chat.customer", "files.written", "files.copied", "video.created", "folders.created", "files.move_proposed", "files.moved", "files.move_undone", "files.recycled", "files.restored", "files.changed", "files.change_undone", "share.proposed", "share.approved", "share.opened", "share.published", "share.abandoned", "provider.switched", "chat.queued"];
+const SUMMARY_EVENTS = ["chat.customer", "files.written", "files.copied", "video.created", "folders.created", "files.move_proposed", "files.moved", "files.move_undone", "files.duplicated", "files.recycled", "files.restored", "files.changed", "files.change_undone", "share.proposed", "share.approved", "share.opened", "share.published", "share.abandoned", "provider.switched", "chat.queued"];
 
 const clock = (iso: string) =>
   new Date(iso).toLocaleString("tr-TR", { timeZone: "Europe/Istanbul", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
@@ -329,11 +329,12 @@ export function eventSummary(
         return [`${at}: Danışman ${String(d.platform)} paylaşımından vazgeçti.`];
       case "files.move_proposed":
         return [`${at}: ${String(d.count)} öğelik dosya listesi gösterildi; danışman onaylayınca yapılır.`];
+      case "files.duplicated":
       case "files.recycled":
       case "files.restored":
       case "files.changed":
       case "files.change_undone": {
-        const what = { "files.recycled": "Geri Dönüşüm Kutusu'na gitti", "files.restored": "Geri Dönüşüm Kutusu'ndan döndü", "files.changed": "İçi değişti", "files.change_undone": "İçi eski hâline döndü" }[e.type];
+        const what = { "files.duplicated": "Kopyalandı, aslı yerinde", "files.recycled": "Geri Dönüşüm Kutusu'na gitti", "files.restored": "Geri Dönüşüm Kutusu'ndan döndü", "files.changed": "İçi değişti", "files.change_undone": "İçi eski hâline döndü" }[e.type];
         return Array.isArray(d.paths) && d.paths.length ? [`${at}: ${what}: ${d.paths.slice(0, 15).join("; ")}${d.paths.length > 15 ? ` ve ${d.paths.length - 15} öğe daha` : ""}`] : [];
       }
       case "files.moved":
@@ -1017,12 +1018,17 @@ export function createChatService(deps: ChatDeps) {
     const moveErrors: string[] = [];
     const recycled: string[] = [];
     const changed: string[] = [];
+    const duplicated: string[] = [];
     for (const item of items) {
       if (item.operation !== "move") {
         try {
           if (item.operation === "change") {
             const [now_, next] = action === "apply" ? [item.before_text, item.after_text] : [item.after_text, item.before_text];
             writeChange(office, item.from_path, now_ ?? "", next ?? "");
+          } else if (item.operation === "copy") {
+            // Undoing a copy puts the copy into the Recycle Bin; the original was never touched.
+            if (action === "apply") await copyOne(office, { from: item.from_path, to: item.to_path ?? "" });
+            else await (deps.recycle ?? recycleInWindows)(copiedItem(office, item.to_path ?? ""));
           } else if (action === "apply") await (deps.recycle ?? recycleInWindows)(deletable(office, item.from_path));
           else if (!(deps.restore ?? restoreFromBin)(restorePlace(office, item.from_path))) {
             moveErrors.push(`${folderLabel(item.from_path)}: Geri Dönüşüm Kutusu'nda bulunamadı`);
@@ -1034,13 +1040,14 @@ export function createChatService(deps: ChatDeps) {
           continue;
         }
         setMoveStatus(db, item.id, action === "apply" ? "done" : "undone");
-        (item.operation === "change" ? changed : recycled).push(item.from_path);
+        if (item.operation !== "copy") (item.operation === "change" ? changed : recycled).push(item.from_path);
+        else if (action === "apply") duplicated.push(`${item.from_path} -> ${item.to_path}`);
         continue;
       }
       if (item.to_path === null) continue;
       const pair = action === "apply" ? { from: item.from_path, to: item.to_path } : { from: item.to_path, to: item.from_path };
       try {
-        moveOne(office, pair);
+        moveOne(office, pair, action === "undo");
       } catch (error) {
         moveErrors.push(`${folderLabel(pair.from)}: ${reason(error)}`);
         if (action === "apply") setMoveStatus(db, item.id, "failed");
@@ -1056,8 +1063,9 @@ export function createChatService(deps: ChatDeps) {
         setSetting(db, NAMES_KEY, { ...others, [to]: name });
       }
     }
-    if (moved.length) syncStatus(db, listActiveListings(office));
+    if (moved.length || duplicated.length) syncStatus(db, listActiveListings(office));
     if (moved.length) addEvent(db, sessionId, action === "apply" ? "files.moved" : "files.move_undone", { moves: moved });
+    if (duplicated.length) addEvent(db, sessionId, "files.duplicated", { paths: duplicated });
     if (recycled.length) addEvent(db, sessionId, action === "apply" ? "files.recycled" : "files.restored", { paths: recycled });
     if (changed.length) addEvent(db, sessionId, action === "apply" ? "files.changed" : "files.change_undone", { paths: changed });
     if (moveErrors.length) log("warn", "files.move_failed", { action, count: moveErrors.length });

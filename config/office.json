@@ -4,6 +4,7 @@
   "listingsDir": "İLANLARIM",
   "activeListingsDir": "AKTİF İLANLARIM",
   "newListingFolders": ["EVRAKLAR", "FOTOĞRAFLAR", "SOSYAL MEDYA"],
+  "keepFolders": ["G.M.D"],
   "outputDir": "yapay-zeka",
   "outputExtensions": ["md", "txt", "csv", "html", "json"],
   "treeMaxEntries": 400,
