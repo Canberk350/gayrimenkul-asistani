@@ -20,6 +20,20 @@ export function dayLabel(day: string): string {
   return date.toLocaleDateString("tr-TR", { day: "numeric", month: "long", ...(diff > 300 ? { year: "numeric" } : {}) });
 }
 
+/** How far back a day lies, for the list of chats. The first two stand open. */
+const SPANS: [name: string, days: number][] = [["Bugün", 0], ["Dün", 1], ["Önceki gün", 2], ["Son 1 hafta", 7], ["Son 1 ay", 30], ["Geçmiş işler", Infinity]];
+export const OPEN_SPANS = ["Bugün", "Dün"];
+
+/** Chats under "Bugün", "Dün", … "Geçmiş işler", each in the order they came; empty ones are left out. */
+export function bySpan<T extends { day: string }>(items: T[], today = todayKey()): [span: string, items: T[]][] {
+  const groups = SPANS.map(([name]): [string, T[]] => [name, []]);
+  for (const item of items) {
+    const ago = Math.round((parseDay(today).getTime() - parseDay(item.day).getTime()) / 86_400_000);
+    groups[SPANS.findIndex(([, days]) => ago <= days)][1].push(item);
+  }
+  return groups.filter(([, list]) => list.length > 0);
+}
+
 export function clock(iso: string | null): string {
   return iso ? new Date(iso).toLocaleTimeString("tr-TR", { hour: "2-digit", minute: "2-digit" }) : "";
 }

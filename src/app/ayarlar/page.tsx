@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { dateTime } from "../components/format";
 import { IconMenu, IconRefresh } from "../components/icons";
+import { ChromeGuide } from "../components/chrome-setup";
 import { Sidebar, type SessionSummary } from "../components/sidebar";
 import { ThemeSwitch } from "../components/theme";
 import { markFor, type OfficeInfo } from "../components/types";
@@ -346,7 +347,10 @@ export default function SettingsPage() {
                   </>
                 ) : (
                   <>
-                    <p className="muted small">Paylaşımlar, her gün kullandığınız ve zaten giriş yaptığınız Chrome&apos;da hazırlansın. Bir kez kurulur:</p>
+                    <p className="muted small">Paylaşımlar, her gün kullandığınız ve zaten giriş yaptığınız Chrome&apos;da hazırlansın. Bir kez kurulur: Chrome&apos;da kırmızı çerçeveyle gösterilen üç yere tıklarsınız.</p>
+                    <ChromeGuide onReady={loadSocial} />
+                    <details>
+                      <summary>Elle kurmak isterseniz</summary>
                     <ol className="share-steps">
                       <li>Her gün kullandığınız Chrome&apos;u açın. <button className="link" onClick={() => copy("chrome://extensions", "Adres kopyalandı. Chrome'un adres çubuğuna yapıştırın.")}>Adresi kopyala</button>, adres çubuğuna yapıştırıp Enter&apos;a basın (<strong>chrome://extensions</strong>).</li>
                       <li>Sağ üstteki <strong>Geliştirici modu</strong>&apos;nu açın.</li>
@@ -355,9 +359,10 @@ export default function SettingsPage() {
                       <li>Buraya dönüp <strong>Bağlan</strong>&apos;a basın.</li>
                     </ol>
                     <div className="card-actions">
-                      <button className="primary" disabled={working === "daily"} onClick={() => chromeAction({ action: "daily", on: true }, "Bağlandı. Paylaşımlar artık günlük Chrome'unuzda hazırlanacak.")}>{working === "daily" ? "Bağlanıyor" : "Bağlan"}</button>
+                      <button className="ghost" disabled={working === "daily"} onClick={() => chromeAction({ action: "daily", on: true }, "Bağlandı. Paylaşımlar artık günlük Chrome'unuzda hazırlanacak.")}>{working === "daily" ? "Bağlanıyor" : "Bağlan"}</button>
                       <button className="ghost" onClick={() => chromeAction({ action: "extension" }, "Klasör açıldı.")}>Klasörü göster</button>
                     </div>
+                    </details>
                   </>
                 )}
               </article>

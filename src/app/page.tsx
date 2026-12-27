@@ -9,6 +9,7 @@ import { MessageDetails, labelFor } from "./components/message-details";
 import { ModelPicker } from "./components/model-picker";
 import { ShareCardView, type ApprovedShare } from "./components/share-card";
 import { ListingName, type ListingForm } from "./components/listing-name";
+import { ChromeSetup } from "./components/chrome-setup";
 import { ShareDialog, type ShareRequest } from "./components/share-dialog";
 import { Sidebar, rememberChat } from "./components/sidebar";
 import { VideoDialog, type VideoRequest } from "./components/video-dialog";
@@ -750,6 +751,7 @@ export default function ChatPage() {
       {sharing && office && (
         <ShareDialog office={office} folders={folders} current={state?.customer ?? null} onClose={closeSharing} onStart={prepareShare} />
       )}
+      <ChromeSetup />
       <Toasts toasts={toasts} close={close} />
     </div>
   );

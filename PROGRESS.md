@@ -2,6 +2,15 @@
 
 Açık işler, denenmeyenler ve sonraki fikirler: `docs/yapilacaklar.md`.
 
+## Eklenti rehberi, geçmiş grupları, güncelleme yalnızca main'den (27 Aralık 2026)
+
+- Geliştirme `main`'de sürüyor. **Güncelleme ve ilk kurulum yalnızca `main`'i alır**; önceden GitHub'daki herhangi bir dal babamın bilgisayarına gidebiliyordu.
+- **Soldaki geçmiş:** Bugün, Dün, Önceki gün, Son 1 hafta, Son 1 ay, Geçmiş işler. İlk ikisi açık gelir; açık sohbetin grubu ve arama sonuçları da açıktır.
+- **Eklenti kurulumu:** Chrome, mağaza dışındaki eklentiyi bir programa kurdurmuyor. `scripts/eklenti-rehberi.ps1` Chrome'un gerçek düğmelerini kırmızı çerçeveyle gösterir ve klasör yolunu yazar; düğmelere kullanıcı basar. Eklenti eksikse uygulama açılınca önerilir ("Sonra" bir sonraki açılışa kadar).
+- "Ayrı pencereye dön" seçilmişse önerilmez. Eklentinin varlığı Chrome'un ayar dosyasındaki tek kayda bakılarak anlaşılır.
+- **Denendi:** geçici Chrome profilinde, Türkçe Chrome'da baştan sona. **Denenmedi:** babamın bilgisayarı, İngilizce Chrome, birden çok ekran.
+- **Bilinen risk:** eklenti, bu bilgisayarda çalışan başka bir programın isteğini uygulamanınkinden ayıramaz. Web sayfaları ve internetten gelenler ulaşamaz.
+
 ## Günlük Chrome ile gerçek sitelerde deneme (27 Aralık 2026)
 
 Canberk'in hesapları, eklentiyle bağlı günlük Chrome. Hiçbir şey paylaşılmadı; her deneme son düğmede durdu.

@@ -30,43 +30,36 @@ afterAll(() => {
   rmSync(dir, { recursive: true, force: true });
 });
 
-it("finds a newer version on any branch, and only one that continues the installed one", async () => {
+it("takes updates from main alone, whatever branch the folder was installed from", async () => {
   const dev = path.join(dir, "dev"), hub = path.join(dir, "hub.git"), app = path.join(dir, "app");
   mkdirSync(dev);
   git(dev, "init", "-q", "-b", "main");
-  const first = commit(dev, "a");
+  commit(dev, "a");
   git(dir, "clone", "-q", "--bare", dev, hub);
   git(dev, "remote", "add", "origin", hub);
-  git(dir, "clone", "-q", "--single-branch", hub, app);
+  git(dev, "checkout", "-qb", "ai-media-automation");
+  commit(dev, "b");
+  git(dev, "push", "-q", "origin", "ai-media-automation");
+  // As on the computers installed before the merge: that branch, and nothing known of the others.
+  git(dir, "clone", "-q", "--single-branch", "--branch", "ai-media-automation", hub, app);
   const find = () => findUpdate({ cwd: app });
   expect(await find()).toBeNull();
 
-  git(dev, "checkout", "-qb", "deneme");
-  const trial = commit(dev, "b");
-  git(dev, "push", "-q", "origin", "deneme");
-  expect(await find()).toEqual({ commit: trial, branch: "deneme" });
-
-  // The development branch wins although the other one is newer.
-  git(dev, "checkout", "-qb", "ai-media-automation", first);
-  const work = commit(dev, "c");
+  commit(dev, "c");
   git(dev, "push", "-q", "origin", "ai-media-automation");
-  git(dev, "checkout", "-q", "deneme");
-  commit(dev, "d");
-  git(dev, "push", "-q", "origin", "deneme");
-  expect(await find()).toEqual({ commit: work, branch: "ai-media-automation" });
+  expect(await find()).toBeNull(); // unfinished work on another branch stays there
 
-  // Once there, "deneme" went another way: it would take work away again.
-  git(app, "merge", "-q", "--ff-only", work);
-  expect(await find()).toBeNull();
+  git(dev, "checkout", "-q", "main");
+  git(dev, "merge", "-q", "--no-ff", "-m", "merge", "ai-media-automation");
+  const merged = git(dev, "rev-parse", "HEAD");
+  git(dev, "push", "-q", "origin", "main");
+  expect(await find()).toEqual({ commit: merged, branch: "main" });
 
-  commit(dev, "e");
-  git(dev, "checkout", "-q", "ai-media-automation");
-  commit(dev, "f");
-  git(dev, "push", "-q", "origin", "ai-media-automation");
   writeFileSync(path.join(app, "a"), "yerel değişiklik");
   expect(await find()).toBeNull();
   git(app, "checkout", "-q", "a");
-  expect(await find()).not.toBeNull();
+  git(app, "merge", "-q", "--ff-only", merged);
+  expect(await find()).toBeNull();
   git(app, "remote", "set-url", "origin", path.join(dir, "yok.git"));
   expect(await find()).toBeNull(); // offline
 }, 30_000);

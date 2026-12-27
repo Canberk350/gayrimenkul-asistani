@@ -10,8 +10,7 @@ $ProgressPreference = "SilentlyContinue"
 [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
 $RepoUrl = "https://github.com/Canberk350/gayrimenkul-asistani.git"
 $MinNode = 22
-# Development goes on in this branch; once it is merged and deleted on GitHub, main is used (as in scripts/update.mjs).
-$Branch = "ai-media-automation"
+$Branch = "main"
 $Arch = if ($env:PROCESSOR_ARCHITECTURE -eq "ARM64") { "arm64" } else { "x64" }
 $UserAgent = @{ "User-Agent" = "EmlakAsistani-kurulum" }
 

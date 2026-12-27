@@ -78,6 +78,12 @@ button:disabled { opacity: 0.45; cursor: not-allowed; }
 .side-title { font-family: var(--sans); font-size: 13px; font-weight: 700; color: var(--muted); margin: 10px 12px 4px; text-transform: uppercase; letter-spacing: 0.04em; }
 .history { flex: 1; overflow-y: auto; display: flex; flex-direction: column; gap: 6px; margin: 0 -4px; padding: 0 4px; }
 .h-group { display: flex; flex-direction: column; gap: 2px; }
+.h-group h2 { margin: 0; }
+.h-toggle { display: flex; align-items: center; gap: 6px; width: 100%; min-height: 40px; margin: 0; padding: 4px 8px; border: 0; border-radius: 10px; background: transparent; text-align: left; }
+.h-toggle:hover { background: var(--panel-2); }
+.h-toggle svg { width: 18px; height: 18px; flex: none; transform: rotate(-90deg); transition: transform 0.15s; }
+.h-toggle[aria-expanded="true"] svg { transform: none; }
+.h-count { margin-left: auto; font-weight: 500; }
 .h-item {
   display: flex; align-items: center; gap: 8px; text-align: left; justify-content: space-between;
   min-height: 44px; padding: 8px 12px; border-radius: 10px; font-weight: 500; font-size: 16px; border-width: 1px;

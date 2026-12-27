@@ -15,8 +15,7 @@ import path from "node:path";
 import { ROOT, appPort, dataRoot, health, isBuilt, sleep, startServer, stopServer, waitHealthy } from "./lib/app-control.mjs";
 import { UPDATE_BRANCH } from "./lib/updates.mjs";
 
-// Development goes on in this branch. Once it is merged and deleted on GitHub, updates come from main again.
-let branch = process.argv.includes("--branch") ? process.argv[process.argv.indexOf("--branch") + 1] : process.env.EMLAK_UPDATE_BRANCH || UPDATE_BRANCH;
+const branch = process.argv.includes("--branch") ? process.argv[process.argv.indexOf("--branch") + 1] : process.env.EMLAK_UPDATE_BRANCH || UPDATE_BRANCH;
 const auto = process.argv.includes("--auto");
 const port = appPort();
 const say = (text) => console.log(`\n> ${text}`);
@@ -103,13 +102,11 @@ async function main() {
     return fail(`Uygulama klasöründe kaydedilmemiş değişiklikler var, hiçbir şeye dokunulmadı:\n${dirty.out}\n` +
       "Bu bir geliştirme klasörüyse güncelleme gerekmez: değişiklikleri görmek için 'npm run build' yapıp uygulamayı yeniden başlatın.");
   }
-  const remote = git("ls-remote", "--heads", "origin", branch);
-  if (remote.ok && !remote.out) branch = "main";
   const nextDir = path.join(ROOT, ".next");
   const prevDir = path.join(ROOT, ".next-prev");
   // The last update was cut off (window closed, power cut): the app has no build and must get one, even offline.
   const unfinished = existsSync(prevDir) && !isBuilt();
-  const online = git("fetch", "origin", branch).ok;
+  const online = git("fetch", "origin", `+refs/heads/${branch}:refs/remotes/origin/${branch}`).ok;
   if (!online && !unfinished) return fail("GitHub'a ulaşılamadı. İnterneti kontrol edip tekrar deneyin.");
 
   const oldCommit = git("rev-parse", "HEAD").out;

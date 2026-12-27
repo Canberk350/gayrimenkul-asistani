@@ -148,4 +148,4 @@ Gereken hazırlık: her paylaşımın yayın bağlantısı saklanmalı (bugün s
 - [ ] İleri tarihli paylaşım, Buffer benzeri tek ekran ve sunucu. Son tuş kuralı ve maliyet konuşulacak.
 - [ ] Resmi API ile doğrudan yükleme: YouTube (onaysız uygulamada video gizli kalabiliyor) ve Meta.
 - [ ] sahibinden.com'da form doldurma: önce koşullar doğrulanacak.
-- [ ] `ai-media-automation` dalını `main` ile birleştirme: Canberk isteyince.
+- [x] `ai-media-automation` dalı `main` ile birleşti (27 Aralık 2026). Güncellemeler yalnızca `main`'den.

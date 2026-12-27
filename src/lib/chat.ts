@@ -1,5 +1,7 @@
 import { lookup } from "node:dns/promises";
 import { NoExtension, connectDailyChrome } from "./daily-chrome";
+import { createExtensionGuide, extensionInstalled } from "./extension-guide";
+import { chromePath } from "./social";
 import { existsSync, mkdirSync, readFileSync, writeFileSync, statSync } from "node:fs";
 import path from "node:path";
 import type { AppConfig } from "./config";
@@ -396,6 +398,12 @@ export function createChatService(deps: ChatDeps) {
   /** Shares are prepared in the user's everyday Chrome, through the app's extension. On once the extension has answered. */
   function dailyChrome(): boolean {
     return getSetting<boolean>(deps.db, DAILY_KEY) === true;
+  }
+  const chromeGuide = createExtensionGuide(() => setDailyChrome(true));
+  /** The extension is missing. Not asked of someone who chose the separate window. */
+  function offerChrome(): boolean {
+    const chosen = getSetting<boolean>(deps.db, DAILY_KEY);
+    return chromePath() !== null && (chosen === undefined || (chosen && extensionInstalled() === false));
   }
   async function setDailyChrome(on: boolean): Promise<void> {
     if (publisher.status()?.state === "running") throw new UserError("Bir paylaşım dolduruluyor. Bitmesini bekleyin.");
@@ -1321,7 +1329,7 @@ export function createChatService(deps: ChatDeps) {
     return true;
   }
 
-  return { state, newChat, chooseCustomer, officeInfo, nameListing, setAgentPhone, keepUploads, send, retry, runMoves, startShare, openShare, settleShare, shareVideos, changeShareVideo, shareFile, shareCover, publishStatus, dailyChrome, setDailyChrome, needShareWindowClosed, videoInfo, startVideo, cancelVideo, stop, activity, isBusy, selection, setSelection };
+  return { state, newChat, chooseCustomer, officeInfo, nameListing, setAgentPhone, keepUploads, send, retry, runMoves, startShare, openShare, settleShare, shareVideos, changeShareVideo, shareFile, shareCover, publishStatus, dailyChrome, setDailyChrome, chromeGuide, offerChrome, needShareWindowClosed, videoInfo, startVideo, cancelVideo, stop, activity, isBusy, selection, setSelection };
 }
 
 export type ChatService = ReturnType<typeof createChatService>;

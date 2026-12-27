@@ -2,8 +2,8 @@
 
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
-import { dayLabel } from "./format";
-import { IconHelp, IconPlus, IconReport, IconSearch, IconSettings } from "./icons";
+import { OPEN_SPANS, bySpan, dayLabel } from "./format";
+import { IconDown, IconHelp, IconPlus, IconReport, IconSearch, IconSettings } from "./icons";
 import { ThemeSwitch } from "./theme";
 import type { SearchResults } from "../../lib/search";
 import type { SessionSummary } from "./types";
@@ -47,14 +47,13 @@ export function Sidebar({ sessions, currentId, today, page, open, onSelect, onNe
     }
   }, []);
 
-  // Grouped by day, newest first, as Claude and ChatGPT do.
+  // Which groups the user opened or closed; otherwise today, yesterday and the one with the chat on screen are open.
+  const [toggled, setToggled] = useState<Record<string, boolean>>({});
   const groups = useMemo(() => {
     const q = fold(query.trim());
     const hits = q ? sessions.filter((s) => fold(`${s.title ?? ""} ${s.topic ?? ""}`).includes(q)) : sessions;
-    const byDay = new Map<string, SessionSummary[]>();
-    for (const s of hits) byDay.set(s.day, [...(byDay.get(s.day) ?? []), s]);
-    return [...byDay].sort(([a], [b]) => b.localeCompare(a));
-  }, [sessions, query]);
+    return bySpan([...hits].sort((a, b) => b.day.localeCompare(a.day)), today ?? undefined);
+  }, [sessions, query, today]);
 
   const [found, setFound] = useState<SearchResults | null>(null);
   const wanted = query.trim();
@@ -107,10 +106,16 @@ export function Sidebar({ sessions, currentId, today, page, open, onSelect, onNe
         <nav className="history" aria-label="Sohbetler">
           {sessions.length === 0 && <p className="muted small pad">Henüz sohbet yok.</p>}
           {sessions.length > 0 && groups.length === 0 && hits === 0 && <p className="muted small pad">Bulunamadı.</p>}
-          {groups.map(([day, list]) => (
-            <div key={day} className="h-group">
-              <h2 className="side-title">{dayLabel(day)}</h2>
-              {list.map((s) => {
+          {groups.map(([span, list]) => {
+            const shown = query.trim() !== "" || (toggled[span] ?? (OPEN_SPANS.includes(span) || list.some((s) => s.id === currentId)));
+            return (
+            <div key={span} className="h-group">
+              <h2>
+                <button className="side-title h-toggle" aria-expanded={shown} onClick={() => setToggled({ ...toggled, [span]: !shown })}>
+                  <IconDown /> {span} <span className="h-count">{list.length}</span>
+                </button>
+              </h2>
+              {shown && list.map((s) => {
                 const body = <span className="h-title">{s.title ?? "Yeni sohbet"}</span>;
                 const hint = s.topic && s.topic !== s.title ? `${s.title} · ${s.topic}` : s.title ?? "";
                 const cls = `h-item${s.id === currentId ? " active" : ""}`;
@@ -121,7 +126,8 @@ export function Sidebar({ sessions, currentId, today, page, open, onSelect, onNe
                 );
               })}
             </div>
-          ))}
+            );
+          })}
           {found && found.listings.length > 0 && (
             <div className="h-group">
               <h2 className="side-title">İlanlar</h2>
