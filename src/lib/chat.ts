@@ -18,7 +18,7 @@ import {
 import { log } from "./log";
 import {
   BUSY_TEXT, EMPTY_TEXT, FILES_SAVED_TEXT, FILE_SAVE_FAILED_TEXT, NOTHING_TO_RETRY_TEXT,
-  TOO_LONG_TEXT, UNKNOWN_CUSTOMER_TEXT, UNKNOWN_UPLOAD_TEXT, UNKNOWN_MODEL_TEXT, allExhaustedText, busySwitchText, errorText, failedSwitchText, progressText, slowSwitchText,
+  TOO_LONG_TEXT, UNKNOWN_CUSTOMER_TEXT, UNKNOWN_UPLOAD_TEXT, UNKNOWN_MODEL_TEXT, allExhaustedText, busySwitchText, errorText, failedSwitchText, loginSwitchText, progressText, slowSwitchText,
 } from "./messages-tr";
 import { catalog, validManual, type ProviderCatalog } from "./models";
 import {
@@ -1156,9 +1156,12 @@ export function createChatService(deps: ChatDeps) {
       const { candidates, exhausted } = planCandidates(
         config, selection(), tier, statuses, (id) => deps.providerFor(id).isAvailable(), now(),
       );
-      if (sharing && selection().mode === "auto") {
-        const full = (c: { provider: string }) => Number((busyUntil.get(c.provider) ?? 0) > now().getTime());
-        candidates.sort((a, b) => full(a) - full(b)); // stable: the config order stays otherwise
+      const limits = sharing ?? config.routing.handover;
+      const full = (id: string) => (busyUntil.get(id) ?? 0) > now().getTime();
+      if (limits && selection().mode === "auto") {
+        // One that cannot see the files is asked last, unless it is sharing work.
+        const rank = ({ provider: id }: { provider: string }) => (!sharing && config.providers[id]?.uploadsOnly ? 2 : Number(full(id)));
+        candidates.sort((a, b) => rank(a) - rank(b)); // stable: the config order stays otherwise
       }
       if (candidates.length === 0) {
         if (exhausted.length > 0) queue(session, statuses);
@@ -1210,7 +1213,9 @@ export function createChatService(deps: ChatDeps) {
         current.activity = progressText({ phase: "starting" }, provider.label);
         const backup = candidates[index + 1];
         // Sharing goes to anyone; other work only to an AI that can see the same files.
-        const quick = backup && (sharing ?? (config.providers[backup.provider]?.uploadsOnly ? undefined : config.routing.handover));
+        const takesOver = backup && limits && (sharing || !config.providers[backup.provider]?.uploadsOnly);
+        // No hurry when the only other one was full a moment ago.
+        const quick = takesOver && (sharing || !full(backup.provider)) ? limits : undefined;
         const sees: RunContext | undefined = context && {
           ...context, ...(rules?.uploadsOnly ? { cwd: uploadsDir(session.id) } : {}),
           areas: areas.map(({ name, root }) => ({ name, root })),
@@ -1262,7 +1267,7 @@ export function createChatService(deps: ChatDeps) {
 
         // Its servers stayed full through every try: the next AI takes this one message. The AI is
         // not marked as used up, so the next message starts with it again.
-        if (sharing && result.overloaded) busyUntil.set(provider.id, now().getTime() + sharing.busyMinutes * 60_000);
+        if (limits && result.overloaded) busyUntil.set(provider.id, now().getTime() + limits.busyMinutes * 60_000);
         if (result.overloaded && kind === "rate_limit" && backup) {
           updateMessage(db, answer.id, {
             role: "notice", status: "done", error_kind: "rate_limit", content: (result.slow ? slowSwitchText : busySwitchText)(provider.label, labelOf(backup.provider)),
@@ -1272,10 +1277,10 @@ export function createChatService(deps: ChatDeps) {
           continue;
         }
 
-        // Sharing work goes on with whoever can do it, whatever stopped this one.
-        if (sharing && backup && !["cancelled", "network"].includes(kind) && !controller.signal.aborted) {
+        // The work goes on with whoever can do it, whatever stopped this one.
+        if (takesOver && !["cancelled", "network"].includes(kind) && !controller.signal.aborted) {
           if (kind === "login_required") setProviderStatus(db, provider.id, "login_required", null, reply.errorMessage ?? null);
-          updateMessage(db, answer.id, { role: "notice", status: "done", error_kind: kind, content: failedSwitchText(provider.label, labelOf(backup.provider)) });
+          updateMessage(db, answer.id, { role: "notice", status: "done", error_kind: kind, content: (kind === "login_required" ? loginSwitchText : failedSwitchText)(provider.label, labelOf(backup.provider)) });
           addEvent(db, session.id, "provider.switched", { from: provider.id, to: backup.provider, reason: "busy" });
           switched = true;
           continue;

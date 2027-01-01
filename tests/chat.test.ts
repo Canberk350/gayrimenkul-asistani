@@ -386,13 +386,31 @@ describe("switching between AIs", () => {
     const grok = fakeProvider(async () => answer("x"), "grok", "Grok");
     const all = [watch(gemini.provider), watch(chatgpt.provider), grok.provider];
     const config = testConfig(all);
-    const handover = { waitMs: 1, silentMs: 1, totalMs: 1 };
+    const handover = { waitMs: 1, silentMs: 1, totalMs: 1, busyMinutes: 15 };
+    let at = NOW;
     const providers = { ...config.providers, grok: { ...config.providers.grok, uploadsOnly: true } };
     const office = { ...loadOffice(), root: dir, areas: [] };
-    const chat = serviceWith(all, { now: () => NOW, office, config: { ...config, providers, routing: { ...routing, handover } } });
+    const chat = serviceWith(all, { now: () => at, office, config: { ...config, providers, routing: { ...routing, handover } } });
     const state = await chat.send("Selam");
     expect(quicks).toEqual([handover, undefined]);
     expect(state.messages.slice(1).map((m) => m.content)).toEqual(["Gemini cevabı zamanında yetiştiremedi, bu mesajı ChatGPT cevaplıyor.", "Tamam."]);
+    // The next message does not wait for Gemini again, and ChatGPT is not hurried towards it.
+    expect((await chat.send("bir daha")).messages.at(-1)!.provider).toBe("codex");
+    expect(quicks).toEqual([handover, undefined, undefined]);
+    expect([gemini.prompts.length, grok.prompts.length]).toEqual([1, 0]);
+    at = new Date(NOW.getTime() + 16 * 60_000);
+    await chat.send("sonra");
+    expect(gemini.prompts).toHaveLength(2);
+  });
+
+  it("any other failure is handed over too, and a missing sign-in is named", async () => {
+    const replies = [process_({ exitCode: null, timedOut: true }), process_({ exitCode: 1, stderr: "Error: not signed in" })];
+    const gemini = fakeProvider(async () => replies.shift()!, "agy", "Gemini");
+    const chatgpt = fakeProvider(async () => answer("Tamam."), "codex", "ChatGPT");
+    const handover = { waitMs: 1, silentMs: 1, totalMs: 1, busyMinutes: 15 };
+    const chat = serviceWith([gemini.provider, chatgpt.provider], { now: () => NOW, config: { ...testConfig([gemini.provider, chatgpt.provider]), routing: { ...routing, handover } } });
+    expect((await chat.send("bir")).messages.slice(1).map((m) => m.content)).toEqual(["Gemini şu an cevap veremedi, bu mesajı ChatGPT cevaplıyor.", "Tamam."]);
+    expect((await chat.send("iki")).messages.at(-2)!.content).toMatch(/^Gemini için Ayarlar'dan yeniden giriş/);
   });
 
   it("sharing work goes to the next AI whatever failed, and a full AI is not asked first again for a while", async () => {
@@ -405,7 +423,7 @@ describe("switching between AIs", () => {
     const chat = serviceWith([busy.provider, signedOut.provider, grok.provider], { now: () => at, config: { ...config, routing: { ...routing, sharing } } });
     const state = await chat.send("Bu ilanı paylaş");
     expect(state.messages.slice(1).map((m) => m.content)).toEqual([
-      "Gemini şu an çok yoğun, bu mesajı ChatGPT cevaplıyor.", "ChatGPT şu an cevap veremedi, bu mesajı Grok cevaplıyor.", "Hazır.",
+      "Gemini şu an çok yoğun, bu mesajı ChatGPT cevaplıyor.", "ChatGPT için Ayarlar'dan yeniden giriş yapmak gerekiyor, bu mesajı Grok cevaplıyor.", "Hazır.",
     ]);
     await chat.send("Bir daha paylaş");
     expect([busy, signedOut, grok].map((p) => p.prompts.length)).toEqual([1, 2, 2]);

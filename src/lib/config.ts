@@ -77,13 +77,16 @@ export interface RoutingConfig {
   strongKeywords: string[];
   sharing?: SharingConfig;
   /** Other work: when to stop waiting for an AI if another one that sees the files can take over. */
-  handover?: QuickConfig;
+  handover?: BusyConfig;
 }
 
 /** Sharing work never waits in an AI's queue: the next AI takes the message instead. */
-export interface SharingConfig extends QuickConfig {
+export interface SharingConfig extends BusyConfig {
   keywords: string[];
-  /** An AI that was full is not tried first again for this long. */
+}
+
+export interface BusyConfig extends QuickConfig {
+  /** An AI that was full or too slow is not tried first again for this long. */
   busyMinutes: number;
 }
 

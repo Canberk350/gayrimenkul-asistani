@@ -34,10 +34,11 @@
       "busyMinutes": 10
     },
     "handover": {
-      "_comment": "Diğer işler: toplam sıra bekleme waitMs'i, sessizlik silentMs'i ya da iş totalMs'i aşarsa ve sırada dosyaları gören başka bir yapay zeka varsa mesajı o alır.",
-      "waitMs": 30000,
-      "silentMs": 90000,
-      "totalMs": 240000
+      "_comment": "Diğer işler: toplam sıra bekleme waitMs'i, sessizlik silentMs'i ya da iş totalMs'i aşarsa ve sırada dosyaları gören başka bir yapay zeka varsa mesajı o alır. Yetiştiremeyen, otomatik seçimde busyMinutes boyunca sona kalır; sonraki mesaj onu yeniden beklemez.",
+      "waitMs": 15000,
+      "silentMs": 60000,
+      "totalMs": 120000,
+      "busyMinutes": 15
     }
   },
   "switching": {

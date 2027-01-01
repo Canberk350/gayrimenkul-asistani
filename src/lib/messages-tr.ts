@@ -29,6 +29,8 @@ export const busySwitchText = (label: string, next: string) => `${label} şu an 
 
 export const slowSwitchText = (label: string, next: string) => `${label} cevabı zamanında yetiştiremedi, bu mesajı ${next} cevaplıyor.`;
 
+export const loginSwitchText = (label: string, next: string) => `${label} için Ayarlar'dan yeniden giriş yapmak gerekiyor, bu mesajı ${next} cevaplıyor.`;
+
 export const failedSwitchText = (label: string, next: string) => `${label} şu an cevap veremedi, bu mesajı ${next} cevaplıyor.`;
 
 /** The line shown while an answer is being prepared. */
