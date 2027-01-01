@@ -32,6 +32,12 @@
       "silentMs": 45000,
       "totalMs": 120000,
       "busyMinutes": 10
+    },
+    "handover": {
+      "_comment": "Diğer işler: toplam sıra bekleme waitMs'i, sessizlik silentMs'i ya da iş totalMs'i aşarsa ve sırada dosyaları gören başka bir yapay zeka varsa mesajı o alır.",
+      "waitMs": 30000,
+      "silentMs": 90000,
+      "totalMs": 240000
     }
   },
   "switching": {
@@ -98,9 +104,10 @@
     "agy": {
       "label": "Gemini",
       "command": "agy",
-      "timeoutMs": 300000,
+      "timeoutMs": 600000,
       "stall": {
         "waitingMs": 5000,
+        "workedWaitingMs": 45000,
         "silentMs": 90000,
         "maxRestarts": 9
       },
@@ -115,7 +122,7 @@
         "--model",
         "{model}",
         "--print-timeout",
-        "5m"
+        "10m"
       ],
       "files": {
         "agy-settings.json": {
@@ -151,7 +158,8 @@
     "codex": {
       "label": "ChatGPT",
       "command": "codex",
-      "timeoutMs": 180000,
+      "note": "Dosyaları kendin açabilirsin: fotoğraflar, PDF'ler (taranmışlar dahil) ve metinler. Bunun için `exec` aracında iki yardımcı var; listede görünmeseler de çalışırlar. Dosya açmak için aynen şu kodu kullan, yalnızca yolları değiştir (bir seferde en çok 8 dosya, ilgili olanları birlikte iste):\n// @exec: {\"max_output_tokens\": 40000}\nconst r = await tools.mcp__dosyalar__dosya_oku({ yollar: [\"MÜŞTERİLER/ÖRNEK/FOTOĞRAFLAR/SEÇİLENLER/1.jpg\"] });\nfor (const c of r.content) c.type === \"image\" ? image(c) : text(c.text);\nUzun PDF'in devamı için `sayfa: 6` gibi bir alan ekle. Bir klasörün içini görmek için `tools.mcp__dosyalar__klasor_listele({ yol: \"MÜŞTERİLER/ÖRNEK\" })` çağır ve sonucunu aynı biçimde yazdır. Bir fotoğrafın ya da belgenin içi gerekiyorsa danışmandan isteme, \"göremiyorum\" deme; aç ve bak. Yalnızca gerçekten açtıklarını anlat. Cevabında bu araçlardan ve koddan söz etme.",
+      "timeoutMs": 300000,
       "args": [
         "exec",
         "--json",
@@ -196,7 +204,7 @@
         "{effort}",
         "-"
       ],
-      "readsFiles": false,
+      "readsFiles": true,
       "images": {
         "max": 8,
         "folderWords": [
@@ -225,9 +233,10 @@
       "label": "Grok",
       "command": "grok",
       "fillsForms": false,
-      "areas": ["desktop"],
+      "areas": [],
+      "uploadsOnly": true,
       "proposesFileWork": false,
-      "note": "web_search aracın varsa internette arama yapabilirsin; yoksa arama aracı arama, elindeki bilgiyle yaz. Aramayı yalnızca genel bilgi için kullan: semt, ulaşım, piyasa, güncel etiketler. Aramaya müşteri adı, telefon, açık adres, kimlik ya da tapu bilgisi yazma. Hesaplara giremez, sayfa açamaz, form dolduramazsın. Dosya taşıyamaz, silemez, değiştiremezsin: `taşı`, `sil`, `değiştir` ve `işlem: bitti` bloklarını yazma; istenirse danışmana üstten Gemini'yi ya da ChatGPT'yi seçmesini söyle. Masaüstündeki dosyaları yalnızca okursun. Yeni dosyayı `dosya:` bloğuyla verebilirsin.",
+      "note": "web_search aracın varsa internette arama yapabilirsin; yoksa arama aracı arama, elindeki bilgiyle yaz. Aramayı yalnızca genel bilgi için kullan: semt, ulaşım, piyasa, güncel etiketler. Aramaya müşteri adı, telefon, açık adres, kimlik ya da tapu bilgisi yazma. Hesaplara giremez, sayfa açamaz, form dolduramazsın. Dosya taşıyamaz, silemez, değiştiremezsin: `taşı`, `sil`, `değiştir` ve `işlem: bitti` bloklarını yazma; istenirse danışmana üstten Gemini'yi ya da ChatGPT'yi seçmesini söyle. Yalnızca danışmanın bu sohbete eklediği dosyaları okursun. Yeni dosyayı `dosya:` bloğuyla verebilirsin.",
       "timeoutMs": 300000,
       "args": [
         "-p",

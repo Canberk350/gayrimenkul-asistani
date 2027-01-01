@@ -30,9 +30,9 @@ Kaynaklar: [YouTube yükleme](https://support.google.com/youtube/answer/57407?hl
 
 ## sahibinden.com ve MyRemax: yardımcı mod
 
-Uygulama bu sitelerde hiçbir şeye basmaz ve yazmaz. Bilgileri tek tek kopyalatır, sayfayı açar, dosyaları gösterir.
+Uygulama MyRemax'ta ve sahibinden'in satılık arsa dışındaki ilanlarında hiçbir şeye basmaz ve yazmaz. Bilgileri tek tek kopyalatır, sayfayı açar, dosyaları gösterir.
 
-- **sahibinden.com:** Kullanım koşulları sayfası okunamadı (403), otomasyon maddesi doğrulanmadı. Dolaylı işaretler var: ["otomatik erişim" gerekçesiyle kısıtlanan hesap](https://www.sikayetvar.com/sahibinden/otomatik-erisim-uyarisi-nedeniyle-hesabim-kisitlandi), [engellenen tarayıcı eklentisi](https://www.teknoblog.com/sahibinden-com-fiyat-gecmisini-gosteren-eklentiyi-engelliyor).
+- **sahibinden.com:** Otomasyon yasak. [Kullanım Koşulları](https://www.sahibinden.com/sozlesmeler/kullanim-kosullari-35) 1 Ocak 2027'de okundu: madde 4.9 portalda otomatik program, robot, yapay zeka uygulaması ve otomatik alet kullanmayı aykırı sayıyor; tarayıcı uzantıları "Programatik Sistemler" tanımında. Açık ve yazılı izin gerekiyor, insan gibi davranıp kimliği gizlemek de yasak. **Karar (1 Ocak 2027, Canberk):** risk bilinerek form günlük Chrome'da doldurulacak; babam gözüyle kontrol edip kendisi yayınlar. CAPTCHA, SMS ya da uyarı çıkarsa uygulama durur, bot koruması aşılmaya çalışılmaz. Emlak > Arsa > Satılık formu dolduruluyor (`config/publish.json` → `sahibinden`); kural onayına, ilan süresine (ücretli olabilir), haritaya ve Devam Et'e dokunulmaz. Diğer kategoriler gerçek formları görülünce eklenir. Dolaylı işaret: ["otomatik erişim" gerekçesiyle kısıtlanan hesap](https://www.sikayetvar.com/sahibinden/otomatik-erisim-uyarisi-nedeniyle-hesabim-kisitlandi).
 - **MyRemax:** Panel ya da toplu ilan aktarma hakkında herkese açık bilgi bulunamadı. Panelin adresi bilinince `config/platforms.json` içine yazılmalı.
 
 ## EİDS ve sosyal medya

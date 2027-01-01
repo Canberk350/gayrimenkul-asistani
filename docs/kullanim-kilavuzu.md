@@ -23,7 +23,7 @@ Asistan bilmediği bilgiyi (fiyat, metrekare, kat…) uydurmaz, size sorar. Bilm
 - Asistan önce listeyi gösterir. Siz **Taşı**, **Sil** ya da **Değiştir**'e basmadan hiçbir dosyaya dokunulmaz. Silinenler Geri Dönüşüm Kutusu'na gider, **Geri al** ile döner.
 - Ofis klasöründe (emlak-ofisim) hiçbir dosya silinmez ve içi değiştirilmez; yalnızca yeri değişebilir.
 - **G.M.D klasörü:** içindekiler hep yerinde kalır. Oradan bir dosya isterseniz taşınmaz, **kopyalanır**. Oraya dosya ekletebilirsiniz. Asistan oradan hiçbir şey silmez ve değiştirmez; temizliği siz yaparsınız.
-- Grok yalnızca masaüstünü okur ve ofis klasörüne yeni dosya hazırlar; taşıyamaz, silemez, değiştiremez.
+- Gemini ve ChatGPT klasörlerdeki fotoğrafları ve belgeleri kendileri açar. Grok yalnızca sizin sohbete eklediğiniz dosyaları görür, ofis klasörüne yeni dosya hazırlayabilir; taşıyamaz, silemez, değiştiremez.
 
 ## Paylaşmak
 **Video paylaşmak:**
@@ -47,7 +47,9 @@ Asistan bilmediği bilgiyi (fiyat, metrekare, kat…) uydurmaz, size sorar. Bilm
 
 **İlanın bağlantısı:** İlan sahibinden'de yayına girince bağlantısını kopyalayıp **İlan bilgileri**'ne yapıştırın; paylaşım metnine eklenir. Bağlantı yoksa kart sizi uyarır.
 
-**sahibinden.com ve MyRemax:** asistan bu sitelerde hiçbir şeye basmaz. Sayfayı açar; kartta her bilginin yanındaki **Kopyala**'ya basıp formdaki yerine yapıştırırsınız.
+**sahibinden.com, satılık arsa:** fiyatı, krediye uygunluğu ve takası sohbete yazın; kartta forma yazılacak bilgiler görünür. **Paylaşıma ilerle**'ye basınca ilan formu Chrome'da dolar ve fotoğraflar eklenir. Her bilgiyi kontrol edin; haritada yeri, ilan süresini ve boş kalanları (taşınmaz numarası gibi) tamamlayın, kuralları onaylayıp **Devam Et**'e siz basın. Site bir uyarı penceresi açarsa okuyup siz kapatın, doldurma kendiliğinden sürer. Telefon onayı isterse siz onaylayıp **Yeniden dene**'ye basın. Vazgeçtiğiniz ilan hesabınızda taslak kalabilir; oradan silin.
+
+**MyRemax ve sahibinden'deki diğer ilanlar:** asistan bu formlarda hiçbir şeye basmaz. Sayfayı açar; kartta her bilginin yanındaki **Kopyala**'ya basıp formdaki yerine yapıştırırsınız.
 
 **WhatsApp Durum:** kartta dosyayı görüp onaylayın. WhatsApp açılır ve dosya Durum'a kendiliğinden eklenir; o sırada birkaç saniye fareye dokunmayın. Kontrol edip yeşil gönder okuna siz basın.
 
@@ -98,7 +100,7 @@ Dosyalar ilanın klasöründe de dursun isterseniz, ilan seçiliyken mesajın al
 Asistan üç ayrı yapay zekayla çalışır. Birinin hakkı dolunca kendiliğinden diğerine geçer ve ortada şöyle bir not çıkar: *"Gemini'nin hakkı 1 Ocak'a kadar doldu, ChatGPT ile devam ediyoruz."* Hiçbir şey yapmanıza gerek yok. Hepsinin hakkı dolarsa isteğiniz kaydedilir; yazan saatten sonra **Tekrar dene**'ye basın.
 
 ## Beklerken
-Noktaların yanında yapay zekanın ne yaptığı yazar: *"Düşünüyor"*, *"Dosya okuyor: tapu.pdf"*, *"Cevabı yazıyor"*. Gemini yoğunsa uygulama mesajınızı kendiliğinden yeniden gönderir; sizin bir şey yapmanız gerekmez. Uzun süre cevap gelmezse o mesajı ChatGPT cevaplar. ChatGPT'nin klasördeki fotoğraflara bakması için mesajınızda *"fotoğraflara bak"* deyin. Yine olmazsa **Tekrar dene**'ye basın ya da sağ üstten başka bir yapay zeka seçin.
+Noktaların yanında yapay zekanın ne yaptığı yazar: *"Düşünüyor"*, *"Dosya okuyor: tapu.pdf"*, *"Cevabı yazıyor"*. Gemini yarım dakika sıra beklerse ya da dört dakikada bitiremezse o mesajı kendiliğinden ChatGPT cevaplar; sizin bir şey yapmanız gerekmez. Yine olmazsa **Tekrar dene**'ye basın ya da sağ üstten başka bir yapay zeka seçin.
 
 ## Durdurmak
 Cevap çok uzun sürerse **Durdur**'a basın.

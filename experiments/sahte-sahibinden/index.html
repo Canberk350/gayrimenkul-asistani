@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="tr">
+<meta charset="utf-8">
+<title>Sahte sahibinden ilan formu (deneme)</title>
+<style>body { font: 15px system-ui; } [hidden] { display: none; } .ql-editor { border: 1px solid #999; min-height: 40px; white-space: pre-wrap; }</style>
+<main id="main"></main><p style="color:#999">Bu gerçek sahibinden.com değil, yerel bir deneme sayfasıdır. Alanlar 1 Ocak 2027'de gerçek formdan alındı.</p>
+<script>
+const q = new URLSearchParams(location.search), $ = (s) => document.querySelector(s);
+const send = (o) => fetch("/olay", { method: "POST", body: JSON.stringify(o) });
+const later = (f) => setTimeout(f, 300);
+const pick = (id, list) => `<select id="${id}"><option>Seçiniz</option>${list.map((o) => `<option> ${o} </option>`).join("")}</select>`;
+// ?uyari=1 a warning opens a moment after the price, as on the real site; ?onay=1 wants the phone confirmed after the category
+function form() {
+  const groups = { "Altyapı": ["Elektrik", "Su", "Yolu Açılmış"], "Konum": ["Ana Yola Yakın"], "Genel Özellikler": ["İfrazlı"], "Manzara": ["Deniz", "Doğa"] };
+  $("#main").innerHTML = `<input id="title" maxlength="64"><div class="ql-editor" contenteditable="true"></div><input id="price">
+    ${pick("a3790", ["Konut", "Tarla", "Zeytinlik"])}<input id="a507"><input id="a28364"><input id="a28365"><input id="a86542">${pick("a4243", ["0.05", "0.30"])}${pick("a4244", ["6.50"])}
+    ${pick("a86098", ["Evet", "Hayır", "Bilinmiyor"])}${pick("a4245", ["Hisseli Tapu", "Müstakil Tapulu"])}<input id="a117835">${pick("exchange", ["Evet", "Hayır"])}
+    ${pick("city", ["İstanbul", "İzmir"])}<select id="town"><option>Seçiniz</option></select><select id="quarter" disabled><option>Seçiniz</option></select>
+    ${Object.entries(groups).map(([g, names]) => `<div class="detail-attributes-title">${g} <span>(seçim yapılmadı)</span></div><div class="group" ${g === "Altyapı" ? "" : "hidden"}>${[...names, g + " seçimi yapmak istemiyorum"].map((n) => `<label><input type="checkbox" value="${n}">${n}</label>`).join("")}</div>`).join("")}
+    <input type="file" multiple><input type="file" id="videoSectionFileInput"><div>Eklediğiniz Fotoğraf Adedi <b><span>0</span>/20</b></div>
+    <input type="radio" name="timeExtendRB"><input type="checkbox" name="postRulesCheckControl"><button class="classified-submit-button">Devam Et</button>`;
+  for (const id of ["price", "a507", "a28364", "a28365"]) $("#" + id).oninput = (e) => { const d = e.target.value.replace(/\D/g, ""); e.target.value = d && Number(d).toLocaleString("tr-TR"); };
+  if (q.has("uyari")) $("#price").onchange = () => later(() => {
+    $("#main").insertAdjacentHTML("beforeend", `<sui-dialog sui-open style="position:fixed;inset:0;background:#fff">Önemli bilgilendirme <button>Okudum, anladım</button></sui-dialog>`);
+    send({ warned: true });
+    // The person, a second and a half later.
+    if (q.get("uyari") === "1") setTimeout(() => $("sui-dialog").remove(), 1500);
+    $("sui-dialog button").onclick = () => send({ agreed: true });
+  });
+  $("#city").onchange = () => later(() => { $("#town").innerHTML = "<option>Seçiniz</option><option>Güzelbahçe</option><option>Urla</option>"; });
+  $("#town").onchange = () => later(() => { $("#quarter").disabled = false; $("#quarter").innerHTML = "<option>Seçiniz</option><option> Yaka Mah. </option><option> Küçükkaya Mh. </option><option> Küçükkaya Mh. </option>"; });
+  document.querySelectorAll(".detail-attributes-title").forEach((t) => { t.onclick = () => later(() => { t.nextElementSibling.hidden = !t.nextElementSibling.hidden; }); });
+  $("input[type=file]").onchange = (e) => { const files = [...e.target.files].map((f) => f.name); send({ files }); later(() => { $("b span").textContent = files.length; }); };
+  $(".classified-submit-button").onclick = () => send({ share: true });
+  const tell = () => send({
+    values: Object.fromEntries([...document.querySelectorAll("#title,select,input:not([type])")].map((e) => [e.id, e.tagName === "SELECT" ? e.selectedOptions[0].text.trim() : e.value])),
+    text: $(".ql-editor").innerText, ticked: [...document.querySelectorAll(".group input:checked")].map((c) => c.value),
+    rules: $("[name=postRulesCheckControl]").checked, duration: $("[name=timeExtendRB]").checked,
+  });
+  $("#main").addEventListener("input", tell);
+  $("#main").addEventListener("change", tell);
+}
+const steps = [["Emlak", "Vasıta"], ["Konut", "Arsa"], ["Kat Karşılığı Satılık", "Satılık", "Kiralık"]];
+if (q.has("giris")) $("#main").innerHTML = `<input type="password">`;
+else {
+  const path = [];
+  const show = () => {
+    $("#main").innerHTML = `<ul>${path.map((p) => `<li>${p}</li>`).join("")}</ul>${steps.slice(0, path.length + 1).map((s, i) => `<ul>${s.map((n) => `<li><a data-i="${i}">${n}</a></li>`).join("")}</ul>`).join("")}${path.length === 3 ? `<button class="classified-submit-button">Devam</button>` : ""}`;
+    document.querySelectorAll("a").forEach((a) => { a.onclick = () => later(() => { path.splice(Number(a.dataset.i), 9, a.textContent); show(); }); });
+    if (path.length === 3) $("button").onclick = () => later(() => {
+      if (q.has("onay")) { history.pushState(0, "", "?x=/mobil-kayit/"); $("#main").innerHTML = `<input type="tel">`; } else { send({ category: path }); form(); }
+    });
+  };
+  show();
+}
+</script>
+</html>

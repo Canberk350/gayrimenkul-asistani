@@ -7,7 +7,8 @@ import { openDb, type Db } from "../src/lib/db";
 import type { OfficeConfig } from "../src/lib/office";
 import type { Provider } from "../src/lib/providers/types";
 import type { Publisher } from "../src/lib/publish";
-import { copyFields, loadPlatforms } from "../src/lib/shares";
+import { priceConflict, withListing } from "../src/lib/listing-form";
+import { copyFields, loadPlatforms, parseShareBlocks } from "../src/lib/shares";
 
 let dir: string;
 let db: Db;
@@ -170,6 +171,19 @@ it("offers the values one by one, numbers as a form takes them", () => {
   expect(copyFields(share, form)).toEqual([
     ["Başlık", "Taş ev"], ["Açıklama", "Bahçeli"], ["Durumu", "Satılık"], ["Konum", "Urla"], ["Fiyat", "12.500.000"], ["Brüt metrekare", "240,5"], ["Oda sayısı", "4+1"],
   ]);
+});
+
+it("what was said in the chat goes before İlan bilgileri, and each value is there once", () => {
+  const { shares: [share] } = parseShareBlocks("```paylaş\nplatform: sahibinden\nbaşlık: Zeytinlik\nkategori: Emlak > Arsa > Satılık\nfiyat: 4.750.000 TL\nm2: 1.250 m²\nilce: Güzelbahçe\nözellik: Su\nözellik: Doğa\nmetin:\nAçıklama\nada: 5\n```");
+  expect(share.form).toEqual({ kategori: "Emlak > Arsa > Satılık", fiyat: "4.750.000 TL", metrekare: "1.250 m²", ilçe: "Güzelbahçe", özellik: "Su, Doğa" });
+  expect(share.text).toBe("Açıklama\nada: 5");
+  const listing = { location: null, price: 4500000, gross_m2: 1300, net_m2: null, rooms: null, deal_type: null, url: null };
+  expect(copyFields(share, listing, share.form)).toEqual([
+    ["Başlık", "Zeytinlik"], ["Açıklama", "Açıklama\nada: 5"], ["Kategori", "Emlak > Arsa > Satılık"], ["Fiyat", "4.750.000"], ["Metrekare", "1.250"], ["İlçe", "Güzelbahçe"], ["Özellikler", "Su, Doğa"],
+  ]);
+  expect(priceConflict(share.form, listing)).toMatch(/4\.750\.000 TL.*4\.500\.000 TL/);
+  expect(priceConflict(share.form, { ...listing, price: 4750000 })).toBeNull();
+  expect(withListing({}, listing).fiyat).toBe("4.500.000 TL");
 });
 
 it("puts the counted report under the answer, not the AI's numbers", async () => {

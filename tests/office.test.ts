@@ -207,8 +207,11 @@ describe("pictures for ChatGPT", () => {
     expect(names("Fotoğraflara bak")).toEqual(["ss.png", "salon.jpg", "a.jpg"]);
     expect(names("B.JPG nasıl?")).toEqual(["ss.png", "b.jpg"]);
     expect(listPictures(dir, "")).toHaveLength(3);
-    const args = prepareCodex({ files: {}, args: ["exec", "--json", "-"] }, { cwd: dir, readable: [], denyRead: [], images: ["C:/a b/ş.png"] }).args;
-    expect(args).toEqual(["exec", "--image=C:/a b/ş.png", "--json", "-"]);
+    const args = prepareCodex({ files: {}, args: ["exec", "--json", "-"] }, { cwd: dir, readable: [], denyRead: [], images: ["C:/a b/ş.png"] }, "C:/ayar");
+    expect(args.args.slice(0, 2)).toEqual(["exec", "--image=C:/a b/ş.png"]);
+    expect(args.args.slice(-2)).toEqual(["--json", "-"]);
+    expect(args.args.filter((a) => a.startsWith("mcp_servers.")).map((a) => a.split("=")[0])).toEqual(["mcp_servers.dosyalar.command", "mcp_servers.dosyalar.args"]);
+    expect(args.files["dosya-okuyucu.json"]).toEqual({ office: dir, extra: [], areas: [], deny: [] });
   });
 });
 

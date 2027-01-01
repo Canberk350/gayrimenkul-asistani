@@ -2,7 +2,7 @@
 // in that tab; this page passes its commands on, and refuses what has nothing to do with filling a form.
 // No other tab can be reached. The link ends when the form is ready, when either tab is closed, or when
 // the user presses "İptal" on Chrome's own bar.
-const SITES = new Set(["www.instagram.com", "www.facebook.com", "business.facebook.com", "www.linkedin.com", "www.youtube.com", "studio.youtube.com", "accounts.google.com", "web.whatsapp.com", "127.0.0.1"]);
+const SITES = new Set(["www.instagram.com", "www.facebook.com", "business.facebook.com", "www.linkedin.com", "www.youtube.com", "studio.youtube.com", "accounts.google.com", "web.whatsapp.com", "www.sahibinden.com", "secure.sahibinden.com", "banaozel.sahibinden.com", "127.0.0.1"]);
 /** Kinds of commands a form needs; cookies, storage, downloads and other tabs are not among them. */
 const ALLOWED = /^(Accessibility|CSS|DOM|DOMSnapshot|Emulation|Input|Log|Page|Runtime)\.|^Network\.(enable|disable|setCacheDisabled)$|^Target\.(setAutoAttach|getTargetInfo)$|^Security\.enable$|^ServiceWorker\.enable$|^Performance\.enable$/;
 

@@ -2,6 +2,17 @@
 
 Açık işler, denenmeyenler ve sonraki fikirler: `docs/yapilacaklar.md`.
 
+## ChatGPT dosyaları görüyor, Gemini beklemesi (1 Ocak 2027)
+
+- **Sebep (destek dosyası, 1 Ocak):** Gemini 300 saniyede çalışırken kesiliyordu (60 adım, yüksek çözünürlüklü okumalar, 140 MB'lık video denemeleri). Sırada 5 saniyede baştan başlatmak okunan dosyaları da siliyordu. ChatGPT ise dosya açamıyordu; sohbet bir ilana bağlı değilse "fotoğraflara bak" da bir şey göndermiyordu.
+- **ChatGPT:** `scripts/file-reader.mjs` (yerel MCP sunucusu) ile fotoğraf, PDF (taranmış sayfalar görüntü olarak) ve metin açıyor. Yalnızca listeler ve okur; `denyRead`, gizli dosyalar ve klasör dışına çıkan bağlantılar kodla reddedilir. Onay ayarına dokunulmadı. Yeni paketler: `pdfjs-dist`, `@napi-rs/canvas`.
+- GPT-6 Luna araçları `exec` içinden çağırıyor ve MCP araçlarını listede görmüyor; çağrı biçimi bu yüzden `config/providers.json` → `codex.note` içinde yazılı.
+- **Grok:** yalnızca sohbete yüklenen dosyalar (`uploadsOnly`).
+- **Bekleme** (`routing.handover`): toplam 30 sn sıra, 90 sn sessizlik ya da 4 dakika aşılırsa dosyaları gören sıradaki yapay zeka devralır. Devralacak kimse yoksa sınır 10 dakika; dosya okunduysa baştan başlatmak için 45 sn beklenir (`workedWaitingMs`).
+- **Denendi (1 Ocak):** sahte ofiste babamın mesajı aynen, gerçek GPT ve Gemini ile. İkisi de taranmış yetki belgesinden m²'yi okudu, havadan çekimlerdeki ağaçları doğru saydı (12 ve 9), iki sahibinden kartı hazırladı (GPT 44 sn, Gemini 41 sn). GPT'nin ilan metnine "teyit edin" yazması `role.md` kuralıyla düzeldi; fiyatı artık soruyor.
+- **Form bilgileri kartta:** fiyat, ada, parsel, imar gibi bilgiler paylaşım bloğunda ayrı satır (`src/lib/listing-form.ts`, göç 010). Sohbette söylenen, İlan bilgileri'nden önce gelir; fiyatlar farklıysa uyarı çıkar.
+- **sahibinden formu:** koşulları otomasyonu yasaklıyor; Canberk riski bilerek doldurulmasına karar verdi (`docs/platforms.md`). Gerçek formda, Canberk'in bireysel hesabında kural onayına kadar dolduruldu; ölçülen alanlarla `fillSahibinden` yazıldı, yalnızca satılık arsa. Seçenek tam uymuyorsa boş bırakılıp danışmana söylenir. Uygulamanın kodu gerçek formda var olan taslak üzerinde denendi: alanlar, özellikler ve fotoğraf tamam. Kategori adımı ve "Okudum, anladım" uyarısında bekleme yalnızca sahte sayfada (`experiments/sahte-sahibinden`) denendi; fiyat değişince çıkan bu uyarıyı uygulama onaylamaz, danışmanı bekler. **Denenmedi:** babamın hesabının formu (kurumsalsa farklı olabilir), diğer kategoriler, gerçek Gemini yoğunluğunda devir, babamın bilgisayarı.
+
 ## Babamın Chrome'unda "engellendi" sayfası, sessiz güncelleme (27 Aralık 2026)
 
 - **Sebep:** bağlantı sayfası, eklentinin kurulu ya da açık olmadığı bir Chrome profilinde açılıyordu. Artık önce eklentinin hangi profilde olduğuna bakılıyor (`src/lib/chrome-profile.ts`) ve o profil açılıyor; eklenti yoksa sayfa hiç açılmıyor, kurulum öneriliyor.

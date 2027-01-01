@@ -8,6 +8,7 @@ import {
   createChat, currentChat, displayTitle, failStaleRunning, getProviderStatuses, getSessionState, localDay, type Message,
 } from "../src/lib/db/queries";
 import type { ProviderCatalog } from "../src/lib/models";
+import { loadOffice } from "../src/lib/office";
 import { classifyCommon } from "../src/lib/providers/classify";
 import type { Choice, ProcessResult, Provider } from "../src/lib/providers/types";
 
@@ -375,6 +376,23 @@ describe("switching between AIs", () => {
     expect(state.messages.map((m) => m.content)).toEqual(["Selam", "Gemini şu an çok yoğun, bu mesajı ChatGPT cevaplıyor.", "ChatGPT cevabı."]);
     expect(state.providers.every((p) => !p.exhausted)).toBe(true);
     expect((await chat.send("bir daha")).messages.at(-1)!.provider).toBe("agy");
+  });
+
+  it("other work has a time limit only while an AI that sees the files can take over", async () => {
+    const quicks: unknown[] = [];
+    const watch = (p: Provider): Provider => ({ ...p, run: (prompt, choice, signal, context) => { quicks.push(context?.quick); return p.run(prompt, choice, signal, context); } });
+    const gemini = fakeProvider(async () => process_({ exitCode: null, overloaded: true, slow: true }), "agy", "Gemini");
+    const chatgpt = fakeProvider(async () => answer("Tamam."), "codex", "ChatGPT");
+    const grok = fakeProvider(async () => answer("x"), "grok", "Grok");
+    const all = [watch(gemini.provider), watch(chatgpt.provider), grok.provider];
+    const config = testConfig(all);
+    const handover = { waitMs: 1, silentMs: 1, totalMs: 1 };
+    const providers = { ...config.providers, grok: { ...config.providers.grok, uploadsOnly: true } };
+    const office = { ...loadOffice(), root: dir, areas: [] };
+    const chat = serviceWith(all, { now: () => NOW, office, config: { ...config, providers, routing: { ...routing, handover } } });
+    const state = await chat.send("Selam");
+    expect(quicks).toEqual([handover, undefined]);
+    expect(state.messages.slice(1).map((m) => m.content)).toEqual(["Gemini cevabı zamanında yetiştiremedi, bu mesajı ChatGPT cevaplıyor.", "Tamam."]);
   });
 
   it("sharing work goes to the next AI whatever failed, and a full AI is not asked first again for a while", async () => {

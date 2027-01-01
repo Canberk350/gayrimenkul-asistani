@@ -4,6 +4,8 @@ import type { BrowserContext, Locator, Page } from "playwright-core";
 import { prepareWithAi, type AgentConfig, type Decide } from "./browser-agent";
 import { NoExtension, dailyToFront, isDaily } from "./daily-chrome";
 import { raiseChrome } from "./foreground";
+import { parseTurkishNumber } from "./listing-details";
+import { FORM_LABELS, categoryPath, type FormKey, type FormValues } from "./listing-form";
 import { log } from "./log";
 import { dataDir, projectRoot } from "./paths";
 import { chromeProfile } from "./social";
@@ -27,6 +29,16 @@ export interface PublishConfig {
   linkedin: { url: string; kinds: string[]; maxFiles: number; names: Record<"start" | "media" | "next" | "last", string[]> };
   /** at: places on the page as CSS, the same in every language. last: buttons that end it. */
   youtube: { url: string; kinds: string[]; maxFiles: number; at: Record<"pick" | "file" | "title" | "text" | "cover" | "notForKids" | "next" | "public" | "last", string>; last: string[] };
+  /**
+   * A listing form. categories: the only ones whose fields were seen on the real site. fields: where a value goes.
+   * sections: groups of check boxes that each want a choice, or its own "none". Rules, duration (costs money) and the last button are not here.
+   */
+  sahibinden: {
+    url: string; kinds: string[]; maxFiles: number; categories: string[][]; verify: string; last: string[]; quarterWord: string; none: string;
+    at: Record<"next" | "title" | "text" | "section" | "warning" | "photos", string>;
+    fields: { key: FormKey; at: string; type: "number" | "text" | "select"; optional?: boolean }[];
+    sections: string[];
+  };
   ai: AgentConfig;
 }
 
@@ -52,6 +64,8 @@ export interface PublishJob {
   /** The same text in two parts, for sites with a field for the title. */
   title?: string;
   body?: string;
+  /** Price, ada, parsel... for a listing site. */
+  form?: FormValues;
 }
 
 export interface PublishStatus {
@@ -379,6 +393,133 @@ export async function fillYoutube(page: Page, job: PublishJob, config: PublishCo
   return coverLeft;
 }
 
+const plain = (s: string) => squash(s).toLocaleLowerCase("tr-TR");
+
+/**
+ * sahibinden.com: category, then the long form. Each value is written only if it fits exactly; the rest is
+ * named for the user. Stops before the rules, which only a person can accept. A phone or robot check stops it too.
+ */
+export async function fillSahibinden(page: Page, job: PublishJob, config: PublishConfig, report: Report): Promise<string> {
+  const { url, at, fields, sections, categories, verify, last, quarterWord, none: noneText } = config.sahibinden;
+  const { appears, need, press, visit, write, upload } = tools(page, "sahibinden.com", config, last);
+  const form = job.form ?? {};
+  const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
+  const wanted = categoryPath(form.kategori).map(plain).join(">");
+  const category = categories.find((c) => c.map(plain).join(">") === wanted);
+  if (!category) throw new PublishStop("Bu ilan türünün formu henüz bilinmiyor. Bilgileri karttan kopyalayın.", true);
+  const word = (text: string) => page.getByText(text, { exact: true }).filter({ visible: true }).last();
+  const title = page.locator(at.title);
+  const left: string[] = [];
+  const warning = page.locator(at.warning).filter({ visible: true }).first();
+  /** The site's own warnings ("Okudum, anladım") are for a person to read; the app never agrees to one. */
+  const read = async () => {
+    if (!(await warning.isVisible())) return;
+    await toFront(page);
+    report("sahibinden.com bir uyarı gösteriyor. Chrome'da okuyup kapatın; sonra kendiliğinden devam eder", true);
+    if (!(await warning.waitFor({ state: "hidden", timeout: config.loginWaitMs }).then(() => true, () => false))) throw new PublishStop("sahibinden.com'un uyarısı kapatılmadığı için durduruldu. Okuyup kapatın; kalanını formda tamamlayın.", true);
+    report("Forma devam ediliyor", true);
+  };
+  const tap = async (target: Locator) => {
+    await read();
+    try {
+      await safeClick(target, Math.min(5000, config.stepWaitMs), last);
+    } catch (error) {
+      if (!(await warning.isVisible())) throw error; // it came up in between
+      await read();
+      await safeClick(target, config.stepWaitMs, last);
+    }
+  };
+  try {
+    await visit(url, word(category[0]).or(title).first(), category[0], report);
+    if (!(await title.isVisible())) {
+      report(`Kategori seçiliyor: ${category.join(" > ")}`);
+      for (const [i, name] of category.entries()) {
+        await press(word(name), name);
+        // The next list comes a moment later; the last choice brings the button.
+        await need(i + 1 < category.length ? word(category[i + 1]) : page.locator(at.next), category[i + 1] ?? "Devam");
+      }
+      await press(page.locator(at.next), "Devam");
+      const deadline = Date.now() + config.stepWaitMs;
+      while (!(await title.isVisible()) && !page.url().includes(verify) && Date.now() < deadline) await wait(250);
+    }
+    await need(title, "İlan Başlığı", 2000);
+  } catch (error) {
+    if (page.url().includes(verify)) throw new PublishStop("sahibinden.com telefon onayı istiyor. Açılan sekmede siz onaylayın, sonra Yeniden dene'ye basın.", true);
+    throw error;
+  }
+
+  report("Başlık ve açıklama yazılıyor");
+  await title.fill(job.title ?? "", { timeout: config.stepWaitMs });
+  if (job.body) await write(page.locator(at.text), job.body);
+  report("Fiyat ve ilan bilgileri yazılıyor");
+  /** false = the site has no such choice, or the value is not a number. */
+  const put = async ({ key, at: place, type }: (typeof fields)[number], value: string): Promise<boolean> => {
+    const box = page.locator(place);
+    const later = key === "ilçe" || key === "mahalle"; // off or empty until the choice before it
+    if (!(await appears(box, 3000)) || (!later && !(await box.isEnabled()))) return false;
+    if (type === "select") {
+      const same = (s: string) => plain(key === "mahalle" ? s.replace(new RegExp(quarterWord, "iu"), "") : s).replace(",", ".");
+      const deadline = Date.now() + Math.min(8000, config.stepWaitMs);
+      for (;;) {
+        const options = (await box.isEnabled()) ? await box.locator("option").allInnerTexts() : [];
+        const hits = options.flatMap((o, i) => (same(o) === same(value) ? [i] : []));
+        if (hits.length) {
+          await box.selectOption({ index: hits[0] }, { timeout: config.stepWaitMs });
+          if (hits.length > 1) left.push(`${FORM_LABELS[key]} (listede aynı addan ${hits.length} tane var, kontrol edin)`);
+          return true;
+        }
+        if (Date.now() > deadline || (options.length > 1 && !later)) return false;
+        await wait(300);
+      }
+    }
+    const n = type === "number" ? parseTurkishNumber(value) : null;
+    if (type === "number" && (n === null || !Number.isFinite(n))) return false;
+    // The box takes whole numbers; a plot is never made bigger than it is.
+    const text = n === null ? value : String(Math.floor(n));
+    if (n !== null && !Number.isInteger(n)) left.push(`${FORM_LABELS[key]} (küsuratsız yazıldı)`);
+    await box.fill("", { timeout: config.stepWaitMs });
+    await box.pressSequentially(text, { timeout: config.stepWaitMs, delay: 30 }); // it puts the dots in while typing
+    const there = await box.inputValue();
+    return n === null ? squash(there) === squash(text) : there.replace(/\D/g, "") === text;
+  };
+  for (const field of fields) {
+    const value = form[field.key];
+    if (value ? !(await put(field, value)) : !field.optional) left.push(FORM_LABELS[field.key]);
+  }
+
+  report("Özellikler işaretleniyor");
+  const features = (form.özellik ?? "").split(",").map(squash).filter(Boolean);
+  for (const name of sections) {
+    const none = page.getByText(noneText.replace("{bölüm}", name), { exact: true });
+    const head = page.locator(at.section, { hasText: name }).first();
+    if (!(await none.isVisible()) && (await appears(head, 3000))) await tap(head);
+    if (!(await appears(none, 3000))) {
+      left.push(name);
+      continue;
+    }
+    let chosen = 0;
+    for (const feature of [...features]) {
+      if (!(await word(feature).isVisible())) continue;
+      await tap(word(feature));
+      features.splice(features.indexOf(feature), 1);
+      chosen++;
+    }
+    if (!chosen) await tap(none);
+  }
+  left.push(...features.map((f) => `${f} (özelliklerde bulunamadı)`));
+
+  const photos = job.files.filter((f) => /\.(jpe?g|png)$/i.test(f));
+  if (photos.length < job.files.length) left.push("fotoğraf olmayan dosyalar");
+  if (photos.length) {
+    await read();
+    const count = (n: string) => page.getByText(new RegExp(`^\\s*${n}\\s*/\\s*\\d+\\s*$`)).first();
+    const before = parseInt((await count("\\d+").textContent({ timeout: 3000 }).catch(() => "")) || "0", 10);
+    await upload(page.locator(at.photos).first(), photos, report);
+    if (!(await appears(count(String(before + photos.length)), config.uploadWaitMs))) left.push("fotoğrafların tamamı");
+  }
+  return ` Haritada yeri ve ilan süresini siz seçin.${left.length ? ` Bakmanız gerekenler: ${[...new Set(left)].join(", ")}.` : ""}`;
+}
+
 /**
  * While such a window is open the page under it is locked, and nothing on it can be found. It may come
  * at any moment, so this looks for it as long as the form is being filled. Returns how to stop.
@@ -407,8 +548,8 @@ function closeNotes(page: Page, { titles, close }: PublishConfig["notes"]): () =
 /** Chrome could not reach the site at all. */
 const OFFLINE = /net::ERR_(INTERNET_DISCONNECTED|NAME_NOT_RESOLVED|NETWORK_CHANGED|CONNECTION|UNSAFE_PORT|ADDRESS_UNREACHABLE|TIMED_OUT|PROXY)/;
 
-/** true = the cover could not be put in and is left to the user. */
-const SITES: Record<"instagram" | "facebook" | "linkedin" | "youtube", (page: Page, job: PublishJob, config: PublishConfig, report: Report) => Promise<boolean | void>> = { instagram: fillInstagram, facebook: fillFacebook, linkedin: fillLinkedin, youtube: fillYoutube };
+/** true = the cover could not be put in and is left to the user; a text = what else is left. */
+const SITES: Record<"instagram" | "facebook" | "linkedin" | "youtube" | "sahibinden", (page: Page, job: PublishJob, config: PublishConfig, report: Report) => Promise<boolean | string | void>> = { instagram: fillInstagram, facebook: fillFacebook, linkedin: fillLinkedin, youtube: fillYoutube, sahibinden: fillSahibinden };
 const siteOf = (platform: string) => (Object.hasOwn(SITES, platform) ? (platform as keyof typeof SITES) : null);
 
 /** Windows the user can see; those of the tests are hidden. */
@@ -470,10 +611,13 @@ export function createPublisher(config: PublishConfig, launch: Launch = launchCh
         if (!passing && current.steps.at(-1) !== text) current.steps.push(text);
       };
       let coverLeft = false;
+      let rest = "";
       if (job.ai && decide) await prepareWithAi(page, job, config.ai, config, decide, report);
       else if (site) {
         try {
-          coverLeft = (await SITES[site](page, job, config, report)) === true;
+          const result = await SITES[site](page, job, config, report);
+          coverLeft = result === true;
+          if (typeof result === "string") rest = result;
         } catch (error) {
           // The page is not as expected: an AI looks for the way, from the start and in a new tab.
           const kind = job.kind ?? "gönderi";
@@ -496,6 +640,7 @@ export function createPublisher(config: PublishConfig, launch: Launch = launchCh
       current.text = job.platform === "whatsapp" ? "Hazır. Chrome penceresinde kontrol edin; gönder tuşuna siz basın." : site === "facebook" && (job.kind ?? "gönderi") === "gönderi" ? "Hazır. Chrome penceresinde kontrol edin; İleri ve Paylaş'a siz basın."
         : site === "linkedin" ? "Hazır. Chrome penceresinde kontrol edin; Yayınla'ya siz basın."
         : site === "youtube" ? "Hazır. Chrome penceresinde kontrol edin; Yayınla'ya siz basın. Vazgeçerseniz video YouTube Studio'da taslak kalır; oradan silebilirsiniz." : "Hazır. Chrome penceresinde kontrol edin; Paylaş'a siz basın.";
+      if (site === "sahibinden") current.text = `Form dolduruldu. Chrome'da her bilgiyi kontrol edin; kuralları onaylayıp Devam Et'e siz basın.${rest} Vazgeçerseniz sahibinden hesabınızda taslak ilan kalabilir; oradan silin.`;
       if (coverLeft) current.text += " Kapak fotoğrafını da siz seçin.";
       log("info", "publish.ready", { share: job.shareId });
     } catch (error) {
@@ -526,9 +671,10 @@ export function createPublisher(config: PublishConfig, launch: Launch = launchCh
 
   return {
     status: () => status,
-    canFill(platform: string, kind: string | null, files: number): boolean {
+    canFill(platform: string, kind: string | null, files: number, category?: string): boolean {
       const site = siteOf(platform);
       if (!site || !config[site].kinds.includes(kind ?? "gönderi") || files > config[site].maxFiles) return false;
+      if (site === "sahibinden") return config.sahibinden.categories.some((c) => c.map(plain).join(">") === categoryPath(category).map(plain).join(">"));
       return kind === "reels" || kind === "hikaye" ? files === 1 : files > 0 || site === "facebook" || site === "linkedin";
     },
     /** Whether an AI may prepare it in the browser. */

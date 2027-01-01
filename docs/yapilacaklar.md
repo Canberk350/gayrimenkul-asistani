@@ -45,7 +45,8 @@ Kural: **bilgisayarda uygulaması varsa ve işi görüyorsa o kullanılır, yoks
 | Instagram hikaye | Meta Business Suite | Telefondan | Yalnızca sayfa açılıyor |
 | Facebook gönderi, Reels, hikaye | Chrome, sabit adımlar | Yapay zeka yolu arar | Çalışıyor |
 | YouTube, LinkedIn | Chrome, sabit adımlar | Elle | Çalışıyor |
-| sahibinden.com, MyRemax | Alanlar tek tek kopyalanır | - | Gerçek formda denenmedi |
+| sahibinden.com (satılık arsa) | Form dolar, kural onayından önce durur | - | Babamın hesabında denenmedi |
+| MyRemax, sahibinden.com (diğer) | Alanlar tek tek kopyalanır | - | Gerçek formda denenmedi |
 
 - [ ] WhatsApp uygulaması kurulu değilse kendiliğinden WhatsApp Web'e geçsin ya da kurmayı önersin.
 - [ ] Yapay zeka bu tabloyu bilsin (`config/role.md`): "WhatsApp'tan at" denince hangi yolun kullanılacağını doğru anlatsın.
@@ -147,5 +148,6 @@ Gereken hazırlık: her paylaşımın yayın bağlantısı saklanmalı (bugün s
 - [ ] Video şablonları: "Lüks daire" ve "Balık gözü tur" (önce ilk iki şablon onaylanacak).
 - [ ] İleri tarihli paylaşım, Buffer benzeri tek ekran ve sunucu. Son tuş kuralı ve maliyet konuşulacak.
 - [ ] Resmi API ile doğrudan yükleme: YouTube (onaysız uygulamada video gizli kalabiliyor) ve Meta.
-- [ ] sahibinden.com'da form doldurma: önce koşullar doğrulanacak.
+- [x] sahibinden.com'da form doldurma: satılık arsa.
+- [ ] sahibinden.com'da konut, iş yeri ve kiralık formları: gerçek formları görülüp `config/publish.json`'a eklenecek.
 - [x] `ai-media-automation` dalı `main` ile birleşti (27 Aralık 2026). Güncellemeler yalnızca `main`'den.

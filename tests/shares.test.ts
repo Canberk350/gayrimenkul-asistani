@@ -70,7 +70,7 @@ describe("sharing", () => {
     expect(rest).toBe("Hazırladım.");
     expect(shares).toEqual([{
       platform: "whatsapp", kind: null, person: "Canberk Yılmaz", phone: null,
-      title: "", tags: "",
+      title: "", tags: "", form: {},
       files: ["MÜŞTERİLER/ÖRNEK/tanıtım videosu.mp4"], text: "Merhaba Canberk Bey,\nFiyat: 5.250.000 TL & krediye uygun",
     }]);
   });
@@ -126,6 +126,23 @@ describe("sharing", () => {
     expect(after.shares[0]).toMatchObject({ title: "Yeni ad", has_cover: true });
     expect(opened).toEqual([]);
     expect(fullText({ title: "", text: "a", tags: "" })).toBe("a");
+  });
+
+  it("fills a plot's form with the values of the card; another kind of listing is copied by hand", async () => {
+    const jobs: { form?: unknown }[] = [];
+    const publisher: Publisher = {
+      status: () => null, canFill: (p, _kind, _files, category) => p === "sahibinden" && category === "Arsa > Satılık", canUseAi: () => false, isOpen: () => false, close: () => undefined,
+      start: (job) => (jobs.push(job), Promise.resolve()),
+    };
+    const answer = (category: string) => `\`\`\`paylaş\nplatform: sahibinden\ntür: satılık\nbaşlık: Zeytinlik\nkategori: ${category}\nfiyat: 4.750.000 TL\nada: 1977\nmetin:\nSatılık zeytinlik\n\`\`\``;
+    const chat = chatAnswering(answer("Arsa > Satılık"), async () => {}, publisher);
+    const { shares: [card] } = await chat.send("hazırla");
+    expect(card).toMatchObject({ kind: null, fills: true, fields: expect.arrayContaining([["Fiyat", "4.750.000"], ["Ada", "1977"]]) });
+    await expect(chat.startShare(card.id, { title: "x".repeat(65), text: "Metin" })).rejects.toThrow(/en çok 64/);
+    await chat.startShare(card.id, { title: card.title, text: card.text });
+    expect(jobs).toMatchObject([{ platform: "sahibinden", form: { kategori: "Arsa > Satılık", fiyat: "4.750.000 TL", ada: "1977" } }]);
+    const { shares } = await chatAnswering(answer("Konut > Satılık"), async () => {}, publisher).send("hazırla");
+    expect(shares.at(-1)!.fills).toBe(false);
   });
 
   it("changes a card's video for another one of the same listing, and only that", async () => {

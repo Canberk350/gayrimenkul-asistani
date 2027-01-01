@@ -13,6 +13,8 @@ import { projectRoot } from "./paths";
 export interface StallConfig {
   /** Restart if nothing useful came this long after the CLI reported a server error. */
   waitingMs: number;
+  /** The same once it has read files in this try: the CLI's own retry keeps that work, a restart does not. */
+  workedWaitingMs?: number;
   /** Restart once if the CLI said nothing at all for this long. */
   silentMs: number;
   /** In a row: a run that got some work done before the error starts the count again. */
@@ -40,10 +42,12 @@ export interface ProviderConfig {
   args: string[];
   /** Files written next to the run (not into the office) before each run, e.g. agy's settings. */
   files?: Record<string, unknown>;
-  /** Whether the CLI can open files itself in this setup (codex cannot: see docs/research.md). */
+  /** Whether it can open files: by itself, or (codex) through scripts/file-reader.mjs. */
   readsFiles: boolean;
+  /** It may open only what the user added to the chat, nothing in the office or on the desktop. */
+  uploadsOnly?: boolean;
   /**
-   * For a CLI that cannot open files but takes pictures with the message (codex --image): uploads
+   * For a CLI that takes pictures with the message (codex --image), which saves it a step: uploads
    * always go, the chosen folder's photos only when the message has one of these words.
    */
   images?: { max: number; folderWords: string[] };
@@ -72,6 +76,8 @@ export interface RoutingConfig {
   strongWithCustomer: boolean;
   strongKeywords: string[];
   sharing?: SharingConfig;
+  /** Other work: when to stop waiting for an AI if another one that sees the files can take over. */
+  handover?: QuickConfig;
 }
 
 /** Sharing work never waits in an AI's queue: the next AI takes the message instead. */

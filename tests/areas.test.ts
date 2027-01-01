@@ -2,6 +2,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, 
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { uploadsDir } from "../src/lib/uploads";
 import { aboutAreas, areaListing, namedFiles, type Area } from "../src/lib/areas";
 import { createChatService } from "../src/lib/chat";
 import { openDb, type Db } from "../src/lib/db";
@@ -96,7 +97,7 @@ describe("Desktop and Downloads", () => {
   });
 
   const ANSWER = "Liste hazır.\n\n```sil\nMasaüstü/eski\n```\n\n```değiştir: Masaüstü/notlar.txt\nyeni\n```\n\n```taşı\nİndirilenler/tapu.pdf -> FATURALAR/tapu.pdf\n```";
-  function chatWith(id: string, contexts: RunContext[] = [], prompts: string[] = [], answer = ANSWER, bin = new Map<string, string>()) {
+  function chatWith(id: string, contexts: RunContext[] = [], prompts: string[] = [], answer = ANSWER, bin = new Map<string, string>(), rules?: { areas: []; uploadsOnly: boolean }) {
     const provider: Provider = {
       id, label: id, readsFiles: true, isAvailable: () => true, modelId: (c) => c.model, classifyError: () => null,
       run: async (prompt, _c, _s, context) => { prompts.push(prompt); contexts.push(context!); return { exitCode: 0, stderr: "", ms: 1, timedOut: false, cancelled: false, stdout: answer }; },
@@ -110,7 +111,7 @@ describe("Desktop and Downloads", () => {
       config: {
         order: [id], switching: { unknownResetRetryMinutes: 1 }, routing: { strongMinChars: 400, strongWithAttachments: true, strongWithCustomer: false, strongKeywords: [] },
         history: { maxMessages: 12, maxChars: 12000, eventSummaryMax: 15, stateMaxChars: 3000 },
-        providers: { [id]: { label: id === "grok" ? "Grok" : "Gemini", command: id, timeoutMs: 1000, args: [], readsFiles: true, tiers: { light: tier, strong: tier }, ...(id === "grok" ? { areas: ["desktop" as const], proposesFileWork: false } : {}) } },
+        providers: { [id]: { label: id === "grok" ? "Grok" : "Gemini", command: id, timeoutMs: 1000, args: [], readsFiles: true, tiers: { light: tier, strong: tier }, ...(id === "grok" ? { areas: ["desktop" as const], proposesFileWork: false } : {}), ...rules } },
       },
     });
   }
@@ -145,9 +146,18 @@ describe("Desktop and Downloads", () => {
     expect(state.moves).toEqual([]);
     expect(state.messages.at(-1)!.content).toContain("Grok dosya taşıyamaz, silemez ve değiştiremez");
     expect(state.messages.at(-1)!.files_json ?? JSON.stringify(state.messages.at(-1))).toContain("özet.md");
-    expect(contexts[0]).toMatchObject({ areas: [desk], denyRead: [down] });
+    expect(contexts[0]).toMatchObject({ areas: [{ name: "Masaüstü", root: desk }], denyRead: [down] });
     expect(prompts[0]).toContain("notlar.txt");
     expect(prompts[0]).not.toContain("tapu.pdf");
+  });
+
+  it("an AI for uploads only works in the chat's uploads, with the office and both areas closed", async () => {
+    const [contexts, prompts]: [RunContext[], string[]] = [[], []];
+    const chat = chatWith("grok", contexts, prompts, "Tamam.", undefined, { areas: [], uploadsOnly: true });
+    const { sessionId } = await chat.send("masaüstüne bak", chat.state().sessionId);
+    expect(contexts[0]).toMatchObject({ cwd: uploadsDir(sessionId), areas: [], denyRead: [desk, down, office.root] });
+    expect(prompts[0]).toContain("içlerindeki dosyaları açamazsın");
+    expect(prompts[0]).not.toContain("notlar.txt");
   });
 
   describe("G.M.D: what is in it stays", () => {

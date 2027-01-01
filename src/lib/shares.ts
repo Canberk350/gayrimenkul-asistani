@@ -1,4 +1,5 @@
 import { detailLines, type ListingDetails } from "./listing-details";
+import { FORM_LABELS, formKey, withListing, type FormKey, type FormValues } from "./listing-form";
 import { execFile } from "node:child_process";
 import { readFileSync, statSync } from "node:fs";
 import path from "node:path";
@@ -19,11 +20,14 @@ interface PlatformPage {
 }
 
 /** What the user copies one by one into a page the app does not fill in. */
-export function copyFields(share: { title: string; text: string; tags: string }, form?: ListingDetails): [label: string, value: string][] {
-  const words: [string, string][] = [["Başlık", share.title], [form ? "Açıklama" : "Metin", share.text], ["Etiketler", share.tags]];
+export function copyFields(share: { title: string; text: string; tags: string }, form?: ListingDetails, values?: FormValues): [label: string, value: string][] {
+  const words: [string, string][] = [["Başlık", share.title], [form || values ? "Açıklama" : "Metin", share.text], ["Etiketler", share.tags]];
   // Number boxes take digits only, and the listing's own page is not known to the form it is made in.
-  const details = form ? detailLines({ ...form, url: null }).map(([label, value]): [string, string] => [label, value.replace(/ (TL|m²)$/, "")]) : [];
-  return [...words, ...details].filter(([, value]) => value);
+  const digits = ([label, value]: [string, string]): [string, string] => [label, /^[\d.,]+\s*(TL|m²|m2)$/i.test(value) ? value.replace(/\s*(TL|m²|m2)$/i, "") : value];
+  const own = values && Object.keys(values).length ? withListing(values, form) : {};
+  const said = (Object.keys(FORM_LABELS) as FormKey[]).flatMap((key): [string, string][] => (own[key] ? [[FORM_LABELS[key], own[key]]] : []));
+  const details = form ? detailLines({ ...form, url: null, ...(own.fiyat && { price: null }), ...(own.metrekare && { gross_m2: null }) }) : [];
+  return [...words, ...[...said, ...details].map(digits)].filter(([, value]) => value);
 }
 
 /** How many shares a day a platform gets unless its config says otherwise (PROMPT.md part 8, rule 4). */
@@ -84,6 +88,8 @@ export interface ShareDraft {
   text: string;
   tags: string;
   files: string[];
+  /** For listing sites only. */
+  form: FormValues;
 }
 
 const BLOCK = /^[ \t]*```[ \t]*payla[şs][ \t]*\r?\n([\s\S]*?)\r?\n[ \t]*```[ \t]*$/gim;
@@ -95,11 +101,16 @@ const lower = (s: string) => s.trim().toLocaleLowerCase("tr-TR");
 export function parseShareBlocks(text: string): { shares: ShareDraft[]; rest: string } {
   const shares: ShareDraft[] = [];
   const rest = text.replace(BLOCK, (_, body: string) => {
-    const draft: ShareDraft = { platform: "", kind: null, person: null, phone: null, title: "", text: "", tags: "", files: [] };
+    const draft: ShareDraft = { platform: "", kind: null, person: null, phone: null, title: "", text: "", tags: "", files: [], form: {} };
     const lines = body.split(/\r?\n/);
     for (let i = 0; i < lines.length; i++) {
       const match = /^\s*(platform|tür|tur|kişi|kisi|telefon|dosya|başlık|baslik|etiketler|metin)\s*:\s*(.*)$/i.exec(lines[i]);
-      if (!match) continue;
+      if (!match) {
+        const [, word, said] = /^\s*([\p{L}\d²]+)\s*:\s*(.*)$/u.exec(lines[i]) ?? [];
+        const field = word ? formKey(word) : null;
+        if (field && said.trim()) draft.form[field] = [field === "özellik" ? draft.form[field] : "", said.trim().slice(0, 200)].filter(Boolean).join(", ");
+        continue;
+      }
       const value = match[2].trim();
       const key = lower(match[1]);
       if (key === "metin") {

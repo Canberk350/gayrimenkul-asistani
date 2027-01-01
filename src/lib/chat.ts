@@ -18,7 +18,7 @@ import {
 import { log } from "./log";
 import {
   BUSY_TEXT, EMPTY_TEXT, FILES_SAVED_TEXT, FILE_SAVE_FAILED_TEXT, NOTHING_TO_RETRY_TEXT,
-  TOO_LONG_TEXT, UNKNOWN_CUSTOMER_TEXT, UNKNOWN_UPLOAD_TEXT, UNKNOWN_MODEL_TEXT, allExhaustedText, busySwitchText, errorText, failedSwitchText, progressText,
+  TOO_LONG_TEXT, UNKNOWN_CUSTOMER_TEXT, UNKNOWN_UPLOAD_TEXT, UNKNOWN_MODEL_TEXT, allExhaustedText, busySwitchText, errorText, failedSwitchText, progressText, slowSwitchText,
 } from "./messages-tr";
 import { catalog, validManual, type ProviderCatalog } from "./models";
 import {
@@ -51,6 +51,7 @@ import { buildReport, reportMarkdown, reportRequest } from "./reports";
 import { DAILY_LIMIT, copyFields, pageLink, tooLong } from "./shares";
 import { PublicationError, claim, contentHash, getPublication, settle, type Publication } from "./publications";
 import { createAttacher, searchNames, type Attacher } from "./whatsapp";
+import { priceConflict, withListing, type FormValues } from "./listing-form";
 import { PublishStop, createPublisher, launchChrome, loadPublishConfig, type PublishStatus, type Publisher } from "./publish";
 import { dataDir } from "./paths";
 import { loadTags, lowerTagsIn, tagLine } from "./tags";
@@ -200,6 +201,8 @@ interface ContextInput {
   customer: string | null;
   attachments: Attachment[];
   readsFiles: boolean;
+  /** It sees only the uploads; the office is names only. */
+  uploadsOnly?: boolean;
   /** Pictures sent along with the message, in this order. */
   images?: string[];
   /** A listing's name and owner in one line, for the AI. */
@@ -214,7 +217,7 @@ interface ContextInput {
   areaTexts?: { path: string; text: string }[];
 }
 
-/** The pictures an AI that cannot open files gets with the message; uploads come first. */
+/** The pictures sent along with the message; uploads come first. */
 export function picturesFor(
   rules: { max: number; folderWords: string[] } | undefined, text: string, attachments: Attachment[], dir: string | null,
 ): string[] {
@@ -227,7 +230,7 @@ export function picturesFor(
 }
 
 /** What the AI is told about the office folder, this chat's customer and the uploads. */
-export function officeContext({ office, customer, attachments, readsFiles, images = [], labelOf = folderLabel, inline = false, details, areas = [], areaTexts = [] }: ContextInput): string {
+export function officeContext({ office, customer, attachments, readsFiles, uploadsOnly = false, images = [], labelOf = folderLabel, inline = false, details, areas = [], areaTexts = [] }: ContextInput): string {
   const parts: string[] = [];
   if (!office || !officeExists(office)) {
     parts.push(`Ofis klasörü bu bilgisayarda bulunamadı${office ? ` (${office.root})` : ""}. Dosyalara bakamazsın; yalnızca mesajlardaki bilgilerle çalış.`);
@@ -242,7 +245,9 @@ export function officeContext({ office, customer, attachments, readsFiles, image
       parts.push(`Bu sohbet belirli bir ilana ya da müşteriye bağlı değil. Hazırladığın dosyalar ofisin \`${office.outputDir}/<tarih saat>/\` klasörüne kaydedilir.\nMüşteriler: ${listCustomers(office).join(", ") || "(yok)"}\nAktif ilanlar: ${listActiveListings(office).map((l) => (labelOf(l) === folderLabel(l) ? labelOf(l) : `${labelOf(l)} [klasör: ${folderLabel(l)}]`)).join(", ") || "(yok)"}`);
       parts.push(`Ofis klasörünün içeriği:\n${folderTree(office.root, office.treeMaxEntries)}`);
     }
-    if (readsFiles && inline) {
+    if (uploadsOnly) {
+      parts.push("Yukarıdaki klasörlerde yalnızca adları görürsün, içlerindeki dosyaları açamazsın. Açabildiklerin yalnızca danışmanın bu sohbete eklediği dosyalardır. Başka bir dosyanın içi gerekiyorsa danışmandan onu sohbete eklemesini ya da üstten Gemini'yi veya ChatGPT'yi seçmesini iste; görmediğin bir dosyayı anlatma.");
+    } else if (readsFiles && inline) {
       const texts = dir ? readTextFiles(dir, office.inlineTextMaxChars) : [];
       if (texts.length > 0) {
         parts.push(`Klasördeki metin dosyaları aşağıda; bunları ve klasörü yeniden açma. Başka dosyayı yalnızca gerçekten gerekiyorsa aç:\n${texts
@@ -250,7 +255,7 @@ export function officeContext({ office, customer, attachments, readsFiles, image
       }
     }
     if (!readsFiles) {
-      // codex cannot open files in this setup: give it the text files it would have read.
+      // Give it the text files it would have read.
       const texts = dir ? readTextFiles(dir, office.inlineTextMaxChars) : [];
       if (texts.length > 0) {
         parts.push(`Bu yapay zeka dosya açamadığı için klasördeki metin dosyaları aşağıda (PDF'ler yok):\n${texts
@@ -823,10 +828,12 @@ export function createChatService(deps: ChatDeps) {
     return state(sessionId);
   }
 
+  const formOf = (share: { form_json: string | null }): FormValues => JSON.parse(share.form_json ?? "{}");
+
   /** The app fills in the form itself, unless the AI that wrote the texts is set not to (Grok). */
-  function fillsFor(share: { platform: string; kind: string | null; message_id: number }, files: number): boolean {
+  function fillsFor(share: { platform: string; kind: string | null; message_id: number; form_json: string | null }, files: number): boolean {
     const by = sessionMessages(deps.db, messageSession(deps.db, share.message_id) ?? -1).find((m) => m.id === share.message_id)?.provider;
-    return !(by && config.providers[by]?.fillsForms === false) && publisher.canFill(share.platform, share.kind, files);
+    return !(by && config.providers[by]?.fillsForms === false) && publisher.canFill(share.platform, share.kind, files, formOf(share).kategori);
   }
 
   /** What an AI in the browser would be asked to prepare; a message needs the number to find the chat by. */
@@ -840,14 +847,14 @@ export function createChatService(deps: ChatDeps) {
 
   function shareCards(sessionId: number): ShareCard[] {
     const listing = listingOf(sessionId);
-    return sessionShares(deps.db, sessionId).flatMap(({ files_json, cover_path, publication_id, ...row }) => {
+    return sessionShares(deps.db, sessionId).flatMap(({ files_json, form_json, cover_path, publication_id, ...row }) => {
       const platform = platforms[row.platform];
       if (!platform) return [];
       const files = (JSON.parse(files_json) as ShareFile[]).map(({ name, bytes }) => ({ name, bytes }));
-      return [{ ...row, label: platform.label, files, steps: pageFor(platform, row.kind).steps, has_cover: cover_path !== null, fills: fillsFor(row, files.length), ai: publisher.canUseAi(row.platform, aiKind(row), files.length),
+      return [{ ...row, label: platform.label, files, steps: pageFor(platform, row.kind).steps, has_cover: cover_path !== null, fills: fillsFor({ ...row, form_json }, files.length), ai: publisher.canUseAi(row.platform, aiKind(row), files.length),
         publication: publicationOf(publication_id),
         needs_link: isPublic(row) && !platform.form && !/https?:\/\//.test(row.text),
-        fields: row.platform === "whatsapp" ? [] : copyFields(row, platform.form ? listing : undefined),
+        fields: row.platform === "whatsapp" ? [] : copyFields(row, platform.form ? listing : undefined, platform.form ? formOf({ form_json }) : undefined),
       }];
     });
   }
@@ -872,7 +879,8 @@ export function createChatService(deps: ChatDeps) {
       const { files, missing } = resolveShareFiles(deps.office, uploads, share.files);
       problems.push(...missing.map((m) => `${platform.label}: dosya eklenemedi: ${m}`));
       if (!share.text && !share.title && files.length === 0) continue;
-      const kind = whatsappKind(share, messages.at(-1)?.content ?? "");
+      // "tür: satılık" and the like belong to the category; a listing form has no kinds.
+      const kind = platform.form ? null : whatsappKind(share, messages.at(-1)?.content ?? "");
       if (isStatus({ platform: share.platform, kind }) && (files.length === 0 || !files.every((f) => isMedia(f.name)))) {
         problems.push("WhatsApp Durum için fotoğraf ya da video gerekiyor. Hangisi paylaşılsın?");
         continue;
@@ -882,11 +890,14 @@ export function createChatService(deps: ChatDeps) {
         share.text = checked.text;
         problems.push(`${platform.label}: metindeki telefon numarası (${checked.dropped.join(", ")}) çıkarıldı, çünkü siz yazmadınız; belgelerden gelmiş olabilir. Kendi numaranızsa bir kez **Ayarlar**'a yazın`);
       }
+      const conflict = platform.form ? priceConflict(share.form, listingOf(session.id)) : null;
+      if (conflict) problems.push(`${platform.label}: ${conflict}`);
       const social = share.platform !== "whatsapp" && !platform.form;
       const words = social ? { text: lowerTagsIn(share.text), tags: tagLine(share.tags, loadTags(), platform.tagLimit) } : { text: share.text, tags: share.tags };
       addShare(deps.db, messageId, {
         platform: share.platform, kind, person: share.person,
         phone: phoneFromUser(share.phone, userText), title: share.title, ...words, files_json: JSON.stringify(files),
+        form_json: platform.form ? JSON.stringify(share.form) : null,
       });
       addEvent(deps.db, session.id, "share.proposed", { platform: platform.label });
       ready++;
@@ -960,7 +971,7 @@ export function createChatService(deps: ChatDeps) {
     const ai = input.ai === true && publisher.canUseAi(share.platform, aiKind(share), files.length);
     if (!ai && !fillsFor(share, files.length)) return openShare(id);
     attacher?.clear();
-    const started = publisher.start({ platform: share.platform, shareId: id, files: files.map((f) => f.path), cover, caption: text, title: approved.title, body: fullText({ ...approved, title: "" }), kind: aiKind(share), phone: share.phone, ai });
+    const started = publisher.start({ platform: share.platform, shareId: id, files: files.map((f) => f.path), cover, caption: text, title: approved.title, body: fullText({ ...approved, title: "" }), kind: aiKind(share), phone: share.phone, ai, ...(platform.form && { form: withListing(formOf(share), listingOf(sessionId)) }) });
     if (!started && reserved !== null && share.opened_at === null) settle(deps.db, reserved, "abandoned");
     if (!started) throw new UserError("Başka bir paylaşım dolduruluyor. Bitmesini bekleyin.");
     void started.then(() => {
@@ -1182,8 +1193,8 @@ export function createChatService(deps: ChatDeps) {
         const areas = (office?.areas ?? []).filter((a) => !rules?.areas || rules.areas.includes(a.id));
         const hidden = (office?.areas ?? []).filter((a) => !areas.includes(a)).map((a) => a.root);
         const named = wantsAreas && !provider.readsFiles && office ? namedFiles(areas, [text, ...recent].join("\n"), office.inlineTextMaxChars) : null;
-        const images = provider.readsFiles ? [] : [...picturesFor(rules?.images, text, attachments, dir), ...(named?.pictures ?? [])].slice(0, rules?.images?.max ?? 0);
-        // Built again for each AI: the event summary may have grown, and codex needs files inlined.
+        const images = provider.readsFiles && !rules?.images ? [] : [...picturesFor(rules?.images, text, attachments, dir), ...(named?.pictures ?? [])].slice(0, rules?.images?.max ?? 0);
+        // Built again for each AI: the event summary may have grown, and not all of them see the same files.
         const handover = switched || Boolean(lastAnswer?.provider && lastAnswer.provider !== provider.id);
         const memory = [
           stateForPrompt(getSessionState<ConversationState>(db, session.id)),
@@ -1193,13 +1204,19 @@ export function createChatService(deps: ChatDeps) {
           report ? `Uygulamanın kayıtlarından çıkan rapor:\n${report}\n\nUygulama bu raporu cevabının altına kendisi ekler. Sen en çok üç cümlelik sade bir özet yaz: tabloyu tekrarlama, rakam yazma, kayıtta olmayan bir şey ekleme. "Kayıt bulunamadı" yazıyorsa yalnızca bunu söyle. Dosya oluşturma.` : "",
         ].filter(Boolean).join("\n\n");
         const prompt = buildPrompt(role, history, text, config.history,
-          officeContext({ office, customer: session.customer, attachments, readsFiles: provider.readsFiles, images, labelOf: listingText, inline: Boolean(sharing), details: session.customer ? getListing(db, session.customer) : undefined, areas: wantsAreas ? areas : [], areaTexts: named?.texts }), memory);
+          officeContext({ office, customer: session.customer, attachments, readsFiles: provider.readsFiles, uploadsOnly: rules?.uploadsOnly, images, labelOf: listingText, inline: Boolean(sharing), details: session.customer ? getListing(db, session.customer) : undefined, areas: wantsAreas ? areas : [], areaTexts: named?.texts }), memory);
         const note = config.providers[provider.id]?.note;
 
         current.activity = progressText({ phase: "starting" }, provider.label);
-        const result = await provider.run(note ? `${prompt}\n\n(${note})` : prompt, choice, controller.signal,
-          // The last one may take its time: nobody is left to ask.
-          context && { ...context, areas: areas.map((a) => a.root), denyRead: [...context.denyRead, ...hidden], images, quick: candidates[index + 1] ? sharing : undefined }, (p) => {
+        const backup = candidates[index + 1];
+        // Sharing goes to anyone; other work only to an AI that can see the same files.
+        const quick = backup && (sharing ?? (config.providers[backup.provider]?.uploadsOnly ? undefined : config.routing.handover));
+        const sees: RunContext | undefined = context && {
+          ...context, ...(rules?.uploadsOnly ? { cwd: uploadsDir(session.id) } : {}),
+          areas: areas.map(({ name, root }) => ({ name, root })),
+          denyRead: [...context.denyRead, ...hidden, ...(rules?.uploadsOnly && office ? [office.root] : [])], images, quick,
+        };
+        const result = await provider.run(note ? `${prompt}\n\n(${note})` : prompt, choice, controller.signal, sees, (p) => {
           current.activity = progressText(p, provider.label);
         });
         const reply = provider.parseOutput(result);
@@ -1219,7 +1236,8 @@ export function createChatService(deps: ChatDeps) {
         log(kind === "cancelled" ? "info" : "error", "provider.failed", {
           provider: provider.id, model, kind, exitCode: result.exitCode, ms: result.ms,
           spawnError: result.spawnError, error: reply.errorMessage, denied: reply.deniedActions,
-          stderr: result.stderr.slice(-4000), stdoutTail: result.stdout.slice(-2000),
+          stderr: result.stderr.slice(-4000), // What was in the files it read (codex prints it) stays out of the log and the support file.
+          stdoutTail: result.stdout.replace(/"result":\{"content":.*/g, '"result":"…"').slice(-2000),
         });
 
         if (kind === "quota") {
@@ -1244,11 +1262,10 @@ export function createChatService(deps: ChatDeps) {
 
         // Its servers stayed full through every try: the next AI takes this one message. The AI is
         // not marked as used up, so the next message starts with it again.
-        const backup = candidates[index + 1];
         if (sharing && result.overloaded) busyUntil.set(provider.id, now().getTime() + sharing.busyMinutes * 60_000);
         if (result.overloaded && kind === "rate_limit" && backup) {
           updateMessage(db, answer.id, {
-            role: "notice", status: "done", error_kind: "rate_limit", content: busySwitchText(provider.label, labelOf(backup.provider)),
+            role: "notice", status: "done", error_kind: "rate_limit", content: (result.slow ? slowSwitchText : busySwitchText)(provider.label, labelOf(backup.provider)),
           });
           addEvent(db, session.id, "provider.switched", { from: provider.id, to: backup.provider, reason: "busy" });
           switched = true;

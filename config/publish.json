@@ -173,6 +173,58 @@
       "Done"
     ]
   },
+  "sahibinden": {
+    "_comment": "Emlak > Arsa > Satılık formu 1 Ocak 2027'de gerçek sitede ölçüldü. Yeni kategori ancak formu görülünce eklenir. Kural onayı, ilan süresi (ücretli olabilir) ve Devam Et burada yoktur.",
+    "url": "https://banaozel.sahibinden.com/ilan-ver/adim-1?state=new",
+    "kinds": [
+      "gönderi"
+    ],
+    "maxFiles": 20,
+    "categories": [
+      [
+        "Emlak",
+        "Arsa",
+        "Satılık"
+      ]
+    ],
+    "verify": "/mobil-kayit",
+    "last": [
+      "Devam Et"
+    ],
+    "quarterWord": "\\s+(mh|mah|mahallesi|mahalle|köyü)\\.?\\s*$",
+    "none": "{bölüm} seçimi yapmak istemiyorum",
+    "at": {
+      "next": "button.classified-submit-button",
+      "title": "#title",
+      "text": ".ql-editor",
+      "section": ".detail-attributes-title",
+      "warning": "sui-dialog[sui-open]",
+      "photos": "input[type=file]:not(#videoSectionFileInput)"
+    },
+    "fields": [
+      { "key": "fiyat", "at": "#price", "type": "number" },
+      { "key": "imar", "at": "#a3790", "type": "select" },
+      { "key": "metrekare", "at": "#a507", "type": "number" },
+      { "key": "ada", "optional": true, "at": "#a28364", "type": "number" },
+      { "key": "parsel", "optional": true, "at": "#a28365", "type": "number" },
+      { "key": "pafta", "optional": true, "at": "#a86542", "type": "text" },
+      { "key": "kaks", "optional": true, "at": "#a4243", "type": "select" },
+      { "key": "gabari", "optional": true, "at": "#a4244", "type": "select" },
+      { "key": "kredi", "at": "#a86098", "type": "select" },
+      { "key": "tapu", "at": "#a4245", "type": "select" },
+      { "key": "takas", "at": "#exchange", "type": "select" },
+      { "key": "il", "at": "#city", "type": "select" },
+      { "key": "ilçe", "at": "#town", "type": "select" },
+      { "key": "mahalle", "at": "#quarter", "type": "select" },
+      { "key": "taşınmaz", "at": "#a117835", "type": "text" }
+    ],
+    "sections": [
+      "Altyapı",
+      "Konum",
+      "Genel Özellikler",
+      "Manzara"
+    ]
+  },
   "ai": {
     "_comment": "Tarayıcıda yapay zeka: sabit adımlar tutmazsa formu hazırlar, gönderme düğmesine basamaz. LinkedIn ve YouTube'da yok; orada yalnızca sabit adımlar çalışır.",
     "maxSteps": 14,

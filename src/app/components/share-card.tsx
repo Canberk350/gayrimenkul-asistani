@@ -40,6 +40,9 @@ function planOf(share: ShareCard, auto: boolean, text: string, cover: boolean): 
     return { app: [share.kind === "durum" ? "WhatsApp'ta Durum açılır" : share.person && !share.phone ? `WhatsApp'ta ${share.person} bulunur, sohbeti açılır` : "WhatsApp'ta sohbet açılır", ...files, ...(text && share.kind !== "durum" ? ["Metin yazılır"] : [])], user: share.kind !== "durum" && !share.phone && !share.person ? "Kişiyi seçer, kontrol edip göndermeye basarsınız" : share.kind !== "durum" ? "Kişiyi ve metni kontrol edip Gönder'e basarsınız" : "Kontrol edip göndermeye basarsınız" };
   }
   if (!auto) return { app: [`${share.label} açılır`, ...(text ? ["Metin kopyalanır"] : [])], user: "Kalan adımları karttaki sırayla siz yaparsınız" };
+  if (share.platform === "sahibinden") {
+    return { app: ["Chrome'da sahibinden.com ilan formu açılır", "Kategori seçilir", "Başlık, açıklama ve aşağıdaki bilgiler yazılır", ...files, "Chrome öne gelir"], user: "Formu kontrol eder, haritada yeri ve ilan süresini seçer, kuralları onaylayıp Devam Et'e basarsınız" };
+  }
   const youtube = share.platform === "youtube";
   const written = !text || (share.platform === "facebook" && share.kind === "hikaye") ? [] : [youtube ? "Başlık ve açıklama yazılır" : "Metin yazılır"];
   return {
@@ -91,6 +94,7 @@ export function ShareCardView({ share, publish, disabled, onStart, onOpen, onCop
     </div>
   );
   const byHand = share.fields.length > 0 && (mine ? mine.state === "stopped" : !auto);
+  const values = auto && share.platform === "sahibinden" ? share.fields.filter(([label]) => !["Başlık", "Açıklama", "Etiketler"].includes(label)) : [];
   const plan = planOf(share, auto, all, hasCover && coverAt !== null);
   const link = share.needs_link && !/https?:\/\//.test(text) && (
     <p className="share-warning">Metinde ilanın bağlantısı yok. Haberlere göre Ticaret Bakanlığı, emlakçıların sosyal medyada yalnızca EİDS ile doğrulanmış ilanın bağlantısını paylaşmasını istiyor. Bağlantıyı <strong>İlan bilgileri</strong>'ne yazın ya da metne ekleyin.</p>
@@ -157,6 +161,12 @@ export function ShareCardView({ share, publish, disabled, onStart, onOpen, onCop
             {plan.app.map((line) => <li key={line}>{line}</li>)}
             <li className="you"><strong>Siz:</strong> {plan.user}</li>
           </ol>
+          {values.length > 0 && (
+            <div className="share-fields" aria-label="Forma yazılacaklar">
+              {values.map(([label, value]) => <div key={label}><span className="muted">{label}</span><span className="value">{value}</span></div>)}
+            </div>
+          )}
+          {values.length > 0 && <p className="muted">Yanlış ya da eksik olanı sohbete yazın, kart yeniden hazırlansın. Formda da düzeltebilirsiniz.</p>}
           {link}
           {share.opened_at && !share.publication && <p className="share-warning">Bu paylaşımı {dateTime(share.opened_at)} tarihinde açtınız. İki kez paylaşmamaya dikkat edin.</p>}
           {question}

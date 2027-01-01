@@ -23,6 +23,8 @@ export interface ProcessResult {
   spawnError?: string;
   /** The AI's servers stayed full even after the app sent the question again (see StallConfig). */
   overloaded?: boolean;
+  /** With overloaded: it was working, not queueing, but took longer than the time it had. */
+  slow?: boolean;
 }
 
 /** What the AI is doing right now, as far as its CLI tells; shown while the user waits. */
@@ -54,7 +56,7 @@ export interface RunContext {
   /** Extra folders it may read besides cwd (this chat's uploads). */
   readable: string[];
   /** Desktop and Downloads, as far as this AI may see them; reading only. */
-  areas?: string[];
+  areas?: { name: string; root: string }[];
   /** Folders it must not read even though reading is otherwise open. */
   denyRead: string[];
   /** Pictures to send along with the message, for a CLI that cannot open files itself. */

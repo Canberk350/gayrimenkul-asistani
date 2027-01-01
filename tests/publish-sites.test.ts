@@ -15,6 +15,7 @@ let dir: string;
 let facebook: Fake;
 let youtube: Fake;
 let linkedin: Fake;
+let sahibinden: Fake;
 const saved = process.env.EMLAK_DATA_DIR;
 const launch = () => chromium.launchPersistentContext(mkdtempSync(path.join(dir, "profil ")), { channel: "chrome", headless: true });
 const caption = "Bornova'da ışıklı 3+1\n\nFiyat: 5.250.000 TL\n\n#Bornova #SatılıkDaire";
@@ -22,7 +23,7 @@ const caption = "Bornova'da ışıklı 3+1\n\nFiyat: 5.250.000 TL\n\n#Bornova #S
 function publisherFor(query: string, over = {}): Publisher {
   const config = { ...loadPublishConfig(), stepWaitMs: 4000, ...over };
   return createPublisher({ ...config, facebook: { ...config.facebook, reelsUrl: `${facebook.url}?reels=1${query && "&bildirim=1"}`, storyUrl: `${facebook.url}?hikaye=1` },
-    youtube: { ...config.youtube, url: youtube.url + query }, linkedin: { ...config.linkedin, url: linkedin.url + query } }, launch);
+    youtube: { ...config.youtube, url: youtube.url + query }, linkedin: { ...config.linkedin, url: linkedin.url + query }, sahibinden: { ...config.sahibinden, url: sahibinden.url + query } }, launch);
 }
 const job = () => ({ platform: "instagram", shareId: 1, files: [path.join(dir, "tanıtım videosu.mp4")], cover: path.join(dir, "kapak.jpg"), caption });
 
@@ -35,11 +36,13 @@ beforeAll(async () => {
   facebook = await startFakeInstagram(0, "sahte-facebook");
   youtube = await startFakeInstagram(0, "sahte-youtube");
   linkedin = await startFakeInstagram(0, "sahte-linkedin");
+  sahibinden = await startFakeInstagram(0, "sahte-sahibinden");
 });
 afterAll(() => {
   facebook.close();
   youtube.close();
   linkedin.close();
+  sahibinden.close();
   if (saved === undefined) delete process.env.EMLAK_DATA_DIR;
   else process.env.EMLAK_DATA_DIR = saved;
   rmSync(dir, { recursive: true, force: true, maxRetries: 5 });
@@ -88,6 +91,52 @@ describe.skipIf(!CHROME)("filling the other kinds and sites", () => {
     await publisher.start({ ...job(), platform: "youtube", cover: null });
     expect(publisher.status()).toMatchObject({ state: "stopped", text: expect.stringContaining("Ayarlar'daki") });
     await publisher.close();
+  });
+
+  const plot = (form = {}) => ({
+    platform: "sahibinden", shareId: 7, files: photos(), cover: null, caption: "", title: "Küçükkaya'da 1.250 m² Zeytinlik", body: "Satılık zeytinlik.\n\n• Yolu vardır.",
+    form: { kategori: "Arsa > Satılık", fiyat: "4.750.000 TL", metrekare: "1.250,45 m²", imar: "zeytinlik", ada: "1977", parsel: "44", kredi: "Hayır", tapu: "Müstakil Tapulu", takas: "Hayır", il: "İzmir", ilçe: "Güzelbahçe", mahalle: "Küçükkaya Mahallesi", özellik: "Yolu Açılmış, Doğa, Havuz", ...form },
+  });
+
+  it("a sahibinden.com plot: every value in its place, the rules, the duration and the last button untouched", async () => {
+    const publisher = publisherFor("");
+    await publisher.start(plot());
+    const { state, text } = publisher.status()!;
+    expect([state, text]).toEqual(["ready", expect.stringContaining("Devam Et'e siz basın")]);
+    await expect.poll(() => sahibinden.state()).toMatchObject({
+      category: ["Emlak", "Arsa", "Satılık"], files: ["1 salon.jpg", "2 mutfak.jpg", "3 bahçe.jpg"], shared: 0, rules: false, duration: false,
+      values: { title: "Küçükkaya'da 1.250 m² Zeytinlik", price: "4.750.000", a507: "1.250", a28364: "1.977", a28365: "44", a3790: "Zeytinlik", a86098: "Hayır", a4245: "Müstakil Tapulu", exchange: "Hayır", city: "İzmir", town: "Güzelbahçe", quarter: "Küçükkaya Mh.", a117835: "" },
+      ticked: ["Yolu Açılmış", "Konum seçimi yapmak istemiyorum", "Genel Özellikler seçimi yapmak istemiyorum", "Doğa"],
+    });
+    expect(flat(sahibinden.state().text)).toBe("Satılık zeytinlik. • Yolu vardır.");
+    for (const left of ["Metrekare (küsuratsız", "Mahalle (listede aynı addan 2", "Taşınmaz numarası", "Havuz (özelliklerde bulunamadı)"]) expect(text).toContain(left);
+    expect(text).not.toMatch(/Pafta|Fiyat/);
+    await publisher.close();
+  });
+
+  it("names what sahibinden.com has no choice for, guesses nothing, and stops for the phone check", async () => {
+    const publisher = publisherFor("");
+    await publisher.start(plot({ imar: "Orman", fiyat: "4,75 milyon", takas: undefined }));
+    expect(publisher.status()).toMatchObject({ state: "ready", text: expect.stringMatching(/Fiyat, İmar durumu.*Takas/) });
+    await expect.poll(() => sahibinden.state()).toMatchObject({ shared: 0, values: { price: "", a3790: "Seçiniz", exchange: "Seçiniz" } });
+    await publisher.close();
+    const asked = publisherFor("?onay=1");
+    await asked.start(plot());
+    expect(asked.status()).toMatchObject({ state: "stopped", text: expect.stringContaining("telefon onayı") });
+    await asked.close();
+  });
+
+  it("waits for a person to read sahibinden.com's own warning, and never agrees to it", async () => {
+    const publisher = publisherFor("?uyari=1");
+    await publisher.start(plot());
+    expect(publisher.status()).toMatchObject({ state: "ready" });
+    await expect.poll(() => sahibinden.state()).toMatchObject({ warned: true, ticked: expect.arrayContaining(["Yolu Açılmış"]), shared: 0 });
+    await publisher.close();
+    const alone = publisherFor("?uyari=kalsin", { loginWaitMs: 1000 });
+    await alone.start(plot());
+    expect(alone.status()).toMatchObject({ state: "stopped", text: expect.stringContaining("uyarısı kapatılmadığı") });
+    expect(sahibinden.state().agreed).toBeUndefined();
+    await alone.close();
   });
 
   it("a LinkedIn post with photos, and one that is only a text", async () => {

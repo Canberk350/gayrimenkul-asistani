@@ -124,6 +124,8 @@ describe("config/providers.json", async () => {
     const codex = config.providers.codex.args;
     expect(codex[codex.indexOf("--sandbox") + 1]).toBe("read-only");
     expect(codex).toContain("shell_tool");
+    expect(config.providers.codex.readsFiles).toBe(true);
+    expect(config.providers.grok).toMatchObject({ uploadsOnly: true, areas: [] });
     const grok = config.providers.grok.args;
     expect(grok[grok.indexOf("--tools") + 1]).toBe("read_file,list_dir,web_search");
     for (const tool of ["Bash", "Edit", "Write", "MCPTool", "WebFetch"]) expect(grok).toContain(tool);

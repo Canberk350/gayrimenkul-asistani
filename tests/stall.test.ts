@@ -18,11 +18,11 @@ afterAll(() => {
   rmSync(dir, { recursive: true, force: true });
 });
 
-const agy = (counter: string, okAfter: number, maxRestarts: number, workAt = 0) => createAgy({
+const agy = (counter: string, okAfter: number, maxRestarts: number, workAt = 0, workedWaitingMs?: number) => createAgy({
   label: "Gemini", command: "node", readsFiles: true, timeoutMs: 30_000,
   args: [path.join(import.meta.dirname, "fake-cli.mjs"), "busy", counter, String(okAfter), String(workAt)],
   tiers: { light: { model: "m", effort: "low" }, strong: { model: "m", effort: "high" } },
-  stall: { waitingMs: 300, silentMs: 20_000, maxRestarts },
+  stall: { waitingMs: 300, silentMs: 20_000, maxRestarts, workedWaitingMs },
 });
 const choice = { model: "m", effort: "low" };
 
@@ -71,6 +71,14 @@ describe("a stuck Gemini", () => {
     };
     expect(await run("d", 0)).toBe("rate_limit");
     expect(await run("e", 2)).toBeNull();
+  }, 30_000);
+
+  it("waits longer before starting again once it has read files", async () => {
+    const provider = agy(path.join(dir, "w"), 2, 5, 1, 4000);
+    const at = Date.now();
+    const result = await provider.run("soru", choice, new AbortController().signal);
+    expect(provider.classifyError(result, provider.parseOutput(result))).toBeNull();
+    expect(Date.now() - at).toBeGreaterThanOrEqual(4000);
   }, 30_000);
 
   it("is not asked again after the user presses stop", async () => {

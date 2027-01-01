@@ -95,6 +95,7 @@ async function runWatched(
     const watchdog = new AbortController();
     let timer: ReturnType<typeof setTimeout> | undefined;
     let waiting = false;
+    let worked = false; // files read in this try: starting again would throw them away
     let stalled: "waiting" | "silent" | null = null;
     const arm = (reason: "waiting" | "silent", ms: number) => {
       clearTimeout(timer);
@@ -116,11 +117,14 @@ async function runWatched(
       const p = event && progress(event);
       if (!p) return;
       // "thinking" is also what a fresh start reports, so it does not count as work done.
-      if (p.phase !== "thinking" && p.phase !== "waiting") restarts = 0;
+      if (p.phase !== "thinking" && p.phase !== "waiting") {
+        restarts = 0;
+        worked = true;
+      }
       onProgress?.({ ...p, attempt: restarts + 1 });
       if (p.phase === "waiting") {
         // The clock runs from the first error, not from each of the CLI's own retries.
-        if (stall && !waiting) arm("waiting", stall.waitingMs);
+        if (stall && !waiting) arm("waiting", worked ? stall.workedWaitingMs ?? stall.waitingMs : stall.waitingMs);
         waiting = true;
       } else {
         waiting = false;
@@ -180,7 +184,8 @@ async function runQuick(
   // It may have finished in the same moment it was stopped.
   if (!result.cancelled && !result.timedOut) return result;
   log("warn", "provider.gave_up", { provider: spec.id, ms: result.ms, waitedMs, waiting: waitingSince !== null });
-  return { ...result, cancelled: false, timedOut: false, overloaded: true };
+  const slow = waitingSince === null && result.timedOut;
+  return { ...result, cancelled: false, timedOut: false, overloaded: true, slow };
 }
 
 export function jsonLines(text: string): Record<string, unknown>[] {

@@ -133,6 +133,7 @@
   },
   "sahibinden": {
     "label": "sahibinden.com",
+    "limits": { "title": 64, "text": 5000 },
     "dailyLimit": 3,
     "form": true,
     "url": "https://www.sahibinden.com/",
